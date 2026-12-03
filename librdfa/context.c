@@ -154,6 +154,31 @@ void rdfa_init_context(rdfacontext* context)
     *   NOTE: This step is done in rdfa_create_new_element_context() */
 }
 
+static void* rdfa_update_mapping_string(const void* old_val, const void* new_val)
+{
+   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+}
+
+static void* rdfa_copy_mapping_string(void* old_val, void* new_val)
+{
+   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+}
+
+static void* rdfa_copy_mapping_list(void* old_val, void* new_val)
+{
+   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+}
+
+static void rdfa_free_mapping_string(void* value)
+{
+   free(value);
+}
+
+static void rdfa_free_mapping_list(void* value)
+{
+   rdfa_free_list((rdfalist*)value);
+}
+
 #ifdef LIBRDFA_IN_RAPTOR
 #define DECLARE_URI_MAPPING(context, prefix, value)                     \
 do {                                                                    \
@@ -165,7 +190,7 @@ do {                                                                    \
 #else
 #define DECLARE_URI_MAPPING(context, prefix, value)                     \
   rdfa_update_mapping(context->uri_mappings, prefix, value,             \
-                      (update_mapping_value_fp)rdfa_replace_string)
+                      rdfa_update_mapping_string)
 #endif
 
 void rdfa_setup_initial_context(rdfacontext* context)
@@ -241,13 +266,13 @@ void rdfa_setup_initial_context(rdfacontext* context)
       /* Setup the base RDFa 1.1 term mappings */
       rdfa_update_mapping(context->term_mappings,
          "describedby", "http://www.w3.org/2007/05/powder-s#describedby",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "license", "http://www.w3.org/1999/xhtml/vocab#license",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "role", "http://www.w3.org/1999/xhtml/vocab#role",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
    }
 
    /* Setup the term mappings for XHTML1 */
@@ -255,84 +280,84 @@ void rdfa_setup_initial_context(rdfacontext* context)
    {
       rdfa_update_mapping(context->term_mappings,
          "alternate", "http://www.w3.org/1999/xhtml/vocab#alternate",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "appendix", "http://www.w3.org/1999/xhtml/vocab#appendix",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "cite", "http://www.w3.org/1999/xhtml/vocab#cite",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "bookmark", "http://www.w3.org/1999/xhtml/vocab#bookmark",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "contents", "http://www.w3.org/1999/xhtml/vocab#contents",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "chapter", "http://www.w3.org/1999/xhtml/vocab#chapter",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "copyright", "http://www.w3.org/1999/xhtml/vocab#copyright",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "first", "http://www.w3.org/1999/xhtml/vocab#first",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "glossary", "http://www.w3.org/1999/xhtml/vocab#glossary",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "help", "http://www.w3.org/1999/xhtml/vocab#help",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "icon", "http://www.w3.org/1999/xhtml/vocab#icon",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "index", "http://www.w3.org/1999/xhtml/vocab#index",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "last", "http://www.w3.org/1999/xhtml/vocab#last",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "license", "http://www.w3.org/1999/xhtml/vocab#license",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "meta", "http://www.w3.org/1999/xhtml/vocab#meta",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "next", "http://www.w3.org/1999/xhtml/vocab#next",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "prev", "http://www.w3.org/1999/xhtml/vocab#prev",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "previous", "http://www.w3.org/1999/xhtml/vocab#previous",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "section", "http://www.w3.org/1999/xhtml/vocab#section",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "start", "http://www.w3.org/1999/xhtml/vocab#start",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "stylesheet", "http://www.w3.org/1999/xhtml/vocab#stylesheet",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "subsection", "http://www.w3.org/1999/xhtml/vocab#subsection",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "top", "http://www.w3.org/1999/xhtml/vocab#top",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "up", "http://www.w3.org/1999/xhtml/vocab#up",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
       rdfa_update_mapping(context->term_mappings,
          "p3pv1", "http://www.w3.org/1999/xhtml/vocab#p3pv1",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
 
       /* From the role attribute module */
       rdfa_update_mapping(context->term_mappings,
          "role", "http://www.w3.org/1999/xhtml/vocab#role",
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
    }
 
    /* Setup the prefix and term mappings for HTML4 and HTML5 */
@@ -384,27 +409,27 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
 #ifdef LIBRDFA_IN_RAPTOR
    /* Raptor does this automatically for URIs */
 #else
-   rdfa_free_mapping(rval->uri_mappings, (free_mapping_value_fp)free);
+   rdfa_free_mapping(rval->uri_mappings, rdfa_free_mapping_string);
 #endif
-   rdfa_free_mapping(rval->term_mappings, (free_mapping_value_fp)free);
-   rdfa_free_mapping(rval->list_mappings, (free_mapping_value_fp)rdfa_free_list);
-   rdfa_free_mapping(rval->local_list_mappings, (free_mapping_value_fp)rdfa_free_list);
+   rdfa_free_mapping(rval->term_mappings, rdfa_free_mapping_string);
+   rdfa_free_mapping(rval->list_mappings, rdfa_free_mapping_list);
+   rdfa_free_mapping(rval->local_list_mappings, rdfa_free_mapping_list);
 #ifdef LIBRDFA_IN_RAPTOR
    /* Raptor does this automatically for URIs */
 #else
    rval->uri_mappings =
       rdfa_copy_mapping((void**)parent_context->uri_mappings,
-         (copy_mapping_value_fp)rdfa_replace_string);
+         rdfa_copy_mapping_string);
 #endif
    rval->term_mappings =
       rdfa_copy_mapping((void**)parent_context->term_mappings,
-         (copy_mapping_value_fp)rdfa_replace_string);
+         rdfa_copy_mapping_string);
    rval->list_mappings =
       rdfa_copy_mapping((void**)parent_context->local_list_mappings,
-         (copy_mapping_value_fp)rdfa_replace_list);
+         rdfa_copy_mapping_list);
    rval->local_list_mappings =
       rdfa_copy_mapping((void**)parent_context->local_list_mappings,
-         (copy_mapping_value_fp)rdfa_replace_list);
+         rdfa_copy_mapping_list);
 
    /* inherit the parent context's host language and RDFa processor mode */
    rval->host_language = parent_context->host_language;
@@ -558,15 +583,15 @@ void rdfa_free_context(rdfacontext* context)
 
 #ifdef LIBRDFA_IN_RAPTOR
 #else
-   rdfa_free_mapping(context->uri_mappings, (free_mapping_value_fp)free);
+   rdfa_free_mapping(context->uri_mappings, rdfa_free_mapping_string);
 #endif
 
-   rdfa_free_mapping(context->term_mappings, (free_mapping_value_fp)free);
+   rdfa_free_mapping(context->term_mappings, rdfa_free_mapping_string);
    rdfa_free_list(context->incomplete_triples);
    rdfa_free_mapping(context->list_mappings,
-      (free_mapping_value_fp)rdfa_free_list);
+      rdfa_free_mapping_list);
    rdfa_free_mapping(context->local_list_mappings,
-      (free_mapping_value_fp)rdfa_free_list);
+      rdfa_free_mapping_list);
    free(context->language);
    free(context->underscore_colon_bnode_name);
    free(context->new_subject);

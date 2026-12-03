@@ -1457,11 +1457,18 @@ raptor_new_uri_for_retrieval(raptor_uri* old_uri)
 }
 
 
+static int
+raptor_uri_compare_handler(const void* a, const void* b)
+{
+  return raptor_uri_compare((raptor_uri*)a, (raptor_uri*)b);
+}
+
+
 int
 raptor_uri_init(raptor_world* world)
 {
   if(world->uri_interning && !world->uris_tree) {
-    world->uris_tree = raptor_new_avltree((raptor_data_compare_handler)raptor_uri_compare,
+    world->uris_tree = raptor_new_avltree(raptor_uri_compare_handler,
                                           /* free */ NULL, 0);
     if(!world->uris_tree) {
 #ifdef RAPTOR_DEBUG

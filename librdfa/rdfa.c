@@ -1013,6 +1013,23 @@ static void character_data(
    free(buffer);
 }
 
+#if defined(DEBUG) && DEBUG > 0
+static void rdfa_print_mapping_triple_list(void* value)
+{
+   rdfa_print_triple_list((rdfalist*)value);
+}
+#endif
+
+static void* rdfa_copy_mapping_list(void* old_val, void* new_val)
+{
+   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+}
+
+static void rdfa_free_mapping_list(void* value)
+{
+   rdfa_free_list((rdfalist*)value);
+}
+
 static void end_element(void* parser_context, const char* name,
    const char* prefix,const xmlChar* URI)
 {
@@ -1031,7 +1048,7 @@ static void end_element(void* parser_context, const char* name,
    printf("DEBUG: </%s>\n", name);
    printf("context->local_list_mappings (start of end_element): ");
    rdfa_print_mapping(context->local_list_mappings,
-         (print_mapping_value_fp)rdfa_print_triple_list);
+         rdfa_print_mapping_triple_list);
 #endif
 
    buffer[0] = '<';
@@ -1184,18 +1201,18 @@ static void end_element(void* parser_context, const char* name,
       {
          /* copy the current mapping to the parent mapping */
          rdfa_free_mapping(parent_context->local_list_mappings,
-            (free_mapping_value_fp)rdfa_free_list);
+            rdfa_free_mapping_list);
          parent_context->local_list_mappings = rdfa_copy_mapping(
             (void**)context->local_list_mappings,
-            (copy_mapping_value_fp)rdfa_replace_list);
+            rdfa_copy_mapping_list);
 
 #if defined(DEBUG) && DEBUG > 0
          printf("parent_context->local_list_mappings (after copy): ");
          rdfa_print_mapping(context->local_list_mappings,
-               (print_mapping_value_fp)rdfa_print_triple_list);
+               rdfa_print_mapping_triple_list);
 #endif
          rdfa_free_mapping(context->local_list_mappings,
-            (free_mapping_value_fp)rdfa_free_list);
+            rdfa_free_mapping_list);
          context->local_list_mappings = NULL;
       }
    }

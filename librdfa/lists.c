@@ -32,6 +32,13 @@
 #include "rdfa_utils.h"
 #include "rdfa.h"
 
+#if defined(DEBUG) && DEBUG > 0
+static void rdfa_print_mapping_triple_list(void* value)
+{
+   rdfa_print_triple_list((rdfalist*)value);
+}
+#endif
+
 void rdfa_establish_new_inlist_triples(rdfacontext* context,
    rdfalist* predicates, const char* object, rdfresource_t object_type)
 {
@@ -58,7 +65,7 @@ void rdfa_establish_new_inlist_triples(rdfacontext* context,
 #if defined(DEBUG) && DEBUG > 0
    printf("LOCAL LIST MAPPINGS: ");
    rdfa_print_mapping(context->local_list_mappings,
-         (print_mapping_value_fp)rdfa_print_triple_list);
+         rdfa_print_mapping_triple_list);
 #endif
 }
 
@@ -107,7 +114,7 @@ void rdfa_complete_list_triples(rdfacontext* context)
 #if defined(DEBUG) && DEBUG > 0
    printf("local_list_mappings: ");
    rdfa_print_mapping(context->local_list_mappings,
-         (print_mapping_value_fp)rdfa_print_triple_list);
+         rdfa_print_mapping_triple_list);
 #endif
 
    while(*mptr != NULL)
