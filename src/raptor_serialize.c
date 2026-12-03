@@ -49,8 +49,10 @@ static raptor_serializer_factory* raptor_get_serializer_factory(raptor_world* wo
 /* helper methods */
 
 static void
-raptor_free_serializer_factory(raptor_serializer_factory* factory)
+raptor_free_serializer_factory(void* data)
 {
+  raptor_serializer_factory* factory = (raptor_serializer_factory*)data;
+
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN(factory, raptor_serializer_factory);
 
   if(factory->finish_factory)
@@ -67,7 +69,7 @@ raptor_serializers_init(raptor_world* world)
 {
   int rc = 0;
 
-  world->serializers = raptor_new_sequence((raptor_data_free_handler)raptor_free_serializer_factory, NULL);
+  world->serializers = raptor_new_sequence(raptor_free_serializer_factory, NULL);
   if(!world->serializers)
     return 1;
 
