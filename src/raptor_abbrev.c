@@ -102,6 +102,13 @@ raptor_free_abbrev_node(raptor_abbrev_node* node)
 }
 
 
+RAPTOR_INTERNAL_API void
+raptor_abbrev_node_free_handler(void* data)
+{
+  raptor_free_abbrev_node((raptor_abbrev_node*)data);
+}
+
+
 /**
  * raptor_abbrev_node_compare:
  * @node1: node 1
@@ -122,6 +129,14 @@ raptor_abbrev_node_compare(raptor_abbrev_node* node1, raptor_abbrev_node* node2)
     return 0;
 
   return raptor_term_compare(node1->term, node2->term);
+}
+
+
+RAPTOR_INTERNAL_API int
+raptor_abbrev_node_compare_handler(const void* a, const void* b)
+{
+  return raptor_abbrev_node_compare((raptor_abbrev_node*)a,
+                                    (raptor_abbrev_node*)b);
 }
 
 
@@ -197,8 +212,10 @@ raptor_new_abbrev_po(raptor_abbrev_node* predicate, raptor_abbrev_node* object)
 
 
 static void
-raptor_free_abbrev_po(raptor_abbrev_node** nodes)
+raptor_free_abbrev_po(void* data)
 {
+  raptor_abbrev_node** nodes = (raptor_abbrev_node**)data;
+
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN(nodes, raptor_abbrev_node_pair);
   
   if(nodes[0])
@@ -211,9 +228,10 @@ raptor_free_abbrev_po(raptor_abbrev_node** nodes)
 
 
 static int
-raptor_compare_abbrev_po(raptor_abbrev_node** nodes1,
-                         raptor_abbrev_node** nodes2)
+raptor_compare_abbrev_po(const void* data1, const void* data2)
 {
+  raptor_abbrev_node* const* nodes1 = (raptor_abbrev_node* const*)data1;
+  raptor_abbrev_node* const* nodes2 = (raptor_abbrev_node* const*)data2;
   int d;
   d = raptor_abbrev_node_compare(nodes1[0], nodes2[0]);
   if(!d)
@@ -225,7 +243,7 @@ raptor_compare_abbrev_po(raptor_abbrev_node** nodes1,
 
 #ifdef RAPTOR_DEBUG
 static int
-raptor_print_abbrev_po(void** object, FILE* handle)
+raptor_print_abbrev_po(void* object, FILE* handle)
 {
   raptor_abbrev_node** nodes = (raptor_abbrev_node**)object;
   raptor_abbrev_node* p = nodes[0];
@@ -276,17 +294,17 @@ raptor_new_abbrev_subject(raptor_abbrev_node* node)
     subject->valid = 1;
 
     subject->properties =
-      raptor_new_avltree((raptor_data_compare_handler)raptor_compare_abbrev_po,
-                         (raptor_data_free_handler)raptor_free_abbrev_po,
+      raptor_new_avltree(raptor_compare_abbrev_po,
+                         raptor_free_abbrev_po,
                          0);
 #ifdef RAPTOR_DEBUG
     if(subject->properties)
       raptor_avltree_set_print_handler(subject->properties,
-                                       (raptor_data_print_handler)raptor_print_abbrev_po);
+                                       raptor_print_abbrev_po);
 #endif
 
     subject->list_items =
-      raptor_new_sequence((raptor_data_free_handler)raptor_free_abbrev_node, NULL);
+      raptor_new_sequence(raptor_abbrev_node_free_handler, NULL);
 
     if(!subject->properties || !subject->list_items) {
       raptor_free_abbrev_subject(subject);
@@ -317,6 +335,13 @@ raptor_free_abbrev_subject(raptor_abbrev_subject* subject)
     raptor_free_sequence(subject->list_items);
   
   RAPTOR_FREE(raptor_subject, subject);
+}
+
+
+RAPTOR_INTERNAL_API void
+raptor_abbrev_subject_free_handler(void* data)
+{
+  raptor_free_abbrev_subject((raptor_abbrev_subject*)data);
 }
 
 
@@ -396,9 +421,11 @@ raptor_abbrev_subject_add_property(raptor_abbrev_subject* subject,
 
 
 int
-raptor_abbrev_subject_compare(raptor_abbrev_subject* subject1,
-                              raptor_abbrev_subject* subject2)
+raptor_abbrev_subject_compare(const void* data1, const void* data2)
 {
+  const raptor_abbrev_subject* subject1 = (const raptor_abbrev_subject*)data1;
+  const raptor_abbrev_subject* subject2 = (const raptor_abbrev_subject*)data2;
+
   return raptor_abbrev_node_compare(subject1->node, subject2->node);
 }
 

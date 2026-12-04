@@ -323,6 +323,11 @@ void** rdfa_create_mapping(size_t elements)
    return mapping;
 }
 
+static void* rdfa_update_mapping_list(const void* old_val, const void* new_val)
+{
+   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+}
+
 void rdfa_create_list_mapping(
    rdfacontext* context, void** mapping,
    const char* subject, const char* key)
@@ -348,7 +353,7 @@ void rdfa_create_list_mapping(
       realkey = rdfa_n_append_string(realkey, &str_size, " ", 1);
       realkey = rdfa_n_append_string(realkey, &str_size, key, strlen(key));
       rdfa_update_mapping(mapping, realkey, value,
-         (update_mapping_value_fp)rdfa_replace_list);
+         rdfa_update_mapping_list);
       free(realkey);
       rdfa_free_list(value);
 

@@ -109,6 +109,14 @@ raptor_json_serialize_terminate(raptor_serializer* serializer)
 
 
 static int
+raptor_json_statement_compare_handler(const void* a, const void* b)
+{
+  return raptor_statement_compare((const raptor_statement*)a,
+                                  (const raptor_statement*)b);
+}
+
+
+static int
 raptor_json_serialize_start(raptor_serializer* serializer)
 {
   raptor_json_context* context = (raptor_json_context*)serializer->context;
@@ -125,8 +133,8 @@ raptor_json_serialize_start(raptor_serializer* serializer)
     return 1;
 
   if(context->is_resource) {
-    context->avltree = raptor_new_avltree((raptor_data_compare_handler)raptor_statement_compare,
-                                          (raptor_data_free_handler)raptor_free_statement,
+    context->avltree = raptor_new_avltree(raptor_json_statement_compare_handler,
+                                          raptor_statement_free_handler,
                                           0);
     if(!context->avltree) {
       raptor_free_json_writer(context->json_writer);

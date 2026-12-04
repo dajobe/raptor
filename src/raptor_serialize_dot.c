@@ -105,6 +105,13 @@ raptor_dot_serializer_declare_namespace(raptor_serializer* serializer,
 }
 
 
+static void
+raptor_dot_free_term_handler(void* data)
+{
+  raptor_free_term((raptor_term*)data);
+}
+
+
 /* create a new serializer */
 static int
 raptor_dot_serializer_init(raptor_serializer *serializer, const char *name)
@@ -113,17 +120,17 @@ raptor_dot_serializer_init(raptor_serializer *serializer, const char *name)
 
   /* Setup namespace handling */
   context->nstack = raptor_new_namespaces(serializer->world, 1);
-  context->namespaces = raptor_new_sequence((raptor_data_free_handler)raptor_free_namespace, NULL);
+  context->namespaces = raptor_new_sequence(raptor_namespace_free_handler, NULL);
 
   /* We keep a list of nodes to avoid duplication (which isn't
    * critical in graphviz, but why bloat the file?)
    */
   context->resources =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->literals =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->bnodes =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
 
   return 0;
 }

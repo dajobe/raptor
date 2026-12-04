@@ -844,8 +844,13 @@ int raptor_nfc_icu_check (const unsigned char* string, size_t len);
 #ifdef RAPTOR_DEBUG
 void raptor_namespace_print(FILE *stream, raptor_namespace* ns);
 #endif
+RAPTOR_INTERNAL_API void raptor_namespace_free_handler(void* data);
 
 void raptor_parser_start_namespace(raptor_parser* rdf_parser, raptor_namespace* nspace);
+
+/* raptor_statement.c */
+RAPTOR_INTERNAL_API void raptor_statement_free_handler(void* data);
+RAPTOR_INTERNAL_API int raptor_statement_print_handler(void* object, FILE* fh);
 
 
 /* 
@@ -1353,13 +1358,16 @@ typedef struct {
 
 raptor_abbrev_node* raptor_new_abbrev_node(raptor_world* world, raptor_term* term);
 void raptor_free_abbrev_node(raptor_abbrev_node* node);
+RAPTOR_INTERNAL_API void raptor_abbrev_node_free_handler(void* data);
 int raptor_abbrev_node_compare(raptor_abbrev_node* node1, raptor_abbrev_node* node2);
+RAPTOR_INTERNAL_API int raptor_abbrev_node_compare_handler(const void* a, const void* b);
 int raptor_abbrev_node_equals(raptor_abbrev_node* node1, raptor_abbrev_node* node2);
 raptor_abbrev_node* raptor_abbrev_node_lookup(raptor_avltree* nodes, raptor_term* term);
 
 void raptor_free_abbrev_subject(raptor_abbrev_subject* subject);
+RAPTOR_INTERNAL_API void raptor_abbrev_subject_free_handler(void* data);
 int raptor_abbrev_subject_add_property(raptor_abbrev_subject* subject, raptor_abbrev_node* predicate, raptor_abbrev_node* object);
-int raptor_abbrev_subject_compare(raptor_abbrev_subject* subject1, raptor_abbrev_subject* subject2);
+int raptor_abbrev_subject_compare(const void* data1, const void* data2);
 raptor_abbrev_subject* raptor_abbrev_subject_find(raptor_avltree *subjects, raptor_term* node);
 raptor_abbrev_subject* raptor_abbrev_subject_lookup(raptor_avltree* nodes, raptor_avltree* subjects, raptor_avltree* blanks, raptor_term* term);
 int raptor_abbrev_subject_valid(raptor_abbrev_subject *subject);

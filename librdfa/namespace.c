@@ -30,6 +30,18 @@
 #include "rdfa_utils.h"
 #include "rdfa.h"
 
+#ifndef LIBRDFA_IN_RAPTOR
+static void* rdfa_update_mapping_string(const void* old_val, const void* new_val)
+{
+   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+}
+
+static void rdfa_print_mapping_string(void* value)
+{
+   rdfa_print_string((const char*)value);
+}
+#endif
+
 /**
  * Attempts to update the uri mappings in the given context using the
  * given attribute/value pair.
@@ -68,7 +80,7 @@ void rdfa_update_uri_mappings(
 #else
       rdfa_update_mapping(
          context->uri_mappings, XMLNS_DEFAULT_MAPPING, value,
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
 #endif
    }
    else if(strcmp(attr, "_") == 0)
@@ -99,7 +111,7 @@ void rdfa_update_uri_mappings(
 #else
       rdfa_generate_namespace_triple(context, attr, value);
       rdfa_update_mapping(context->uri_mappings, attr, value,
-         (update_mapping_value_fp)rdfa_replace_string);
+         rdfa_update_mapping_string);
 #endif
    }
    else
@@ -134,7 +146,7 @@ void rdfa_update_uri_mappings(
    {
       printf("DEBUG: PREFIX MAPPINGS:");
       rdfa_print_mapping(context->uri_mappings,
-         (print_mapping_value_fp)rdfa_print_string);
+         rdfa_print_mapping_string);
    }
 #endif
 }
