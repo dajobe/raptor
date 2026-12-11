@@ -241,9 +241,7 @@ syntax.
 
 <para>The parser does not support the entire RDF 1.1 TriG
 specification: the <literal>GRAPH</literal> keyword forms, blank node
-graph names, SPARQL-style <literal>PREFIX</literal> and
-<literal>BASE</literal> directives before a default graph block, and
-reduced-whitespace syntax are not supported.</para>
+graph names, and reduced-whitespace syntax are not supported.</para>
 
 </section>
 
