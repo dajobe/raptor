@@ -307,7 +307,7 @@ raptor_uri_detail_to_string(raptor_uri_detail *ud, size_t* len_p)
  * raptor_uri_normalize_path_internal:
  * @path_buffer: URI/file path
  * @path_len: length of above
- * @is_uri: non-zero to count empty URI path segments before ..
+ * @is_uri: non-zero for RFC 3986 URI dot-segment semantics
  *
  * INTERNAL - normalize a URI or file path
  *
@@ -323,6 +323,18 @@ raptor_uri_normalize_path_internal(unsigned char* path_buffer, size_t path_len,
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
   RAPTOR_DEBUG3("Input path \"%s\" (%zu)\n", (const char*)path_buffer, path_len);
 #endif
+
+  /* URI paths discard leading dot segments, unlike relative file paths. */
+  if(is_uri) {
+    p = path_buffer;
+    while(!strncmp((const char*)p, "./", 2) ||
+          !strncmp((const char*)p, "../", 3))
+      p += (p[1] == '/') ? 2 : 3;
+    if(!strcmp((const char*)p, ".."))
+      p += 2;
+    path_len -= (p - path_buffer);
+    memmove(path_buffer, p, path_len + 1);
+  }
 
   /* remove all "./" path components */
   for(p = (prev = path_buffer); *p; p++) {
@@ -413,8 +425,12 @@ raptor_uri_normalize_path_internal(unsigned char* path_buffer, size_t path_len,
          *       prev-^       cur-^ ^-s 
          */
         size_t len = s-prev+1; /* length of path component we are removing */
-        
-        s++;
+
+        /* Removing the first rootless URI component leaves its slash. */
+        if(is_uri && prev == path_buffer)
+          len--;
+        else
+          s++;
         while(*s)
           *dest++ = *s++;
         *dest = '\0';
@@ -474,9 +490,10 @@ raptor_uri_normalize_path_internal(unsigned char* path_buffer, size_t path_len,
      * component is also '..' */
     *prev = '\0';
     path_len -= (s-prev);
-    if(path_len <= 0) {
-      *path_buffer = '\0';
-      return 0;
+    if(!path_len && is_uri) {
+      path_buffer[0] = '/';
+      path_buffer[1] = '\0';
+      path_len = 1;
     }
   }
 
@@ -1266,9 +1283,21 @@ main(int argc, char *argv[])
   failures += check_resolve("http://example.org/", "/.//.//..", "http://example.org//");
   failures += check_resolve("http://example.org/", "/a/.//./../..", "http://example.org/");
 
+  /* Rootless URI paths retain the slash left by /.. removal. */
+  failures += check_resolve("http://example.org/", "example:x//..//../..", "example:/");
+  failures += check_resolve("http://example.org/", "example:x//..//../../y", "example:/y");
+  failures += check_resolve("http://example.org/", "example:..//..//../x", "example:/x");
+  failures += check_resolve("http://example.org/", "example:./..//..//..", "example:/");
+  failures += check_resolve("http://example.org/", "example:x/..", "example:/");
+  failures += check_resolve("http://example.org/", "example:x/../y?q#f", "example:/y?q#f");
+  failures += check_resolve("http://example.org/", "example:..", "example:");
+  failures += check_resolve("http://example.org/", "example:x//y", "example:x//y");
+
   /* File paths still treat repeated slashes as a single separator. */
   failures += check_normalize("/de//../xyz", "/xyz");
   failures += check_normalize("de//../xyz", "xyz");
+  failures += check_normalize("x/..", "");
+  failures += check_normalize("x/../y", "y");
 
   /* Relative paths such as file: URI paths keep leading .. segments */
   failures += check_normalize("../../x", "../../x");

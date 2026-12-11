@@ -26,8 +26,8 @@ main(int argc, const char** argv)
   unsigned char buffer[BUFFER_LEN + 1];
   size_t buffer_length = BUFFER_LEN + 1;
   int failures = 0;
-#define EXPECTED_RESULT "http:?D/../../1999/02/22-rdf-syntax-ns#"
-#define EXPECTED_RESULT_LEN 39UL
+#define EXPECTED_RESULT "http:/?D/../../1999/02/22-rdf-syntax-ns#"
+#define EXPECTED_RESULT_LEN 40UL
   size_t result;
   size_t result_len;
 
