@@ -42,6 +42,7 @@ SET(TEST_FILES
 	test-41.ttl
 	issue51.ttl
 	issue92.ttl
+	issue95.ttl
 	bad-15.ttl
 	bad-17.ttl
 	bad-18.ttl
