@@ -1,0 +1,4 @@
+@base <http://example.org//de//ghi> .
+<urn:ex:s301> <urn:ex:p> <xyz> .
+<urn:ex:s302> <urn:ex:p> <./xyz> .
+<urn:ex:s303> <urn:ex:p> <../xyz> .
