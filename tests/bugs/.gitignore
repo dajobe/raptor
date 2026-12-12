@@ -2,6 +2,6 @@
 .deps
 .libs
 TAGS
-raptor_issue*_test
-raptor_issue*_test.exe
-raptor_issue*_test.trs
+raptor_*_test
+raptor_*_test.exe
+raptor_*_test.trs
