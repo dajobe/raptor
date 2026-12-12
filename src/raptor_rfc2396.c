@@ -676,10 +676,12 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   result.authority_len = base->authority_len;
     
 
-  if(ref->is_hierarchical || !base->is_hierarchical) {
+  if(ref->is_hierarchical ||
+     (!base->is_hierarchical && !base->authority)) {
     /* if the reference path is absolute OR the base URI
      * is a non-hierarchical URI then just copy the reference path
-     * to the result and normalize.
+     * to the result and normalize.  A base with an authority and an
+     * empty path is hierarchical and is merged below (issue #100).
      */
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(ref->path_len, 1)) {
       result_len = 0;
@@ -710,8 +712,11 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
       goto resolve_tidy;
     }
     result.path_len += base->path_len;
-  } else {
-    /* Add a missing path - makes the base URI 1 character longer */
+  } else if(ref->path) {
+    /* RFC 3986 5.2.3: a base with an authority and an empty path
+     * merges as "/" followed by the reference path, so add a missing
+     * "/" base path - makes the base URI 1 character longer.  A
+     * reference with no path keeps the empty base path. */
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(base->uri_len, 1)) {
       result_len = 0;
       goto resolve_tidy;
@@ -746,7 +751,8 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   if(!ref->path) {
     /* If there is no reference path, copy the full base over */
     result.path_len = base->path_len;
-    memcpy(path_buffer, base->path, result.path_len);
+    if(base->path)
+      memcpy(path_buffer, base->path, result.path_len);
   } else {
     /** Otherwise copy base path up to previous / and append ref path */
     for(p = base->path + base->path_len - 1; p > base->path && *p != '/'; p--)
@@ -1292,6 +1298,27 @@ main(int argc, char *argv[])
   failures += check_resolve("http://example.org/", "example:x/../y?q#f", "example:/y?q#f");
   failures += check_resolve("http://example.org/", "example:..", "example:");
   failures += check_resolve("http://example.org/", "example:x//y", "example:x//y");
+
+  /* A base with an authority and an empty path merges as "/" + the
+   * reference path (RFC 3986 5.2.3, issue #100). */
+  failures += check_resolve("http://a", "g", "http://a/g");
+  failures += check_resolve("http://a", "./g/x", "http://a/g/x");
+  failures += check_resolve("http://a", "x/y", "http://a/x/y");
+  failures += check_resolve("http://a", "../g", "http://a/g");
+  failures += check_resolve("http://a", "..", "http://a/");
+  failures += check_resolve("http://a", ".", "http://a/");
+  failures += check_resolve("http://a", "g?y#s", "http://a/g?y#s");
+  failures += check_resolve("http://a?q", "g", "http://a/g");
+  failures += check_resolve("file://", "g", "file:///g");
+  /* References without a relative path are unchanged */
+  failures += check_resolve("http://a", "?y", "http://a?y");
+  failures += check_resolve("http://a?q", "#s", "http://a?q#s");
+  failures += check_resolve("http://a", "/g", "http://a/g");
+  failures += check_resolve("http://a", "//b/g", "http://b/g");
+  failures += check_resolve("http://a/", "g", "http://a/g");
+  /* Non-hierarchical bases without an authority are unchanged */
+  failures += check_resolve("urn:x", "g", "urn:g");
+  failures += check_resolve("urn:x", "#s", "urn:x#s");
 
   /* File paths still treat repeated slashes as a single separator. */
   failures += check_normalize("/de//../xyz", "/xyz");
