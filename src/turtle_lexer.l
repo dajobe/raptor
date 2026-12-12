@@ -211,7 +211,7 @@ DOUBLE [-+]?([0-9]+"."[0-9]*{EXPONENT}|"."[0-9]+{EXPONENT}|[0-9]+{EXPONENT})
 EXPONENT [eE][+-]?[0-9]+
 
 
-%x PREF LONG_DLITERAL LONG_SLITERAL
+%x PREF DIRECTIVE_IRI LONG_DLITERAL LONG_SLITERAL
 
 
 %%
@@ -244,8 +244,9 @@ EXPONENT [eE][+-]?[0-9]+
 "@prefix" { BEGIN(PREF); return PREFIX; }
 [Pp][Rr][Ee][Ff][Ii][Xx] { BEGIN(PREF);
 		return SPARQL_PREFIX; }
-"@base"   { return BASE; }
-[Bb][Aa][Ss][Ee] { return SPARQL_BASE; }
+"@base"   { BEGIN(DIRECTIVE_IRI); return BASE; }
+[Bb][Aa][Ss][Ee] { BEGIN(DIRECTIVE_IRI);
+		return SPARQL_BASE; }
 "^^"      { return HAT; }
 "("       { return LEFT_ROUND; }
 ")"       { return RIGHT_ROUND; }
@@ -423,9 +424,9 @@ EXPONENT [eE][+-]?[0-9]+
 <PREF>{PN_PREFIX}":"	{ yylval->string=turtle_copy_token((unsigned char*)yytext, yyleng);
                             if(!yylval->string)
                               YY_FATAL_ERROR_EOF("turtle_copy_token failed");
-                          BEGIN(INITIAL);
+                          BEGIN(DIRECTIVE_IRI);
                           return IDENTIFIER; }
-<PREF>":"	{ BEGIN(INITIAL);
+<PREF>":"	{ BEGIN(DIRECTIVE_IRI);
 		  yylval->string = turtle_copy_token((unsigned char*)yytext, 0);
       if(!yylval->string)
         YY_FATAL_ERROR_EOF("turtle_copy_token failed");
@@ -437,6 +438,14 @@ EXPONENT [eE][+-]?[0-9]+
 
                   turtle_syntax_error(rdf_parser, "syntax error at '%c'", *yytext);
                   yyterminate();  }
+
+  /* The IRI of a prefix or base directive is never a graph name, even
+   * when a SPARQL-style directive is followed by a default graph '{' */
+<DIRECTIVE_IRI>\r\n|\r|\n	{ turtle_parser->lineno++; }
+<DIRECTIVE_IRI>[\ \t\v]+	{ /* empty */ }
+<DIRECTIVE_IRI>\#[^\r\n]*(\r\n|\r|\n)	{ turtle_parser->lineno++; }
+<DIRECTIVE_IRI>.	{ yyless(0);
+		  BEGIN(INITIAL); }
 
 
 {IRI}[\ \t\v\r\n]*("=")?[\ \t\v\r\n]*"{"   {
@@ -491,7 +500,8 @@ EXPONENT [eE][+-]?[0-9]+
 
                 return GRAPH_NAME_LEFT_CURLY; }
 
-{IRI}   { if(yyleng == 2) 
+<INITIAL,DIRECTIVE_IRI>{IRI}   { BEGIN(INITIAL);
+                if(yyleng == 2)
                   yylval->uri = raptor_uri_copy(rdf_parser->base_uri);
                 else {
                   raptor_stringbuffer* sb;
