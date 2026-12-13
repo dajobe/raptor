@@ -90,8 +90,7 @@ A parser for the [RDF 1.1 TriG RDF Dataset
 Language](https://www.w3.org/TR/2014/REC-trig-20140225/).
 
 The parser does not support the entire RDF 1.1 TriG specification: the `GRAPH`
-keyword forms, blank node graph names, SPARQL-style `PREFIX` and `BASE`
-directives before a default graph block, and reduced-whitespace syntax are not
+keyword forms, blank node graph names, and reduced-whitespace syntax are not
 supported.
 
 ### RSS "tag soup" parser

@@ -593,18 +593,12 @@ TEST_BAD_EVAL_FILES = \
 
 # Expected failures caused by unsupported RDF 1.1 TriG grammar features:
 # - trig-syntax-minimal-whitespace-01: RDF 1.1's reduced whitespace requirements.
-# - trig-syntax-base-04 and trig-syntax-prefix-03: case-insensitive SPARQL-style
-#   BASE/PREFIX directives combined with an unlabeled default graph block.
 # - trig-kw-graph-01 through trig-kw-graph-10: the GRAPH keyword (including
 #   empty, repeated, and blank-node-named graph forms).
 # - anonymous_blank_node_graph, labeled_blank_node_graph, and
 #   alternating_bnode_graphs: anonymous or labeled blank-node graph names.
-# - SPARQL_style_prefix and SPARQL_style_base: SPARQL-style directives followed
-#   by an unlabeled default graph block.
-# trig-syntax-prefix-03 and SPARQL_style_prefix currently terminate with
-# SIGSEGV during parser error recovery; parser changes are outside this scope.
-EXPECTED_GOOD_FAILURES = trig-syntax-minimal-whitespace-01.trig trig-syntax-base-04.trig trig-syntax-prefix-03.trig trig-kw-graph-01.trig trig-kw-graph-02.trig trig-kw-graph-03.trig trig-kw-graph-04.trig trig-kw-graph-05.trig trig-kw-graph-06.trig trig-kw-graph-07.trig trig-kw-graph-08.trig trig-kw-graph-09.trig trig-kw-graph-10.trig
-EXPECTED_EVAL_FAILURES = anonymous_blank_node_graph.trig labeled_blank_node_graph.trig alternating_bnode_graphs.trig SPARQL_style_prefix.trig SPARQL_style_base.trig
+EXPECTED_GOOD_FAILURES = trig-syntax-minimal-whitespace-01.trig trig-kw-graph-01.trig trig-kw-graph-02.trig trig-kw-graph-03.trig trig-kw-graph-04.trig trig-kw-graph-05.trig trig-kw-graph-06.trig trig-kw-graph-07.trig trig-kw-graph-08.trig trig-kw-graph-09.trig trig-kw-graph-10.trig
+EXPECTED_EVAL_FAILURES = anonymous_blank_node_graph.trig labeled_blank_node_graph.trig alternating_bnode_graphs.trig
 
 EXTRA_DIST = \
   CMakeLists.txt README manifest.ttl \

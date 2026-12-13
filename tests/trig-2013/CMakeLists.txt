@@ -349,8 +349,6 @@ SET(TEST_BAD_EVAL_FILES
 
 SET(EXPECTED_GOOD_FAILURES
   trig-syntax-minimal-whitespace-01.trig
-  trig-syntax-base-04.trig
-  trig-syntax-prefix-03.trig
   trig-kw-graph-01.trig
   trig-kw-graph-02.trig
   trig-kw-graph-03.trig
@@ -367,8 +365,6 @@ SET(EXPECTED_EVAL_FAILURES
   anonymous_blank_node_graph.trig
   labeled_blank_node_graph.trig
   alternating_bnode_graphs.trig
-  SPARQL_style_prefix.trig
-  SPARQL_style_base.trig
 )
 
 SET(RDFDIFF_EVAL_FILES
