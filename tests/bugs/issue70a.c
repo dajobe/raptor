@@ -26,8 +26,10 @@ main(int argc, const char** argv)
   unsigned char buffer[BUFFER_LEN + 1];
   size_t buffer_length = BUFFER_LEN + 1;
   int failures = 0;
-#define EXPECTED_RESULT "http:/?D/../../1999/02/22-rdf-syntax-ns#"
-#define EXPECTED_RESULT_LEN 40UL
+/* RFC 3986 5.2.3 merges the reference path with the rootless base
+ * path "o/www.w3.org/2001/sw/DataA" (issue #101) */
+#define EXPECTED_RESULT "http:o/www.w3.org/2001/sw/?D/../../1999/02/22-rdf-syntax-ns#"
+#define EXPECTED_RESULT_LEN 60UL
   size_t result;
   size_t result_len;
 
@@ -45,8 +47,8 @@ main(int argc, const char** argv)
     fprintf(stderr, "%s: raptor_uri_resolve_uri_reference() failed with result %lu\n", program, result);
     fprintf(stderr, "%s: Base URI: '%s' (%lu)\n",
             program, base_uri, strlen((const char*)base_uri));
-    fprintf(stderr, "%s: Ref  URI: '%s' (%lu)\n", reference_uri,
-            program, strlen((const char*)reference_uri));
+    fprintf(stderr, "%s: Ref  URI: '%s' (%lu)\n", program,
+            reference_uri, strlen((const char*)reference_uri));
     fprintf(stderr, "%s: Result buffer: '%s' (%lu)\n", program,
             buffer, strlen((const char*)buffer));
     fprintf(stderr, "%s: Expected: '%s' (%lu)\n", program,

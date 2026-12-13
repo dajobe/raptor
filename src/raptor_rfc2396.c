@@ -682,9 +682,26 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   if(ref->authority) {
     result.authority = ref->authority;
     result.authority_len = ref->authority_len;
-    result.path = ref->path;
+
+    if(!ref->path)
+      goto resolve_end;
+
+    /* RFC 3986 5.2.2: the reference path has dot segments removed
+     * (issue #103) */
+    if(RAPTOR_SIZE_T_ADD_OVERFLOWS(ref->path_len, 1)) {
+      result_len = 0;
+      goto resolve_tidy;
+    }
+    path_buffer = RAPTOR_MALLOC(unsigned char*, ref->path_len + 1);
+    if(!path_buffer) {
+      result_len = 0;
+      goto resolve_tidy;
+    }
+    memcpy(path_buffer, ref->path, ref->path_len);
+    path_buffer[ref->path_len] = '\0';
+    result.path = path_buffer;
     result.path_len = ref->path_len;
-    goto resolve_end;
+    goto normalize;
   }
 
   /* no - so now we have path (maybe with query, fragment) relative to base */
@@ -692,12 +709,11 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   result.authority_len = base->authority_len;
     
 
-  if(ref->is_hierarchical ||
-     (!base->is_hierarchical && !base->authority)) {
-    /* if the reference path is absolute OR the base URI
-     * is a non-hierarchical URI then just copy the reference path
-     * to the result and normalize.  A base with an authority and an
-     * empty path is hierarchical and is merged below (issue #100).
+  if(ref->is_hierarchical) {
+    /* if the reference path is absolute then just copy the reference
+     * path to the result and normalize.  Every other reference is
+     * merged with the base path below, including references against
+     * a base with a rootless path such as urn:a/b (issue #101).
      */
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(ref->path_len, 1)) {
       result_len = 0;
@@ -728,11 +744,12 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
       goto resolve_tidy;
     }
     result.path_len += base->path_len;
-  } else if(ref->path) {
+  } else if(ref->path && base->authority) {
     /* RFC 3986 5.2.3: a base with an authority and an empty path
      * merges as "/" followed by the reference path, so add a missing
      * "/" base path - makes the base URI 1 character longer.  A
-     * reference with no path keeps the empty base path. */
+     * reference with no path keeps the empty base path, and a base
+     * without an authority merges as the reference path alone. */
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(base->uri_len, 1)) {
       result_len = 0;
       goto resolve_tidy;
@@ -765,21 +782,25 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   *path_buffer = '\0';
 
   if(!ref->path) {
-    /* If there is no reference path, copy the full base over */
+    /* If there is no reference path, copy the full base over.
+     * RFC 3986 5.2.2 uses the base path as it is, without removing
+     * dot segments (issue #105). */
     result.path_len = base->path_len;
     if(base->path)
       memcpy(path_buffer, base->path, result.path_len);
+    path_buffer[result.path_len] = '\0';
+    goto resolve_end;
   } else {
-    /** Otherwise copy base path up to previous / and append ref path */
-    for(p = base->path + base->path_len - 1; p > base->path && *p != '/'; p--)
-      ;
-
-    if(p >= base->path) {
-      result.path_len = p-base->path + 1;
-
-      /* Found a /, copy everything before that to path_buffer */
-      memcpy(path_buffer, base->path, result.path_len);
-      path_buffer[result.path_len] = '\0';
+    /* Otherwise copy the base path up to and including its last "/",
+     * or none of it when it has no "/", then append the ref path
+     * (RFC 3986 5.2.3) */
+    result.path_len = 0;
+    if(base->path) {
+      for(p = base->path + base->path_len; p > base->path && p[-1] != '/'; p--)
+        ;
+      result.path_len = p - base->path;
+      if(result.path_len)
+        memcpy(path_buffer, base->path, result.path_len);
     }
 
     memcpy(path_buffer + result.path_len, ref->path, ref->path_len + 1);
@@ -1251,6 +1272,8 @@ static const struct dot_segment_case rfc3986_5_2_4_dots[] = {
   { "C", "/a/b/../../..", "/" },
   { "C", "a/..", "/" },
   { "C", "a/../b", "/b" },
+  /* Used to underflow (GitHub issue 70) */
+  { "C", ".&/../", "/" },
   { "D", ".", "" },
   { "D", "..", "" },
   { "E", "/a/b", "/a/b" },
@@ -1313,19 +1336,15 @@ static const struct resolve_case rfc3986_5_2_2[] = {
   /* A reference without a path copies the base path unchanged */
   { "RFC 3986 5.2.2", "http://a/x/../b", "#s", "http://a/x/../b#s", 0, NULL },
   { "RFC 3986 5.2.2", "http://a/x/../b", "", "http://a/x/../b", 0, NULL },
-  { "RFC 3986 5.2.2", "http://a/x/../b", "?y", "http://a/x/../b?y", 105,
-    "http://a/b?y" },
+  { "RFC 3986 5.2.2", "http://a/x/../b", "?y", "http://a/x/../b?y", 0, NULL },
   /* Network-path references */
   { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x", "http://g/x", 0, NULL },
   { "RFC 3986 5.2.2", "http://a", "//b/g", "http://b/g", 0, NULL },
-  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x/../y", "http://g/y", 103,
-    "http://g/x/../y" },
-  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/.", "http://g/", 103, "http://g/." },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x/../y", "http://g/y", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/.", "http://g/", 0, NULL },
   /* A path-less reference keeps a non-hierarchical base path */
-  { "RFC 3986 5.2.2", "urn:example:x", "?y", "urn:example:x?y", 101,
-    "urn:?y" },
-  { "RFC 3986 5.2.2", "mailto:a@b", "?y#s", "mailto:a@b?y#s", 101,
-    "mailto:?y#s" },
+  { "RFC 3986 5.2.2", "urn:example:x", "?y", "urn:example:x?y", 0, NULL },
+  { "RFC 3986 5.2.2", "mailto:a@b", "?y#s", "mailto:a@b?y#s", 0, NULL },
 };
 
 /* RFC 3986 5.2.3 Merge Paths */
@@ -1346,9 +1365,8 @@ static const struct resolve_case rfc3986_5_2_3[] = {
   { "RFC 3986 5.2.3", "foo:1234", "9999", "foo:9999", 0, NULL },
   { "RFC 3986 5.2.3", "urn:x", "g", "urn:g", 0, NULL },
   /* A rootless base path keeps all but its last segment */
-  { "RFC 3986 5.2.3", "foo:a/b", "g", "foo:a/g", 101, "foo:g" },
-  { "RFC 3986 5.2.3", "urn:example:a/b", "c", "urn:example:a/c", 101,
-    "urn:c" },
+  { "RFC 3986 5.2.3", "foo:a/b", "g", "foo:a/g", 0, NULL },
+  { "RFC 3986 5.2.3", "urn:example:a/b", "c", "urn:example:a/c", 0, NULL },
   /* Authority subcomponents are kept */
   { "RFC 3986 5.2.3", "http://a:8042/b/c", "../g", "http://a:8042/g", 0,
     NULL },
