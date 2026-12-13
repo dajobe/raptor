@@ -849,11 +849,11 @@ raptor_rdfxmla_serialize_init(raptor_serializer* serializer, const char *name)
   context->namespaces = raptor_new_sequence(NULL, NULL);
 
   context->subjects =
-    raptor_new_avltree(raptor_abbrev_subject_compare,
+    raptor_new_avltree(raptor_abbrev_subject_compare_handler,
                        raptor_abbrev_subject_free_handler, 0);
 
   context->blanks =
-    raptor_new_avltree(raptor_abbrev_subject_compare,
+    raptor_new_avltree(raptor_abbrev_subject_compare_handler,
                        raptor_abbrev_subject_free_handler, 0);
   
   context->nodes =

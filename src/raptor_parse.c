@@ -57,16 +57,21 @@ static void raptor_parser_set_strict(raptor_parser* rdf_parser, int is_strict);
 /* helper methods */
 
 static void
-raptor_free_parser_factory(void* data)
+raptor_free_parser_factory(raptor_parser_factory* factory)
 {
-  raptor_parser_factory* factory = (raptor_parser_factory*)data;
-
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN(factory, raptor_parser_factory);
   
   if(factory->finish_factory)
     factory->finish_factory(factory);
   
   RAPTOR_FREE(raptor_parser_factory, factory);
+}
+
+
+static void
+raptor_parser_factory_free_handler(void* data)
+{
+  raptor_free_parser_factory((raptor_parser_factory*)data);
 }
 
 
@@ -77,7 +82,8 @@ raptor_parsers_init(raptor_world *world)
 {
   int rc = 0;
 
-  world->parsers = raptor_new_sequence(raptor_free_parser_factory, NULL);
+  world->parsers = raptor_new_sequence(raptor_parser_factory_free_handler,
+                                       NULL);
   if(!world->parsers)
     return 1;
   

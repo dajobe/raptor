@@ -1369,7 +1369,8 @@ raptor_abbrev_node* raptor_abbrev_node_lookup(raptor_avltree* nodes, raptor_term
 void raptor_free_abbrev_subject(raptor_abbrev_subject* subject);
 RAPTOR_INTERNAL_API void raptor_abbrev_subject_free_handler(void* data);
 int raptor_abbrev_subject_add_property(raptor_abbrev_subject* subject, raptor_abbrev_node* predicate, raptor_abbrev_node* object);
-int raptor_abbrev_subject_compare(const void* data1, const void* data2);
+int raptor_abbrev_subject_compare(raptor_abbrev_subject* subject1, raptor_abbrev_subject* subject2);
+RAPTOR_INTERNAL_API int raptor_abbrev_subject_compare_handler(const void* a, const void* b);
 raptor_abbrev_subject* raptor_abbrev_subject_find(raptor_avltree *subjects, raptor_term* node);
 raptor_abbrev_subject* raptor_abbrev_subject_lookup(raptor_avltree* nodes, raptor_avltree* subjects, raptor_avltree* blanks, raptor_term* term);
 int raptor_abbrev_subject_valid(raptor_abbrev_subject *subject);

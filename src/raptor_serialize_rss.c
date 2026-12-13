@@ -121,10 +121,8 @@ typedef struct {
 
 
 static void
-raptor_free_group_map(void* data)
+raptor_free_group_map(raptor_rss_group_map* gm)
 {
-  raptor_rss_group_map* gm = (raptor_rss_group_map*)data;
-
   if(gm->term)
     raptor_free_term(gm->term);
 
@@ -132,13 +130,26 @@ raptor_free_group_map(void* data)
 }
 
 
-static int
-raptor_rss_group_map_compare(const void* data1, const void* data2)
+static void
+raptor_rss_group_map_free_handler(void* data)
 {
-  const raptor_rss_group_map* gm1 = (const raptor_rss_group_map*)data1;
-  const raptor_rss_group_map* gm2 = (const raptor_rss_group_map*)data2;
+  raptor_free_group_map((raptor_rss_group_map*)data);
+}
 
+
+static int
+raptor_rss_group_map_compare(const raptor_rss_group_map* gm1,
+                             const raptor_rss_group_map* gm2)
+{
   return raptor_term_compare(gm1->term, gm2->term);
+}
+
+
+static int
+raptor_rss_group_map_compare_handler(const void* a, const void* b)
+{
+  return raptor_rss_group_map_compare((const raptor_rss_group_map*)a,
+                                      (const raptor_rss_group_map*)b);
 }
 
 
@@ -213,8 +224,9 @@ raptor_rss10_serialize_init(raptor_serializer* serializer, const char *name)
 
   rss_serializer->enclosures = raptor_new_sequence(raptor_rss10_free_rss_item_handler, NULL);
 
-  rss_serializer->group_map = raptor_new_avltree(raptor_rss_group_map_compare,
-                                                 raptor_free_group_map, 0);
+  rss_serializer->group_map =
+    raptor_new_avltree(raptor_rss_group_map_compare_handler,
+                       raptor_rss_group_map_free_handler, 0);
 
   rss_serializer->user_namespaces = raptor_new_sequence(raptor_namespace_free_handler, NULL);
 
