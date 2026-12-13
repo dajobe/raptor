@@ -537,6 +537,22 @@ raptor_uri_normalize_path(unsigned char* path_buffer, size_t path_len)
 }
 
 
+/*
+ * raptor_uri_remove_dot_segments:
+ * @path_buffer: URI path, updated in place
+ * @path_len: length of above
+ *
+ * INTERNAL - RFC 3986 section 5.2.4 remove_dot_segments for a URI path
+ *
+ * Return value: new path length or 0 on failure
+ */
+size_t
+raptor_uri_remove_dot_segments(unsigned char* path_buffer, size_t path_len)
+{
+  return raptor_uri_normalize_path_internal(path_buffer, path_len, 1);
+}
+
+
 /**
  * raptor_uri_resolve_uri_reference:
  * @base_uri: Base URI string, required for non-absolute references
@@ -914,71 +930,586 @@ int main(int argc, char *argv[]);
 
 static const char *program;
 
+#define N_CASES(array) (sizeof(array) / sizeof(array[0]))
+
+/* The base URI of the RFC 3986 section 5.4 examples */
+#define RFC3986_BASE "http://a/b/c/d;p?q"
+
+
+/*
+ * Tests are grouped by the RFC 3986 section they exercise and each case
+ * carries a label naming that section, so a failure names the part of
+ * the specification that broke.  Regression tests for earlier bugs sit
+ * under the section they exercise, tagged with their issue number.
+ */
+
+/*
+ * A resolution case: resolving reference against base must give the
+ * RFC 3986 result in expected.
+ *
+ * Known bugs: when issue is non-zero, raptor currently gives
+ * raptor_result instead of expected.  The case passes while that stays
+ * true and fails once the bug is fixed, so that the row is changed to a
+ * normal one (issue 0) in the same change as the fix.
+ */
+struct resolve_case {
+  const char *label;
+  const char *base;
+  const char *reference;
+  const char *expected;
+  int issue;
+  const char *raptor_result;
+};
+
+/* A parse case: the five components of uri, NULL when undefined */
+struct parse_case {
+  const char *label;
+  const char *uri;
+  const char *scheme;
+  const char *authority;
+  const char *path;
+  const char *query;
+  const char *fragment;
+};
+
+/* A remove_dot_segments case; rule is the step of the algorithm used */
+struct dot_segment_case {
+  const char *rule;
+  const char *input;
+  const char *output;
+};
+
+/* A file path normalization case (raptor-specific, not RFC 3986) */
+struct file_path_case {
+  const char *input;
+  const char *output;
+};
+
 
 static int
-check_resolve(const char *base_uri, const char *reference_uri, 
-              const char *result_uri)
+check_resolve_case(const struct resolve_case *c)
 {
   unsigned char buffer[1024];
-
-  raptor_uri_resolve_uri_reference((const unsigned char*)base_uri,
-                                   (const unsigned char*)reference_uri,
-                                   buffer, sizeof(buffer));
-
-  if(strcmp((const char*)buffer, result_uri)) {
-      fprintf(stderr,
-              "%s: raptor_uri_resolve_uri_reference(%s, %s) FAILED giving '%s' != '%s'\n",
-              program, base_uri, reference_uri, 
-              buffer, result_uri);
-      return 1;
-  }
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
-  fprintf(stderr,
-          "%s: raptor_uri_resolve_uri_reference(%s, %s) OK giving '%s'\n",
-          program, base_uri, reference_uri, 
-          buffer);
-#endif
-  return 0;
-}
-
-
-static int
-check_parses(const char *uri_string) {
-  raptor_uri_detail* ud;
-  ud = raptor_new_uri_detail((unsigned const char*)uri_string);
-  if(!ud) {
-      fprintf(stderr, "%s: raptor_new_uri_detail(%s) FAILED to parse\n",
-              program, uri_string);
-      return 1;
-  }
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
-  fprintf(stderr, "%s: raptor_new_uri_detail(%s) OK\n",
-          program, uri_string);
-#endif
-  raptor_free_uri_detail(ud);
-  return 0;
-}
-
-
-static int
-check_normalize(const char *path, const char *result_path)
-{
-  unsigned char buffer[1024];
+  const char *got = (const char*)buffer;
   size_t len;
 
-  strcpy((char*)buffer, path);
-  len = raptor_uri_normalize_path(buffer, strlen(path));
+  len = raptor_uri_resolve_uri_reference((const unsigned char*)c->base,
+                                         (const unsigned char*)c->reference,
+                                         buffer, sizeof(buffer));
 
-  if(strcmp((const char*)buffer, result_path) ||
-     len != strlen(result_path)) {
+  /* The returned length must end at the NUL terminator */
+  if(len >= sizeof(buffer) || buffer[len] != '\0' ||
+     strlen(got) != len) {
     fprintf(stderr,
-            "%s: raptor_uri_normalize_path(%s) FAILED giving '%s' (%lu) != '%s'\n",
-            program, path, buffer, (unsigned long)len, result_path);
+            "%s: %s: resolving <%s> against <%s> returned length %lu "
+            "that does not match the result\n",
+            program, c->label, c->reference, c->base, (unsigned long)len);
+    return 1;
+  }
+
+  if(!c->issue) {
+    if(strcmp(got, c->expected)) {
+      fprintf(stderr,
+              "%s: %s: resolving <%s> against <%s> gave <%s>, "
+              "expected <%s>\n",
+              program, c->label, c->reference, c->base, got, c->expected);
+      return 1;
+    }
+    return 0;
+  }
+
+  if(!strcmp(got, c->expected)) {
+    fprintf(stderr,
+            "%s: %s: resolving <%s> against <%s> now gives the RFC result "
+            "<%s>; issue #%d looks fixed, so make this a normal row\n",
+            program, c->label, c->reference, c->base, got, c->issue);
+    return 1;
+  }
+  if(strcmp(got, c->raptor_result)) {
+    fprintf(stderr,
+            "%s: %s: resolving <%s> against <%s> gave <%s>; known bug #%d "
+            "was recorded as giving <%s> (RFC result <%s>)\n",
+            program, c->label, c->reference, c->base, got, c->issue,
+            c->raptor_result, c->expected);
     return 1;
   }
   return 0;
 }
 
+
+static int
+check_resolve_cases(const struct resolve_case *cases, size_t count)
+{
+  int failures = 0;
+  size_t i;
+
+  for(i = 0; i < count; i++)
+    failures += check_resolve_case(&cases[i]);
+  return failures;
+}
+
+
+static int
+check_component(const struct parse_case *c, const char *name,
+                const unsigned char *got, size_t got_len,
+                const char *expected)
+{
+  if(!got) {
+    if(got_len) {
+      fprintf(stderr,
+              "%s: %s: <%s> %s is undefined but has length %lu\n",
+              program, c->label, c->uri, name, (unsigned long)got_len);
+      return 1;
+    }
+    /* raptor leaves an empty path NULL; RFC 3986 section 3.3 says the
+     * path is always defined, though it may be empty */
+    if(!expected || (!strcmp(name, "path") && !*expected))
+      return 0;
+    fprintf(stderr,
+            "%s: %s: <%s> %s is undefined, expected '%s'\n",
+            program, c->label, c->uri, name, expected);
+    return 1;
+  }
+
+  if(!expected) {
+    fprintf(stderr,
+            "%s: %s: <%s> %s is '%s', expected undefined\n",
+            program, c->label, c->uri, name, (const char*)got);
+    return 1;
+  }
+
+  if(got_len != strlen(expected) || memcmp(got, expected, got_len) ||
+     got[got_len] != '\0') {
+    fprintf(stderr,
+            "%s: %s: <%s> %s is '%s' (length %lu), expected '%s'\n",
+            program, c->label, c->uri, name, (const char*)got,
+            (unsigned long)got_len, expected);
+    return 1;
+  }
+  return 0;
+}
+
+
+static int
+check_parse_case(const struct parse_case *c)
+{
+  raptor_uri_detail *ud;
+  unsigned char *rebuilt;
+  size_t rebuilt_len = 0;
+  int failures = 0;
+
+  ud = raptor_new_uri_detail((const unsigned char*)c->uri);
+  if(!ud) {
+    fprintf(stderr, "%s: %s: <%s> FAILED to parse\n",
+            program, c->label, c->uri);
+    return 1;
+  }
+
+  failures += check_component(c, "scheme", ud->scheme, ud->scheme_len,
+                              c->scheme);
+  failures += check_component(c, "authority", ud->authority,
+                              ud->authority_len, c->authority);
+  failures += check_component(c, "path", ud->path, ud->path_len, c->path);
+  failures += check_component(c, "query", ud->query, ud->query_len,
+                              c->query);
+  failures += check_component(c, "fragment", ud->fragment, ud->fragment_len,
+                              c->fragment);
+
+  /* RFC 3986 5.3 Component Recomposition gives back the parsed URI */
+  rebuilt = raptor_uri_detail_to_string(ud, &rebuilt_len);
+  if(!rebuilt || rebuilt_len != strlen(c->uri) ||
+     strcmp((const char*)rebuilt, c->uri)) {
+    fprintf(stderr, "%s: RFC 3986 5.3: recomposing <%s> gave <%s>\n",
+            program, c->uri, rebuilt ? (const char*)rebuilt : "(NULL)");
+    failures++;
+  }
+
+  if(rebuilt)
+    RAPTOR_FREE(char*, rebuilt);
+  raptor_free_uri_detail(ud);
+  return failures;
+}
+
+
+static int
+check_dot_segment_case(const struct dot_segment_case *c)
+{
+  unsigned char buffer[1024];
+  size_t len;
+
+  strcpy((char*)buffer, c->input);
+  len = raptor_uri_remove_dot_segments(buffer, strlen(c->input));
+
+  if(strcmp((const char*)buffer, c->output) || len != strlen(c->output)) {
+    fprintf(stderr,
+            "%s: RFC 3986 5.2.4 rule %s: remove_dot_segments(%s) gave "
+            "'%s' (%lu), expected '%s'\n",
+            program, c->rule, c->input, (const char*)buffer,
+            (unsigned long)len, c->output);
+    return 1;
+  }
+  return 0;
+}
+
+
+static int
+check_file_path_case(const struct file_path_case *c)
+{
+  unsigned char buffer[1024];
+  size_t len;
+
+  strcpy((char*)buffer, c->input);
+  len = raptor_uri_normalize_path(buffer, strlen(c->input));
+
+  if(strcmp((const char*)buffer, c->output) || len != strlen(c->output)) {
+    fprintf(stderr,
+            "%s: file path: raptor_uri_normalize_path(%s) gave '%s' (%lu), "
+            "expected '%s'\n",
+            program, c->input, (const char*)buffer, (unsigned long)len,
+            c->output);
+    return 1;
+  }
+  return 0;
+}
+
+
+/* RFC 3986 1.1.2, 3, 4.1 and Appendix B: parsed components.
+ * NULL is an undefined component; the path is always defined. */
+static const struct parse_case rfc3986_parse[] = {
+  { "RFC 3986 1.1.2", "ftp://ftp.is.co.za/rfc/rfc1808.txt", "ftp",
+    "ftp.is.co.za", "/rfc/rfc1808.txt", NULL, NULL },
+  { "RFC 3986 1.1.2", "http://www.ietf.org/rfc/rfc2396.txt", "http",
+    "www.ietf.org", "/rfc/rfc2396.txt", NULL, NULL },
+  { "RFC 3986 1.1.2", "ldap://[2001:db8::7]/c=GB?objectClass?one", "ldap",
+    "[2001:db8::7]", "/c=GB", "objectClass?one", NULL },
+  { "RFC 3986 1.1.2", "mailto:John.Doe@example.com", "mailto", NULL,
+    "John.Doe@example.com", NULL, NULL },
+  { "RFC 3986 1.1.2", "news:comp.infosystems.www.servers.unix", "news", NULL,
+    "comp.infosystems.www.servers.unix", NULL, NULL },
+  { "RFC 3986 1.1.2", "tel:+1-816-555-1212", "tel", NULL, "+1-816-555-1212",
+    NULL, NULL },
+  { "RFC 3986 1.1.2", "telnet://192.0.2.16:80/", "telnet", "192.0.2.16:80",
+    "/", NULL, NULL },
+  { "RFC 3986 1.1.2", "urn:oasis:names:specification:docbook:dtd:xml:4.1.2",
+    "urn", NULL, "oasis:names:specification:docbook:dtd:xml:4.1.2", NULL,
+    NULL },
+  { "RFC 3986 3", "foo://example.com:8042/over/there?name=ferret#nose", "foo",
+    "example.com:8042", "/over/there", "name=ferret", "nose" },
+  { "RFC 3986 3", "urn:example:animal:ferret:nose", "urn", NULL,
+    "example:animal:ferret:nose", NULL, NULL },
+  { "RFC 3986 3.1", "HTTP://A/", "HTTP", "A", "/", NULL, NULL },
+  { "RFC 3986 3.1", "a+b-c.9:x", "a+b-c.9", NULL, "x", NULL, NULL },
+  { "raptor extension, RFC 3986 3.1", "1a:x", NULL, NULL, "1a:x", NULL, NULL },
+  { "raptor extension, RFC 3986 3.1", "not_scheme:blah", NULL, NULL,
+    "not_scheme:blah", NULL, NULL },
+  { "RFC 3986 3.2", "//", NULL, "", "", NULL, NULL },
+  { "RFC 3986 3.2", "http://u:p@h:80/x", "http", "u:p@h:80", "/x", NULL,
+    NULL },
+  { "RFC 3986 3.2", "file:///x", "file", "", "/x", NULL, NULL },
+  { "RFC 3986 3.3", "mailto:fred@example.com", "mailto", NULL,
+    "fred@example.com", NULL, NULL },
+  { "RFC 3986 3.3", "foo://info.example.com?fred", "foo", "info.example.com",
+    "", "fred", NULL },
+  { "RFC 3986 3.3", "http:", "http", NULL, "", NULL, NULL },
+  { "RFC 3986 3.4", "http://a/b?", "http", "a", "/b", "", NULL },
+  { "RFC 3986 3.4", "http://a/b?x/?y#z/?w", "http", "a", "/b", "x/?y",
+    "z/?w" },
+  { "RFC 3986 3.5", "http://a/b#", "http", "a", "/b", NULL, "" },
+  { "RFC 3986 3.5", "?#", NULL, NULL, "", "", "" },
+  { "RFC 3986 B", "http://www.ics.uci.edu/pub/ietf/uri/#Related", "http",
+    "www.ics.uci.edu", "/pub/ietf/uri/", NULL, "Related" },
+  { "RFC 2396 1.3",
+    "gopher://spinaltap.micro.umn.edu/00/Weather/California/Los%20Angeles",
+    "gopher", "spinaltap.micro.umn.edu",
+    "/00/Weather/California/Los%20Angeles", NULL, NULL },
+  { "RFC 2396 1.3", "http://www.math.uio.no/faq/compression-faq/part1.html",
+    "http", "www.math.uio.no", "/faq/compression-faq/part1.html", NULL, NULL },
+  { "RFC 2396 1.3", "mailto:mduerst@ifi.unizh.ch", "mailto", NULL,
+    "mduerst@ifi.unizh.ch", NULL, NULL },
+  { "RFC 2396 1.3", "telnet://melvyl.ucop.edu/", "telnet", "melvyl.ucop.edu",
+    "/", NULL, NULL },
+  { "RFC 3986 4.1", "", NULL, NULL, "", NULL, NULL },
+  { "RFC 3986 5.3", "http://example.org/path?foo=1#bar", "http", "example.org",
+    "/path", "foo=1", "bar" },
+};
+
+/* RFC 3986 5.2.4 Remove Dot Segments, called directly with URI
+ * semantics.  The rule column names the step of the algorithm
+ * exercised; "example" rows are the section's worked examples. */
+static const struct dot_segment_case rfc3986_5_2_4_dots[] = {
+  { "example", "/a/b/c/./../../g", "/a/g" },
+  { "example", "mid/content=5/../6", "mid/6" },
+  { "A", "../a", "a" },
+  { "A", "./a", "a" },
+  { "A", "../../a/b", "a/b" },
+  { "B", "/./a", "/a" },
+  { "B", "/.", "/" },
+  { "B", "/a/./b", "/a/b" },
+  { "C", "/a/../b", "/b" },
+  { "C", "/a/..", "/" },
+  { "C", "/..", "/" },
+  { "C", "/a/b/../../..", "/" },
+  { "C", "a/..", "/" },
+  { "C", "a/../b", "/b" },
+  { "D", ".", "" },
+  { "D", "..", "" },
+  { "E", "/a/b", "/a/b" },
+  { "E", "a", "a" },
+  { "E", "/a/.b/c./..d/d../", "/a/.b/c./..d/d../" },
+  { "E", "/a/%2E%2E/b", "/a/%2E%2E/b" },
+  { "empty", "/a//../b", "/a/b" },
+  { "empty", "//..", "/" },
+  { "empty", "/a//b/../..", "/a/" },
+};
+
+/* RFC 3986 4.2 Relative Reference */
+static const struct resolve_case rfc3986_4_2[] = {
+  { "RFC 3986 4.2", RFC3986_BASE, "./this:that", "http://a/b/c/this:that", 0,
+    NULL },
+  { "RFC 3986 4.2", RFC3986_BASE, "this:that", "this:that", 0, NULL },
+  /* raptor-specific: "_" is not a scheme character (3.1), so this is a
+   * relative path; the Appendix B regex would read a scheme */
+  { "raptor extension, RFC 3986 4.2", "foo:", "not_scheme:blah",
+    "foo:not_scheme:blah", 0, NULL },
+};
+
+/* RFC 3986 5.2.1 Pre-parse the Base URI: a base fragment is not part of the
+ * base */
+static const struct resolve_case rfc3986_5_2_1[] = {
+  { "RFC 3986 5.2.1", "http://a/b/c/d;p?q#f", "g", "http://a/b/c/g", 0, NULL },
+  { "RFC 3986 5.2.1", "http://a/b/c/d;p?q#f", "", RFC3986_BASE, 0, NULL },
+  { "RFC 3986 5.2.1", "http://a/b/c/d;p?q#f", "#s", "http://a/b/c/d;p?q#s", 0,
+    NULL },
+  { "RFC 3986 5.2.1", "http://a/b/c/d;p?q#f", "?y", "http://a/b/c/d;p?y", 0,
+    NULL },
+};
+
+/* RFC 3986 5.2.2 Transform References */
+static const struct resolve_case rfc3986_5_2_2[] = {
+  /* An absolute reference replaces the base and is normalized */
+  { "RFC 3986 5.2.2", "http://example.org/dir/file",
+    "http://another.example.org/dir2/file2",
+    "http://another.example.org/dir2/file2", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "http://x/a/../b", "http://x/b", 0, NULL },
+  /* Mantis 556 */
+  { "RFC 3986 5.2.2", "http://example.com/folder1/folder2/",
+    "http://example.com/folder1/folder2/../folder1/../entity1",
+    "http://example.com/folder1/entity1", 0, NULL },
+  /* Query and fragment are not dot-segment processed (RDFa 1.1 test 0114) */
+  { "RFC 3986 5.2.2", "http://example.org/file", "?foo=bar../baz",
+    "http://example.org/file?foo=bar../baz", 0, NULL },
+  /* Defined but empty query and fragment are kept (5.3) */
+  { "RFC 3986 5.2.2", RFC3986_BASE, "?", "http://a/b/c/d;p?", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "#", "http://a/b/c/d;p?q#", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "g?", "http://a/b/c/g?", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "g#", "http://a/b/c/g#", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a/b?", "g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a/b?", "#s", "http://a/b?#s", 0, NULL },
+  /* Query, fragment and absolute-path references need no merge */
+  { "RFC 3986 5.2.2", "http://a", "?y", "http://a?y", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a?q", "#s", "http://a?q#s", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a", "/g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.2.2", "urn:x", "#s", "urn:x#s", 0, NULL },
+  /* A reference without a path copies the base path unchanged */
+  { "RFC 3986 5.2.2", "http://a/x/../b", "#s", "http://a/x/../b#s", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a/x/../b", "", "http://a/x/../b", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a/x/../b", "?y", "http://a/x/../b?y", 105,
+    "http://a/b?y" },
+  /* Network-path references */
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x", "http://g/x", 0, NULL },
+  { "RFC 3986 5.2.2", "http://a", "//b/g", "http://b/g", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x/../y", "http://g/y", 103,
+    "http://g/x/../y" },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/.", "http://g/", 103, "http://g/." },
+  /* A path-less reference keeps a non-hierarchical base path */
+  { "RFC 3986 5.2.2", "urn:example:x", "?y", "urn:example:x?y", 101,
+    "urn:?y" },
+  { "RFC 3986 5.2.2", "mailto:a@b", "?y#s", "mailto:a@b?y#s", 101,
+    "mailto:?y#s" },
+};
+
+/* RFC 3986 5.2.3 Merge Paths */
+static const struct resolve_case rfc3986_5_2_3[] = {
+  /* A base with an authority and an empty path merges as "/" + path (issue
+   * #100) */
+  { "RFC 3986 5.2.3", "http://a", "g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", "./g/x", "http://a/g/x", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", "x/y", "http://a/x/y", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", "../g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", "..", "http://a/", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", ".", "http://a/", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a", "g?y#s", "http://a/g?y#s", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a?q", "g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.2.3", "file://", "g", "file:///g", 0, NULL },
+  { "RFC 3986 5.2.3", "http://a/", "g", "http://a/g", 0, NULL },
+  /* A base path without "/" is replaced entirely (Mantis 177) */
+  { "RFC 3986 5.2.3", "foo:1234", "9999", "foo:9999", 0, NULL },
+  { "RFC 3986 5.2.3", "urn:x", "g", "urn:g", 0, NULL },
+  /* A rootless base path keeps all but its last segment */
+  { "RFC 3986 5.2.3", "foo:a/b", "g", "foo:a/g", 101, "foo:g" },
+  { "RFC 3986 5.2.3", "urn:example:a/b", "c", "urn:example:a/c", 101,
+    "urn:c" },
+  /* Authority subcomponents are kept */
+  { "RFC 3986 5.2.3", "http://a:8042/b/c", "../g", "http://a:8042/g", 0,
+    NULL },
+  { "RFC 3986 5.2.3", "http://u:p@a/b/c", "g", "http://u:p@a/b/g", 0, NULL },
+  { "RFC 3986 5.2.3", "ldap://[2001:db8::7]/c=GB?objectClass?one", "x",
+    "ldap://[2001:db8::7]/x", 0, NULL },
+};
+
+/* RFC 3986 5.2.4 Remove Dot Segments, through resolution */
+static const struct resolve_case rfc3986_5_2_4[] = {
+  /* Extra .. segments above the root are removed (RDF xml:base) */
+  { "RFC 3986 5.2.4", "http://example.org/bpath/cpath/d;p?querystr#frag",
+    "gpath/../../../hpath", "http://example.org/hpath", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/dir/file", "../../../absfile",
+    "http://example.org/absfile", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/dir/file", "../..",
+    "http://example.org/", 0, NULL },
+  { "RFC 3986 5.2.4", RFC3986_BASE,
+    "../../../../../../../../../../../../../../../../../../../../g",
+    "http://a/g", 0, NULL },
+  /* Percent-encoded dots are not dot-segments (2.3) */
+  { "RFC 3986 5.2.4", RFC3986_BASE, "%2E%2E/g", "http://a/b/c/%2E%2E/g", 0,
+    NULL },
+  { "RFC 3986 5.2.4", RFC3986_BASE, "g/%2e/h", "http://a/b/c/g/%2e/h", 0,
+    NULL },
+  /* Empty segments count when removing .. (issue #95) */
+  { "RFC 3986 5.2.4", "http://example.org//de//ghi", "../xyz",
+    "http://example.org//de/xyz", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org//de//ghi", "..",
+    "http://example.org//de/", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org//de//ghi", "../../xyz",
+    "http://example.org//xyz", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org//de//ghi", "../../../xyz",
+    "http://example.org/xyz", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org//de///ghi", "../../xyz",
+    "http://example.org//de/xyz", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org//de//ghi", "../xyz?q#f",
+    "http://example.org//de/xyz?q#f", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "/de//../xyz",
+    "http://example.org/de/xyz", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "/.//.//..",
+    "http://example.org//", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "/a/.//./../..",
+    "http://example.org/", 0, NULL },
+  /* Rootless paths keep the "/" left by removing "/.." */
+  { "RFC 3986 5.2.4", "http://example.org/", "example:x//..//../..",
+    "example:/", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:x//..//../../y",
+    "example:/y", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:..//..//../x",
+    "example:/x", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:./..//..//..",
+    "example:/", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:x/..", "example:/", 0,
+    NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:x/../y?q#f",
+    "example:/y?q#f", 0, NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:..", "example:", 0,
+    NULL },
+  { "RFC 3986 5.2.4", "http://example.org/", "example:x//y", "example:x//y", 0,
+    NULL },
+  /* The RFC result here starts "//" with no authority, so it reads back
+   * with authority "g" */
+  { "RFC 3986 5.2.4", "foo:/a/b", "..//g", "foo://g", 0, NULL },
+};
+
+/* RFC 3986 5.4.1 Normal Examples (verbatim) */
+static const struct resolve_case rfc3986_5_4_1[] = {
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g:h", "g:h", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g", "http://a/b/c/g", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "./g", "http://a/b/c/g", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g/", "http://a/b/c/g/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "/g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "//g", "http://g", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "?y", "http://a/b/c/d;p?y", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g?y", "http://a/b/c/g?y", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "#s", "http://a/b/c/d;p?q#s", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g#s", "http://a/b/c/g#s", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g?y#s", "http://a/b/c/g?y#s", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, ";x", "http://a/b/c/;x", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g;x", "http://a/b/c/g;x", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "g;x?y#s", "http://a/b/c/g;x?y#s", 0,
+    NULL },
+  /* In RFC 2396 Appendix C this was an abnormal example */
+  { "RFC 3986 5.4.1", RFC3986_BASE, "", RFC3986_BASE, 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, ".", "http://a/b/c/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "./", "http://a/b/c/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "..", "http://a/b/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "../", "http://a/b/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "../g", "http://a/b/g", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "../..", "http://a/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "../../", "http://a/", 0, NULL },
+  { "RFC 3986 5.4.1", RFC3986_BASE, "../../g", "http://a/g", 0, NULL },
+};
+
+/* RFC 3986 5.4.2 Abnormal Examples (verbatim) */
+static const struct resolve_case rfc3986_5_4_2[] = {
+  /* RFC 2396 kept the extra .. segments in these four; RFC 3986 removes
+   * them */
+  { "RFC 3986 5.4.2", RFC3986_BASE, "../../../g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "../../../../g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "/./g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "/../g", "http://a/g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g.", "http://a/b/c/g.", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, ".g", "http://a/b/c/.g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g..", "http://a/b/c/g..", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "..g", "http://a/b/c/..g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "./../g", "http://a/b/g", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "./g/.", "http://a/b/c/g/", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g/./h", "http://a/b/c/g/h", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g/../h", "http://a/b/c/h", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g;x=1/./y", "http://a/b/c/g;x=1/y", 0,
+    NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g;x=1/../y", "http://a/b/c/y", 0, NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g?y/./x", "http://a/b/c/g?y/./x", 0,
+    NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g?y/../x", "http://a/b/c/g?y/../x", 0,
+    NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g#s/./x", "http://a/b/c/g#s/./x", 0,
+    NULL },
+  { "RFC 3986 5.4.2", RFC3986_BASE, "g#s/../x", "http://a/b/c/g#s/../x", 0,
+    NULL },
+  /* Strict parser result; RFC 3986 also allows http://a/b/c/g for backward
+   * compatibility */
+  { "RFC 3986 5.4.2", RFC3986_BASE, "http:g", "http:g", 0, NULL },
+};
+
+/* RFC 3986 6 Normalization and Comparison: resolution performs no syntax-
+ * based normalization (Turtle 1.2 section 6.3) */
+static const struct resolve_case rfc3986_6[] = {
+  { "RFC 3986 6.2.2", "HTTP://A/B/c", "D", "HTTP://A/B/D", 0, NULL },
+  { "RFC 3986 6.2.2", "http://a/%7Euser/x", "y", "http://a/%7Euser/y", 0,
+    NULL },
+  { "RFC 3986 6.2.3", "http://a:80/b", "%7e", "http://a:80/%7e", 0, NULL },
+};
+
+
+/* raptor file path normalization (not RFC 3986): used for file: URIs and
+ * file names, where repeated slashes are a single separator and leading
+ * .. segments of a relative path are kept. */
+static const struct file_path_case file_paths[] = {
+  { "/de//../xyz", "/xyz" },
+  { "de//../xyz", "xyz" },
+  { "x/..", "" },
+  { "x/../y", "y" },
+  { "../../x", "../../x" },
+  { "../../../../x", "../../../../x" },
+  { "../../../../../x", "../../../../../x" },
+  { "../a/../b", "../b" },
+  { "a/../../x", "../x" },
+  { "a/b/../../../../x", "../../x" },
+  { "../../a/b/../../../c", "../../../c" },
+  { "a/../b/../c", "c" },
+  { "../..", "../.." },
+  { "a/../..", ".." },
+  { "/a/../..", "/" },
+  { "/..", "/" },
+};
+
+
+/* RFC 3986 7 Security Considerations: robustness against bad arguments */
 
 static int
 check_resolve_buffer_too_small(void)
@@ -1085,6 +1616,19 @@ check_resolve_null_base_fragment(void)
 
 
 static int
+check_detail_null(void)
+{
+  if(raptor_new_uri_detail(NULL)) {
+    fprintf(stderr, "%s: raptor_new_uri_detail(NULL) should return NULL\n",
+            program);
+    return 1;
+  }
+
+  return 0;
+}
+
+
+static int
 check_detail_to_string_overflow(void)
 {
   raptor_uri_detail ud;
@@ -1155,199 +1699,45 @@ check_detail_to_string_query_before_fragment(void)
 
 
 int
-main(int argc, char *argv[]) 
+main(int argc, char *argv[])
 {
-  const char *base_uri="http://example.org/bpath/cpath/d;p?querystr#frag";
   int failures = 0;
+  size_t i;
 
   program = raptor_basename(argv[0]);
-  
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-  fprintf(stderr, "%s: Using base URI '%s'\n", program, base_uri);
-#endif
 
-  /* Tests from RFC2396 Appendix C
-   * and RFC3986 Section 5
-   *
-   * Modifications:
-   *  - add 'path' when items are path components to make easier to read
-   *  - use example.org instead of 'a' for the authority
-   *  - results are against the base_uri above
-   */
+  /* RFC 3986 1.1.2, 3, 4.1 and Appendix B parsing, with 5.3 recomposition */
+  for(i = 0; i < N_CASES(rfc3986_parse); i++)
+    failures += check_parse_case(&rfc3986_parse[i]);
 
-  /* Appendix C.1 / 5.4.1 Normal Examples */
-  failures += check_resolve(base_uri, "g:h", "g:h");
-  failures += check_resolve(base_uri, "gpath", "http://example.org/bpath/cpath/gpath");
-  failures += check_resolve(base_uri, "./gpath", "http://example.org/bpath/cpath/gpath");
-  failures += check_resolve(base_uri, "gpath/", "http://example.org/bpath/cpath/gpath/");
-  failures += check_resolve(base_uri, "/gpath", "http://example.org/gpath");
-  failures += check_resolve(base_uri, "//gpath", "http://gpath");
-  failures += check_resolve(base_uri, "?y", "http://example.org/bpath/cpath/d;p?y");
-  failures += check_resolve(base_uri, "gpath?y", "http://example.org/bpath/cpath/gpath?y");
-  failures += check_resolve(base_uri, "#s", "http://example.org/bpath/cpath/d;p?querystr#s");
-  failures += check_resolve(base_uri, "gpath#s", "http://example.org/bpath/cpath/gpath#s");
-  failures += check_resolve(base_uri, "gpath?y#s", "http://example.org/bpath/cpath/gpath?y#s");
-  failures += check_resolve(base_uri, ";x", "http://example.org/bpath/cpath/;x");
-  failures += check_resolve(base_uri, "gpath;x", "http://example.org/bpath/cpath/gpath;x");
-  failures += check_resolve(base_uri, "gpath;x?y#s", "http://example.org/bpath/cpath/gpath;x?y#s");
-  failures += check_resolve(base_uri, ".", "http://example.org/bpath/cpath/");
-  failures += check_resolve(base_uri, "./", "http://example.org/bpath/cpath/");
-  failures += check_resolve(base_uri, "..", "http://example.org/bpath/");
-  failures += check_resolve(base_uri, "../", "http://example.org/bpath/");
-  failures += check_resolve(base_uri, "../gpath", "http://example.org/bpath/gpath");
-  failures += check_resolve(base_uri, "../..", "http://example.org/");
-  failures += check_resolve(base_uri, "../../", "http://example.org/");
-  failures += check_resolve(base_uri, "../../gpath", "http://example.org/gpath");
+  failures += check_resolve_cases(rfc3986_4_2, N_CASES(rfc3986_4_2));
+  failures += check_resolve_cases(rfc3986_5_2_1, N_CASES(rfc3986_5_2_1));
+  failures += check_resolve_cases(rfc3986_5_2_2, N_CASES(rfc3986_5_2_2));
+  failures += check_resolve_cases(rfc3986_5_2_3, N_CASES(rfc3986_5_2_3));
 
+  for(i = 0; i < N_CASES(rfc3986_5_2_4_dots); i++)
+    failures += check_dot_segment_case(&rfc3986_5_2_4_dots[i]);
+  failures += check_resolve_cases(rfc3986_5_2_4, N_CASES(rfc3986_5_2_4));
 
-  /* Appendix C.2 / 5.4.2 Abnormal Examples */
-  failures += check_resolve(base_uri, "", "http://example.org/bpath/cpath/d;p?querystr"); /* This is a Normal Example in RFC 3986 */
+  failures += check_resolve_cases(rfc3986_5_4_1, N_CASES(rfc3986_5_4_1));
+  failures += check_resolve_cases(rfc3986_5_4_2, N_CASES(rfc3986_5_4_2));
+  failures += check_resolve_cases(rfc3986_6, N_CASES(rfc3986_6));
 
-  failures += check_resolve(base_uri, "../../../gpath", "http://example.org/gpath"); /* RFC 3986 changed the answer here */
-  failures += check_resolve(base_uri, "../../../../gpath", "http://example.org/gpath"); /* RFC 3986 changed the answer here */
+  for(i = 0; i < N_CASES(file_paths); i++)
+    failures += check_file_path_case(&file_paths[i]);
 
-  failures += check_resolve(base_uri, "/./gpath", "http://example.org/gpath"); /* RFC 3986 changed the answer here */
-  failures += check_resolve(base_uri, "/../gpath", "http://example.org/gpath"); /* RFC 3986 changed the answer here */
-  failures += check_resolve(base_uri, "gpath.", "http://example.org/bpath/cpath/gpath.");
-  failures += check_resolve(base_uri, ".gpath", "http://example.org/bpath/cpath/.gpath");
-  failures += check_resolve(base_uri, "gpath..", "http://example.org/bpath/cpath/gpath..");
-  failures += check_resolve(base_uri, "..gpath", "http://example.org/bpath/cpath/..gpath");
-
-  failures += check_resolve(base_uri, "./../gpath", "http://example.org/bpath/gpath");
-  failures += check_resolve(base_uri, "./gpath/.", "http://example.org/bpath/cpath/gpath/");
-  failures += check_resolve(base_uri, "gpath/./hpath", "http://example.org/bpath/cpath/gpath/hpath");
-  failures += check_resolve(base_uri, "gpath/../hpath", "http://example.org/bpath/cpath/hpath");
-  failures += check_resolve(base_uri, "gpath;x = 1/./y", "http://example.org/bpath/cpath/gpath;x = 1/y");
-  failures += check_resolve(base_uri, "gpath;x = 1/../y", "http://example.org/bpath/cpath/y");
-
-  failures += check_resolve(base_uri, "gpath?y/./x", "http://example.org/bpath/cpath/gpath?y/./x");
-  failures += check_resolve(base_uri, "gpath?y/../x", "http://example.org/bpath/cpath/gpath?y/../x");
-  failures += check_resolve(base_uri, "gpath#s/./x", "http://example.org/bpath/cpath/gpath#s/./x");
-  failures += check_resolve(base_uri, "gpath#s/../x", "http://example.org/bpath/cpath/gpath#s/../x");
-
-  /* RFC 3986 makes this the strict answer but also allows
-   *   http://example.org/bpath/cpath/gauthority
-   * for backward compatibility
-   */
-  failures += check_resolve(base_uri, "http:gauthority", "http:gauthority");
-
-
-  /* Examples from 1.3 */
-  failures += check_parses("ftp://ftp.is.co.za/rfc/rfc1808.txt");
-  failures += check_parses("gopher://spinaltap.micro.umn.edu/00/Weather/California/Los%20Angeles");
-  failures += check_parses("http://www.math.uio.no/faq/compression-faq/part1.html");
-  failures += check_parses("mailto:mduerst@ifi.unizh.ch");
-  failures += check_parses("news:comp.infosystems.www.servers.unix");
-  failures += check_parses("telnet://melvyl.ucop.edu/");
-  failures += check_parses("");
-
-  /* This is a not-crashing test */
-  raptor_new_uri_detail(NULL);
-
-  /* Extra checks not in RFC2396 */
-
-  /* RDF xml:base check that fragments and query strings are removed */
-  failures += check_resolve(base_uri, "gpath/../../../hpath", "http://example.org/hpath");
-
-  /* RFC3986 changed the answer to this test
-   *    Was "RDF xml:base check that extra ../ are not lost"
-   *    with answer "http://example.org/../../../absfile"
-   */
-  failures += check_resolve("http://example.org/dir/file", "../../../absfile", "http://example.org/absfile");
-
-  /* RDF xml:base check that an absolute URI replaces */
-  failures += check_resolve("http://example.org/dir/file", "http://another.example.org/dir2/file2", "http://another.example.org/dir2/file2");
-
-  /* base URI and relative URI with no absolute path works */
-  failures += check_resolve("foo:", "not_scheme:blah", "foo:not_scheme:blah");
-
-  /* Issue#000177 http://bugs.librdf.org/mantis/view.php?id=177 */
-  failures += check_resolve("foo:1234", "9999", "foo:9999");
-
-  /* RDFa 1.1 test 0114 */
-  failures += check_resolve("http://example.org/file",
-                            "?foo=bar../baz",
-                            "http://example.org/file?foo=bar../baz");
-
-  /* BUG 556 - http://bugs.librdf.org/mantis/view.php?id=556 */
-  failures += check_resolve("http://example.com/folder1/folder2/",
-                            "http://example.com/folder1/folder2/../folder1/../entity1",
-                            "http://example.com/folder1/entity1");
-
-  /* RFC3986 5.2.4: .. segments above the root are removed */
-  failures += check_resolve("http://example.org/dir/file", "../..",
-                            "http://example.org/");
-
-  /* Empty URI path segments count when removing .. (issue #95). */
-  failures += check_resolve("http://example.org//de//ghi", "../xyz", "http://example.org//de/xyz");
-  failures += check_resolve("http://example.org//de//ghi", "..", "http://example.org//de/");
-  failures += check_resolve("http://example.org//de//ghi", "../../xyz", "http://example.org//xyz");
-  failures += check_resolve("http://example.org//de//ghi", "../../../xyz", "http://example.org/xyz");
-  failures += check_resolve("http://example.org//de///ghi", "../../xyz", "http://example.org//de/xyz");
-  failures += check_resolve("http://example.org//de//ghi", "../xyz?q#f", "http://example.org//de/xyz?q#f");
-  failures += check_resolve("http://example.org/", "/de//../xyz", "http://example.org/de/xyz");
-  failures += check_resolve("http://example.org/", "/.//.//..", "http://example.org//");
-  failures += check_resolve("http://example.org/", "/a/.//./../..", "http://example.org/");
-
-  /* Rootless URI paths retain the slash left by /.. removal. */
-  failures += check_resolve("http://example.org/", "example:x//..//../..", "example:/");
-  failures += check_resolve("http://example.org/", "example:x//..//../../y", "example:/y");
-  failures += check_resolve("http://example.org/", "example:..//..//../x", "example:/x");
-  failures += check_resolve("http://example.org/", "example:./..//..//..", "example:/");
-  failures += check_resolve("http://example.org/", "example:x/..", "example:/");
-  failures += check_resolve("http://example.org/", "example:x/../y?q#f", "example:/y?q#f");
-  failures += check_resolve("http://example.org/", "example:..", "example:");
-  failures += check_resolve("http://example.org/", "example:x//y", "example:x//y");
-
-  /* A base with an authority and an empty path merges as "/" + the
-   * reference path (RFC 3986 5.2.3, issue #100). */
-  failures += check_resolve("http://a", "g", "http://a/g");
-  failures += check_resolve("http://a", "./g/x", "http://a/g/x");
-  failures += check_resolve("http://a", "x/y", "http://a/x/y");
-  failures += check_resolve("http://a", "../g", "http://a/g");
-  failures += check_resolve("http://a", "..", "http://a/");
-  failures += check_resolve("http://a", ".", "http://a/");
-  failures += check_resolve("http://a", "g?y#s", "http://a/g?y#s");
-  failures += check_resolve("http://a?q", "g", "http://a/g");
-  failures += check_resolve("file://", "g", "file:///g");
-  /* References without a relative path are unchanged */
-  failures += check_resolve("http://a", "?y", "http://a?y");
-  failures += check_resolve("http://a?q", "#s", "http://a?q#s");
-  failures += check_resolve("http://a", "/g", "http://a/g");
-  failures += check_resolve("http://a", "//b/g", "http://b/g");
-  failures += check_resolve("http://a/", "g", "http://a/g");
-  /* Non-hierarchical bases without an authority are unchanged */
-  failures += check_resolve("urn:x", "g", "urn:g");
-  failures += check_resolve("urn:x", "#s", "urn:x#s");
-
-  /* File paths still treat repeated slashes as a single separator. */
-  failures += check_normalize("/de//../xyz", "/xyz");
-  failures += check_normalize("de//../xyz", "xyz");
-  failures += check_normalize("x/..", "");
-  failures += check_normalize("x/../y", "y");
-
-  /* Relative paths such as file: URI paths keep leading .. segments */
-  failures += check_normalize("../../x", "../../x");
-  failures += check_normalize("../../../../x", "../../../../x");
-  failures += check_normalize("../../../../../x", "../../../../../x");
-  failures += check_normalize("../a/../b", "../b");
-  failures += check_normalize("a/../../x", "../x");
-  failures += check_normalize("a/b/../../../../x", "../../x");
-  failures += check_normalize("../../a/b/../../../c", "../../../c");
-  failures += check_normalize("a/../b/../c", "c");
-  failures += check_normalize("../..", "../..");
-  failures += check_normalize("a/../..", "..");
-  failures += check_normalize("/a/../..", "/");
-  failures += check_normalize("/..", "/");
-
+  /* RFC 3986 7 Security Considerations */
   failures += check_resolve_buffer_too_small();
   failures += check_resolve_zero_length_buffer();
   failures += check_resolve_null_buffer();
   failures += check_resolve_null_base_fragment();
+  failures += check_detail_null();
   failures += check_detail_to_string_overflow();
   failures += check_detail_to_string_query_before_fragment();
 
-  return failures;
+  /* Exit status 0 or 1: a raw failure count could wrap to 0 or be 77,
+   * which the automake test driver reports as a skip */
+  return failures != 0;
 }
 
 #endif
