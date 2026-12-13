@@ -682,9 +682,26 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   if(ref->authority) {
     result.authority = ref->authority;
     result.authority_len = ref->authority_len;
-    result.path = ref->path;
+
+    if(!ref->path)
+      goto resolve_end;
+
+    /* RFC 3986 5.2.2: the reference path has dot segments removed
+     * (issue #103) */
+    if(RAPTOR_SIZE_T_ADD_OVERFLOWS(ref->path_len, 1)) {
+      result_len = 0;
+      goto resolve_tidy;
+    }
+    path_buffer = RAPTOR_MALLOC(unsigned char*, ref->path_len + 1);
+    if(!path_buffer) {
+      result_len = 0;
+      goto resolve_tidy;
+    }
+    memcpy(path_buffer, ref->path, ref->path_len);
+    path_buffer[ref->path_len] = '\0';
+    result.path = path_buffer;
     result.path_len = ref->path_len;
-    goto resolve_end;
+    goto normalize;
   }
 
   /* no - so now we have path (maybe with query, fragment) relative to base */
@@ -765,10 +782,14 @@ raptor_uri_resolve_uri_reference(const unsigned char *base_uri,
   *path_buffer = '\0';
 
   if(!ref->path) {
-    /* If there is no reference path, copy the full base over */
+    /* If there is no reference path, copy the full base over.
+     * RFC 3986 5.2.2 uses the base path as it is, without removing
+     * dot segments (issue #105). */
     result.path_len = base->path_len;
     if(base->path)
       memcpy(path_buffer, base->path, result.path_len);
+    path_buffer[result.path_len] = '\0';
+    goto resolve_end;
   } else {
     /** Otherwise copy base path up to previous / and append ref path */
     for(p = base->path + base->path_len - 1; p > base->path && *p != '/'; p--)
@@ -1313,14 +1334,12 @@ static const struct resolve_case rfc3986_5_2_2[] = {
   /* A reference without a path copies the base path unchanged */
   { "RFC 3986 5.2.2", "http://a/x/../b", "#s", "http://a/x/../b#s", 0, NULL },
   { "RFC 3986 5.2.2", "http://a/x/../b", "", "http://a/x/../b", 0, NULL },
-  { "RFC 3986 5.2.2", "http://a/x/../b", "?y", "http://a/x/../b?y", 105,
-    "http://a/b?y" },
+  { "RFC 3986 5.2.2", "http://a/x/../b", "?y", "http://a/x/../b?y", 0, NULL },
   /* Network-path references */
   { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x", "http://g/x", 0, NULL },
   { "RFC 3986 5.2.2", "http://a", "//b/g", "http://b/g", 0, NULL },
-  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x/../y", "http://g/y", 103,
-    "http://g/x/../y" },
-  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/.", "http://g/", 103, "http://g/." },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/x/../y", "http://g/y", 0, NULL },
+  { "RFC 3986 5.2.2", RFC3986_BASE, "//g/.", "http://g/", 0, NULL },
   /* A path-less reference keeps a non-hierarchical base path */
   { "RFC 3986 5.2.2", "urn:example:x", "?y", "urn:example:x?y", 101,
     "urn:?y" },
