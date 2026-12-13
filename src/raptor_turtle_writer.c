@@ -1120,7 +1120,9 @@ const unsigned char *base_uri_string = (const unsigned char*)"http://example.org
 
 const unsigned char* longstr = (const unsigned char*)"it's quoted\nand has newlines, \"s <> and\n\ttabbing";
 
-#define OUT_BYTES_COUNT 149
+/* The subject is the base URI, written as <#> since <> would drop the
+ * base fragment (RFC 3986 5.2.2) */
+#define OUT_BYTES_COUNT 150
 
 static int
 test_line_length(raptor_world* world, const char* program)

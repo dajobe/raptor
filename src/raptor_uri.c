@@ -1535,6 +1535,39 @@ raptor_uri_path_common_base_length(const unsigned char *first_path,
 
 
 /*
+ * raptor_uri_relative_path_needs_dot_segment:
+ * @path: relative reference string
+ * @path_len: length of @path
+ *
+ * INTERNAL - Check if a relative-path reference must start with "./"
+ *
+ * RFC 3986 section 4.2: a relative-path reference cannot start with
+ * "/" (it would be an absolute-path or network-path reference) and
+ * its first segment cannot contain ":" (it would be read as a scheme).
+ *
+ * Return value: non-0 if "./" must be added before @path
+ */
+static int
+raptor_uri_relative_path_needs_dot_segment(const unsigned char *path,
+                                           size_t path_len)
+{
+  size_t i;
+
+  if(path_len && path[0] == '/')
+    return 1;
+
+  for(i = 0; i < path_len; i++) {
+    if(path[i] == '/' || path[i] == '?' || path[i] == '#')
+      break;
+    if(path[i] == ':')
+      return 1;
+  }
+
+  return 0;
+}
+
+
+/*
  * raptor_uri_path_make_relative_path:
  * @from_path: The base path (path only, not a full URI)
  * @from_path_len: Length of the base path
@@ -1600,9 +1633,10 @@ raptor_uri_path_make_relative_path(const unsigned char *from_path, size_t from_p
   if(RAPTOR_SIZE_T_ADD_OVERFLOWS(final_len, suffix_len))
     return NULL;
   final_len += suffix_len;
-  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(final_len, 1))
+  /* 2 for a possible "./" prefix and 1 for the NUL */
+  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(final_len, 3))
     return NULL;
-  final_path = RAPTOR_MALLOC(unsigned char*, final_len + 1);
+  final_path = RAPTOR_MALLOC(unsigned char*, final_len + 3);
   if(!final_path)
     return NULL;
   *final_path=0;
@@ -1640,7 +1674,14 @@ raptor_uri_path_make_relative_path(const unsigned char *from_path, size_t from_p
   }
   
   final_path[final_len] = 0;
-  
+
+  if(raptor_uri_relative_path_needs_dot_segment(final_path, final_len)) {
+    memmove(final_path + 2, final_path, final_len + 1);
+    final_path[0] = '.';
+    final_path[1] = '/';
+    final_len += 2;
+  }
+
   if(result_length_p)
     *result_length_p=final_len;
   
@@ -1667,6 +1708,7 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
   const unsigned char *base, *reference_str, *base_file, *reference_file;
   unsigned char *suffix, *cur_ptr;
   size_t base_len, reference_len, reference_file_len, suffix_len;
+  size_t prefix_len = 0;
   unsigned char *result = NULL;
   int suffix_is_result = 0;
   
@@ -1689,8 +1731,11 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
   if(!base_detail)
     goto err;
   
-  /* Check if the whole URIs are equal */
-  if(raptor_uri_equals(base_uri, reference_uri)) {
+  /* Check if the whole URIs are equal.  An empty reference drops the
+   * base fragment (RFC 3986 5.2.2) so a base with a fragment is
+   * handled below.
+   */
+  if(raptor_uri_equals(base_uri, reference_uri) && !base_detail->fragment) {
     reference_len = 0;
     goto buildresult;
   }
@@ -1705,7 +1750,15 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
         !strncmp((const char*)base_detail->authority,
               (const char*)reference_detail->authority,
               base_detail->authority_len))) {
-    
+
+    /* Removing ".." segments from a rootless path such as urn:a/b
+     * can make it rooted (RFC 3986 5.2.4), so only make a relative
+     * reference between rooted or empty paths.
+     */
+    if((base_detail->path && *base_detail->path != '/') ||
+       (reference_detail->path && *reference_detail->path != '/'))
+      goto buildresult;
+
     if(!base_detail->path) {
       if(reference_detail->path) {
         /* if base has no path then the relative URI is relative
@@ -1714,6 +1767,10 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
          */
         reference_file = reference_detail->path;
         reference_file_len = reference_detail->path_len;
+        /* A path starting with "//" would be read as an authority,
+         * so write it as "/.//" (RFC 3986 4.2) */
+        if(reference_file_len > 1 && reference_file[1] == '/')
+          prefix_len = 2;
         suffix_is_result = 1;
         goto addqueryfragment;
       }
@@ -1737,9 +1794,19 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
                          (reference_file - reference_detail->path);
     
     if(!strcmp((const char*)base_detail->path, (const char*)reference_detail->path)) {
-      /* If the file names are equal, don't put them in the relative URI */
-      reference_file = NULL;
-      reference_file_len = 0;
+      if(base_detail->query && !reference_detail->query) {
+        /* An empty path would keep the base query (RFC 3986 5.2.2)
+         * so keep the file name, or "." when it is empty. */
+        if(!*reference_file) {
+          reference_file = (const unsigned char*)".";
+          reference_file_len = 1;
+        }
+      } else {
+        /* If the file names are equal, don't put them in the
+         * relative URI */
+        reference_file = NULL;
+        reference_file_len = 0;
+      }
     } else if(*base_file && !*reference_file) {
       /* If the base file is non-empty, but the reference file is
        * empty, use "."  as the file name.
@@ -1749,8 +1816,12 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
     }
 
   addqueryfragment:
-    /* Calculate the length of the suffix (file name + query + fragment) */
-    suffix_len = reference_file_len;
+    /* Calculate the length of the suffix (prefix + file name + query +
+     * fragment) */
+    suffix_len = prefix_len;
+    if(RAPTOR_SIZE_T_ADD_OVERFLOWS(suffix_len, reference_file_len))
+      goto err;
+    suffix_len += reference_file_len;
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(suffix_len, reference_detail->query_len))
       goto err;
     suffix_len += reference_detail->query_len;
@@ -1776,8 +1847,12 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
     if(!suffix)
       goto err;
     cur_ptr = suffix;
+    if(prefix_len) {
+      *cur_ptr++ = '/';
+      *cur_ptr++ = '.';
+    }
     if(reference_file) {
-      memcpy(suffix, reference_file, reference_file_len);
+      memcpy(cur_ptr, reference_file, reference_file_len);
       cur_ptr+= reference_file_len;
     }
 
@@ -2221,42 +2296,144 @@ assert_uri_to_filename (const char *uri, const char *reference_filename)
 }
 
 
+/* A relative reference case: making uri relative to base gives
+ * relative, which must resolve against base back to uri */
+struct relative_case {
+  const char *base;
+  const char *uri;
+  const char *relative;
+};
+
+static const struct relative_case relative_cases[] = {
+  /* No usable base: the URI is returned unchanged */
+  { NULL, "http://example.com/foo/bar", "http://example.com/foo/bar" },
+  { "", "http://example.com/foo/bar", "http://example.com/foo/bar" },
+  { "foo:", "http://example.com/foo/bar", "http://example.com/foo/bar" },
+  { "http://example.com/base/foo", "http://example2.com/base/bar",
+    "http://example2.com/base/bar" },
+  { "http://example.org/base#", "http://www.foo.org", "http://www.foo.org" },
+  { "http://example.org", "http://a.example.org/", "http://a.example.org/" },
+  { "http://example.org", "http://a.example.org", "http://a.example.org" },
+  { "http://abcdefgh.example.org/foo/bar/", "http://ijklmnop.example.org/",
+    "http://ijklmnop.example.org/" },
+
+  /* Relative paths, queries and fragments */
+  { "http://example.com/base/foo?foo#foo",
+    "http://example.com/base/bar?bar#bar", "bar?bar#bar" },
+  { "http://example.com/base/foo", "http://example.com/base/foo/", "foo/" },
+  { "http://example.com/base/foo", "http://example.com/base/foo/.foo",
+    "foo/.foo" },
+  { "http://example.com/base/foo", "http://example.com/base/foo/.foo#bar",
+    "foo/.foo#bar" },
+  { "http://example.com/base/foo", "http://example.com/base/foo/bar",
+    "foo/bar" },
+  { "http://example.com/base/foo", "http://example.com/base/foo#bar", "#bar" },
+  { "http://example.com/base/foo", "http://example.com/base/bar#foo",
+    "bar#foo" },
+  { "http://example.com/base/foo", "http://example.com/otherbase/foo",
+    "../otherbase/foo" },
+  { "http://example.com/base/foo", "http://example.com/otherbase/bar",
+    "../otherbase/bar" },
+  { "http://example.com/base/foo", "http://example.com/base/#foo", ".#foo" },
+  { "http://example.com/base/one?path=/should/be/ignored",
+    "http://example.com/base/two?path=/should/be/ignored",
+    "two?path=/should/be/ignored" },
+  { "http://example.org", "http://example.org/a/b/c/d/efgh",
+    "/a/b/c/d/efgh" },
+  { "http://a/b/c/d", "http://a/b/c/x", "x" },
+  { "http://a/b/c/d", "http://a/b/x//y", "../x//y" },
+  { "http://a/b/c/d", "http://a/b/c/d?q", "?q" },
+  { "http://a/b/c/d", "http://a/b/c/", "." },
+  { "http://a", "http://a/x:y", "/x:y" },
+
+  /* RFC 3986 4.2: a relative path cannot start with "/" or "//" and its
+   * first segment cannot contain ":" (issue #102) */
+  { "http://a/b/c/d", "http://a/b/c//x", ".//x" },
+  { "http://a/b/c/d", "http://a/b/c///y", ".///y" },
+  { "http://a/b/c/d", "http://a/b/c/this:that", "./this:that" },
+  { "http://a", "http://a//x", "/.//x" },
+
+  /* RFC 3986 5.2.2: an empty path keeps the base query, and an empty
+   * reference drops the base fragment */
+  { "http://a/b?q", "http://a/b", "b" },
+  { "http://a/b/?q", "http://a/b/", "." },
+  { "http://a/b#f", "http://a/b#f", "#f" },
+  { "http://a/b?q#f", "http://a/b?q#f", "?q#f" },
+
+  /* RFC 3986 5.2.4: removing ".." from a rootless path can make it
+   * rooted, so no relative reference is made against one */
+  { "urn:a/b", "urn:a/c", "urn:a/c" },
+};
+
+
 static int
-assert_uri_to_relative(raptor_world *world, const char *base, const char *uri, const char *relative)
+assert_uri_to_relative(raptor_world *world, const struct relative_case *c)
 {
   unsigned char *output;
-  int result;
+  unsigned char resolved[256];
+  size_t resolved_len;
+  int failures = 0;
   raptor_uri* base_uri = NULL;
-  raptor_uri* reference_uri = raptor_new_uri(world, (const unsigned char*)uri);
+  raptor_uri* reference_uri;
   size_t length = 0;
 
-  if(!assert_uri_is_valid(reference_uri))
+  reference_uri = raptor_new_uri(world, (const unsigned char*)c->uri);
+  if(!reference_uri || !assert_uri_is_valid(reference_uri)) {
+    if(reference_uri)
+      raptor_free_uri(reference_uri);
     return 1;
+  }
 
-  if(base) {
-    base_uri = raptor_new_uri(world, (const unsigned char*)base);
+  if(c->base) {
+    base_uri = raptor_new_uri(world, (const unsigned char*)c->base);
     if(base_uri && !assert_uri_is_valid(base_uri)) {
       raptor_free_uri(reference_uri);
       raptor_free_uri(base_uri);
       return 1;
     }
   }
-  
-  output = raptor_uri_to_relative_counted_uri_string(base_uri, reference_uri, 
+
+  output = raptor_uri_to_relative_counted_uri_string(base_uri, reference_uri,
                                                      &length);
-  result = strcmp(relative, (const char*)output);
-  if(result) {
+  if(!output) {
     fprintf(stderr,
-            "%s: raptor_uri_string_to_relative_uri_string FAILED: base='%s', uri='%s', expected='%s', got='%s'\n",
-            program, base, uri, relative, output);
-    RAPTOR_FREE(char*, output);
-    return 1;
+            "%s: raptor_uri_to_relative_counted_uri_string FAILED: "
+            "base='%s', uri='%s' returned NULL\n",
+            program, c->base, c->uri);
+    failures++;
+    goto tidy;
   }
-  RAPTOR_FREE(char*, output);
+
+  if(strcmp(c->relative, (const char*)output) ||
+     length != strlen((const char*)output)) {
+    fprintf(stderr,
+            "%s: raptor_uri_to_relative_counted_uri_string FAILED: "
+            "base='%s', uri='%s', expected='%s', got='%s' (length %d)\n",
+            program, c->base, c->uri, c->relative, output, (int)length);
+    failures++;
+  }
+
+  /* The relative reference must resolve back to the URI */
+  if(c->base && *c->base) {
+    resolved_len = raptor_uri_resolve_uri_reference((const unsigned char*)c->base,
+                                                    output, resolved,
+                                                    sizeof(resolved));
+    if(!resolved_len || strcmp((const char*)resolved, c->uri)) {
+      fprintf(stderr,
+              "%s: relative reference '%s' resolved against '%s' gave '%s', "
+              "expected '%s'\n",
+              program, output, c->base, resolved, c->uri);
+      failures++;
+    }
+  }
+
+ tidy:
+  if(output)
+    RAPTOR_FREE(char*, output);
   if(base_uri)
     raptor_free_uri(base_uri);
   raptor_free_uri(reference_uri);
-  return 0;
+  return failures;
 }
 
 
@@ -2282,6 +2459,7 @@ main(int argc, char *argv[])
     'h', 't', 't', 'p', ':', 'a', '\0', 'b'
   };
   size_t uri_length;
+  size_t rel_i;
 
   int failures = 0;
 
@@ -2517,26 +2695,9 @@ main(int argc, char *argv[])
   }
   raptor_free_uri(uri1);
   
-  failures += assert_uri_to_relative(world, NULL, "http://example.com/foo/bar", "http://example.com/foo/bar");
-  failures += assert_uri_to_relative(world, "", "http://example.com/foo/bar", "http://example.com/foo/bar");
-  failures += assert_uri_to_relative(world, "foo:", "http://example.com/foo/bar", "http://example.com/foo/bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo?foo#foo", "http://example.com/base/bar?bar#bar", "bar?bar#bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/foo/", "foo/");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/foo/.foo", "foo/.foo");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/foo/.foo#bar", "foo/.foo#bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/foo/bar", "foo/bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/foo#bar", "#bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/bar#foo", "bar#foo");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/otherbase/foo", "../otherbase/foo");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/otherbase/bar", "../otherbase/bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example.com/base/#foo", ".#foo");
-  failures += assert_uri_to_relative(world, "http://example.com/base/foo", "http://example2.com/base/bar", "http://example2.com/base/bar");
-  failures += assert_uri_to_relative(world, "http://example.com/base/one?path=/should/be/ignored", "http://example.com/base/two?path=/should/be/ignored", "two?path=/should/be/ignored");
-  failures += assert_uri_to_relative(world, "http://example.org/base#", "http://www.foo.org", "http://www.foo.org");
-  failures += assert_uri_to_relative(world, "http://example.org", "http://a.example.org/", "http://a.example.org/");
-  failures += assert_uri_to_relative(world, "http://example.org", "http://a.example.org", "http://a.example.org");
-  failures += assert_uri_to_relative(world, "http://abcdefgh.example.org/foo/bar/", "http://ijklmnop.example.org/", "http://ijklmnop.example.org/");
-  failures += assert_uri_to_relative(world, "http://example.org", "http://example.org/a/b/c/d/efgh", "/a/b/c/d/efgh");
+  for(rel_i = 0; rel_i < sizeof(relative_cases) / sizeof(relative_cases[0]);
+      rel_i++)
+    failures += assert_uri_to_relative(world, &relative_cases[rel_i]);
 
   if(1) {
     int ret;
@@ -2561,7 +2722,8 @@ main(int argc, char *argv[])
 
   raptor_free_world(world);
 
-  return failures ;
+  /* An exit status is 8 bits, so a count of 256 would read as success */
+  return failures != 0;
 }
 
 #endif /* STANDALONE */
