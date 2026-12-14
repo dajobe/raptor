@@ -291,9 +291,10 @@ EXPONENT [eE][+-]?[0-9]+
                   return STRING_LITERAL; }
 
 <LONG_DLITERAL>\"|(\\.|[^\"\\]|\n)*	{
-		  int i;
+		  size_t i;
 
-		  for(i = 0; i < yyleng; i++) {
+		  /* yyleng is int or yy_size_t depending on the flex version */
+		  for(i = 0; i < (size_t)yyleng; i++) {
                     if(yytext[i] == '\n')
                       turtle_parser->lineno++;
                   }
@@ -352,9 +353,10 @@ EXPONENT [eE][+-]?[0-9]+
                   return STRING_LITERAL; }
 
 <LONG_SLITERAL>\'|(\\.|[^\'\\]|\n)*	{
-		  int i;
+		  size_t i;
 
-		  for(i = 0; i < yyleng; i++) {
+		  /* yyleng is int or yy_size_t depending on the flex version */
+		  for(i = 0; i < (size_t)yyleng; i++) {
                     if(yytext[i] == '\n')
                       turtle_parser->lineno++;
                   }
