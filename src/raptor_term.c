@@ -426,6 +426,10 @@ raptor_new_term_from_blank(raptor_world* world, const unsigned char* blank)
  *
  * Constructor - create a new term from a Turtle / N-Triples format string in UTF-8
  *
+ * Only the first @length bytes of @string are read and @string is not
+ * modified, so it may point to read-only memory such as a string
+ * constant.
+ *
  * See also raptor_term_to_counted_string() and raptor_term_to_string()
  *
  * Return value: new term or NULL on failure
@@ -437,6 +441,7 @@ raptor_new_term_from_counted_string(raptor_world* world,
   raptor_term* term = NULL;
   size_t bytes_read;
   raptor_locator locator;
+  unsigned char* buffer;
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
@@ -446,13 +451,28 @@ raptor_new_term_from_counted_string(raptor_world* world,
   if(!length)
     length = strlen(RAPTOR_GOOD_CAST(const char*, string));
 
+  /* length + 1 below must not wrap */
+  if(length == (size_t)-1)
+    return NULL;
+
   raptor_world_open(world);
+
+  /* raptor_ntriples_parse_term() decodes escapes in place, so parse a
+   * private NUL-terminated copy rather than the caller's string.
+   */
+  buffer = RAPTOR_MALLOC(unsigned char*, length + 1);
+  if(!buffer)
+    return NULL;
+  memcpy(buffer, string, length);
+  buffer[length] = '\0';
 
   memset(&locator, '\0', sizeof(locator));
   locator.line = -1;
 
   bytes_read = raptor_ntriples_parse_term(world, &locator,
-                                          string, &length, &term, 1);
+                                          buffer, &length, &term, 1);
+
+  RAPTOR_FREE(char*, buffer);
 
   if(!bytes_read || length != 0) {
     if(term)
@@ -1052,6 +1072,60 @@ main(int argc, char *argv[])
   }
 
 
+  /* check raptor_new_term_from_counted_string() does not write to its
+   * input: string constants are in read-only memory on most systems,
+   * and the parser decodes escapes in place (issue #130) */
+  if(1) {
+    static const char escaped_input[] = "\"a\\tb\"";
+    unsigned char escaped_copy[sizeof(escaped_input)];
+    raptor_term* result;
+
+    /* truncated literal from the issue #130 report must fail cleanly */
+    result = raptor_new_term_from_counted_string(world,
+               RAPTOR_GOOD_CAST(unsigned char*, "\"ZZZ\""), 3);
+    if(result) {
+      fprintf(stderr,
+              "%s: truncated literal returned a term rather than failing\n",
+              program);
+      raptor_free_term(result);
+      rc = 1;
+      goto tidy;
+    }
+
+    result = raptor_new_term_from_counted_string(world,
+               RAPTOR_GOOD_CAST(unsigned char*, "\"ZZZ\""), 5);
+    if(!result || result->type != RAPTOR_TERM_TYPE_LITERAL ||
+       strcmp(RAPTOR_GOOD_CAST(const char*, result->value.literal.string),
+              "ZZZ")) {
+      fprintf(stderr, "%s: literal from a string constant was wrong\n",
+              program);
+      if(result)
+        raptor_free_term(result);
+      rc = 1;
+      goto tidy;
+    }
+    raptor_free_term(result);
+
+    /* an escape is decoded in the term but the input is unchanged */
+    memcpy(escaped_copy, escaped_input, sizeof(escaped_input));
+    result = raptor_new_term_from_counted_string(world, escaped_copy,
+                                                 sizeof(escaped_input) - 1);
+    if(!result || result->type != RAPTOR_TERM_TYPE_LITERAL ||
+       strcmp(RAPTOR_GOOD_CAST(const char*, result->value.literal.string),
+              "a\tb") ||
+       memcmp(escaped_copy, escaped_input, sizeof(escaped_input))) {
+      fprintf(stderr,
+              "%s: escaped literal was wrong or the input was modified\n",
+              program);
+      if(result)
+        raptor_free_term(result);
+      rc = 1;
+      goto tidy;
+    }
+    raptor_free_term(result);
+  }
+
+
   /* check numeric literals containing the digit 9 parse with the
    * expected xsd datatype */
   for(i = 0;
@@ -1060,7 +1134,7 @@ main(int argc, char *argv[])
     const numeric_literal_case* test = &numeric_literal_cases[i];
     raptor_term* result;
     raptor_uri* expected_datatype;
-    unsigned char input_buffer[8]; /* decoded in place; inputs are short */
+    unsigned char input_buffer[8]; /* inputs are short */
     size_t input_len = strlen(test->input);
 
     memcpy(input_buffer, test->input, input_len + 1);
