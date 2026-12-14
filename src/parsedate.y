@@ -140,14 +140,13 @@ typedef union _date_ll {
 
 #define YYPARSE_PARAM parm
 #define YYLEX_PARAM parm
-#define YYSTYPE date_ll
 #define YYLTYPE void
 
-static int yylex (YYSTYPE *lvalp, void *parm);
+static int yylex (date_ll *lvalp, void *parm);
 
 static int ToHour (int Hours, MERIDIAN Meridian);
 static int ToYear (int Year);
-static int LookupWord (YYSTYPE *lvalp, char *buff);
+static int LookupWord (date_ll *lvalp, char *buff);
 static int AddTimeT (time_t *Result, time_t Start, long Delta);
 
 %}
@@ -169,6 +168,7 @@ static int AddTimeT (time_t *Result, time_t Start, long Delta);
 %verbose
 
 %define api.pure true
+%define api.value.type {date_ll}
 
 /* This grammar has 56 shift/reduce conflicts. */
 %expect 56

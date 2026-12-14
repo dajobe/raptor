@@ -208,7 +208,7 @@ ELSE()
 ENDIF()
 
 CHECK_C_SOURCE_COMPILES("
-int main(void){ printf(__FUNCTION__); }"
+int main(void){ const char *name = __FUNCTION__; return !name[0]; }"
 	HAVE___FUNCTION__
 )
 

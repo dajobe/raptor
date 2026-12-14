@@ -1067,7 +1067,7 @@ main(int argc, char *argv[])
     fh = (FILE*)stdin;
   }
 
-  turtle_string = RAPTOR_CALLOC(char*, FILE_READ_BUF_SIZE, 1);
+  turtle_string = RAPTOR_CALLOC(char*, FILE_READ_BUF_SIZE + 1, 1);
   if(!turtle_string) {
     fprintf(stderr, "%s: Failed to allocate input buffer\n", argv[0]);
     fclose(fh);
@@ -1075,7 +1075,15 @@ main(int argc, char *argv[])
     return 1;
   }
 
-  fread(turtle_string, FILE_READ_BUF_SIZE, 1, fh);
+  len = fread(turtle_string, 1, FILE_READ_BUF_SIZE, fh);
+  if(ferror(fh)) {
+    fprintf(stderr, "%s: Failed to read %s\n", argv[0], filename);
+    fclose(fh);
+    RAPTOR_FREE(char*, turtle_string);
+    raptor_free_world(world);
+    return 1;
+  }
+  turtle_string[len] = '\0';
   fclose(fh);
 
   memset(&rdf_parser, 0, sizeof(rdf_parser));
@@ -1091,7 +1099,6 @@ main(int argc, char *argv[])
   yylex_init(&turtle_parser.scanner);
   scanner = turtle_parser.scanner;
 
-  len =  strlen(RAPTOR_GOOD_CAST(const char*, turtle_string));
   buf =  RAPTOR_MALLOC(char*, len + 3);
   if(!buf) {
     fprintf(stderr, "%s: Failed to allocate scanner buffer\n", argv[0]);

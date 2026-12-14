@@ -47,7 +47,7 @@ main(int argc, const char** argv)
 
   if(result) {
     fprintf(stderr, "%s: parsing '%s' N-Triples content failed with result %d\n", program, ntriples_content, result);
-    fprintf(stderr, "%s: Base URI: '%s' (%lu)\n",
+    fprintf(stderr, "%s: Base URI: '%s' (%zu)\n",
             program, base_uri_string, strlen((const char*)base_uri_string));
     failures++;
   }

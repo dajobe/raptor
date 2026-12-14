@@ -44,12 +44,12 @@ main(int argc, const char** argv)
 
   if(strcmp((const char*)buffer, EXPECTED_RESULT) ||
      result_len != EXPECTED_RESULT_LEN) {
-    fprintf(stderr, "%s: raptor_uri_resolve_uri_reference() failed with result %lu\n", program, result);
-    fprintf(stderr, "%s: Base URI: '%s' (%lu)\n",
+    fprintf(stderr, "%s: raptor_uri_resolve_uri_reference() failed with result %zu\n", program, result);
+    fprintf(stderr, "%s: Base URI: '%s' (%zu)\n",
             program, base_uri, strlen((const char*)base_uri));
-    fprintf(stderr, "%s: Ref  URI: '%s' (%lu)\n", program,
+    fprintf(stderr, "%s: Ref  URI: '%s' (%zu)\n", program,
             reference_uri, strlen((const char*)reference_uri));
-    fprintf(stderr, "%s: Result buffer: '%s' (%lu)\n", program,
+    fprintf(stderr, "%s: Result buffer: '%s' (%zu)\n", program,
             buffer, strlen((const char*)buffer));
     fprintf(stderr, "%s: Expected: '%s' (%lu)\n", program,
             EXPECTED_RESULT, EXPECTED_RESULT_LEN);

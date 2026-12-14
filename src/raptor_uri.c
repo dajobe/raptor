@@ -1117,7 +1117,7 @@ raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_stri
   raptor_uri_detail *ud = NULL;
   const unsigned char *path_for_decode;
 #ifdef WIN32
-  unsigned char *from;
+  const unsigned char *from;
   char *to;
   unsigned char *p;
 #endif
@@ -2251,7 +2251,8 @@ assert_filename_to_uri (const char *filename, const char *reference_uri)
   if(!uri || strcmp((const char*)uri, (const char*)reference_uri)) {
     fprintf(stderr, 
             "%s: raptor_uri_filename_to_uri_string(%s) FAILED gaving URI %s != %s\n",
-            program, filename, uri, reference_uri);
+            program, filename, uri ? (const char*)uri : "(null)",
+            reference_uri);
     if(uri)
       RAPTOR_FREE(char*, uri);
     return 1;
@@ -2282,7 +2283,12 @@ assert_uri_to_filename (const char *uri, const char *reference_filename)
     if(filename)
       RAPTOR_FREE(char*, filename);
     return 1;
-  } else if(filename && strcmp(filename, reference_filename)) {
+  }
+  if(filename && reference_filename) {
+    if(!strcmp(filename, reference_filename)) {
+      RAPTOR_FREE(char*, filename);
+      return 0;
+    }
     fprintf(stderr,
             "%s: raptor_uri_uri_string_to_filename(%s) FAILED gaving filename %s != %s\n",
             program, uri, filename, reference_filename);
