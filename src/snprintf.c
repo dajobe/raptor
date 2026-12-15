@@ -297,7 +297,7 @@ static const char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
  * @width: field width (or -1)
  * @padding: padding char (or \0)
  *
- * INTERNAL - Format an integer as a decimal into a buffer or
+ * INTERNAL - Format an integer in the given base into a buffer or
  * calculate the size needed.
  *
  * Works Like the C99 snprintf() but just for integers.
@@ -305,7 +305,7 @@ static const char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
  * If @buffer is NULL or the @bufsize is too small, the number of
  * bytes needed (excluding NUL) is returned and no formatting is done.
  *
- * NOTE: Does NOT add a '\0' at end of string.
+ * The buffer must include space for the terminating NUL.
  *
  * Return value: number of bytes needed or written (excluding NUL) or 0 on failure
  */
@@ -341,13 +341,13 @@ raptor_format_integer(char* buffer, size_t bufsize, int integer,
     value = (unsigned int)integer;
 
   p = &buffer[len];
-  *p-- = '\0';
-  while(value  > 0 && p >= buffer) {
-    *p-- = digits[value % base];
+  *p = '\0';
+  do {
+    *--p = digits[value % base];
     value /= base;
-  }
-  while(p >= buffer)
-    *p-- = padding;
+  } while(value);
+  while(p > buffer)
+    *--p = padding;
   if(integer < 0)
     *buffer = '-';
 
@@ -398,6 +398,24 @@ test_snprintf(size_t len_ref, const char *format, ...)
 }
 
 
+static int
+test_format_integer(int value, unsigned int base, int width, char padding,
+                    const char *expected)
+{
+  char buffer[32];
+  size_t len = strlen(expected);
+
+  if(raptor_format_integer(NULL, 0, value, base, width, padding) != len ||
+     raptor_format_integer(buffer, len + 1, value, base, width, padding) != len ||
+     memcmp(buffer, expected, len + 1)) {
+    fprintf(stderr, "%s: formatting %d in base %u with width %d expected '%s'\n",
+            program, value, base, width, expected);
+    return 1;
+  }
+  return 0;
+}
+
+
 #define FMT_LEN_MAX 128
 #define ARG_LEN_MAX 128
 
@@ -408,8 +426,23 @@ main(int argc, char *argv[])
   char arg[ARG_LEN_MAX + 1];
   size_t x, y;
   int errors = 0;
+  raptor_locator locator = { NULL, "test.rdf", 1, 0, -1 };
 
   program = raptor_basename(argv[0]);
+
+  errors += test_format_integer(0, 10, -1, '\0', "0");
+  errors += test_format_integer(0, 10, 3, '\0', "  0");
+  errors += test_format_integer(0, 10, 3, '0', "000");
+  errors += test_format_integer(0, 16, -1, '\0', "0");
+  errors += test_format_integer(0, 16, 4, '.', "...0");
+  errors += test_format_integer(42, 16, -1, '\0', "2A");
+  errors += test_format_integer(-42, 10, -1, '\0', "-42");
+
+  if(raptor_locator_format(arg, sizeof(arg), &locator) ||
+     strcmp(arg, "file test.rdf:1 column 0")) {
+    fprintf(stderr, "%s: failed to format locator with column 0\n", program);
+    errors++;
+  }
 
   for(x = 2; x < FMT_LEN_MAX; x++) {
     for(y = 0; y < ARG_LEN_MAX; y++) {
