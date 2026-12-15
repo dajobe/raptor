@@ -54,7 +54,9 @@ static const bad_object bad_objects[] = {
   /* escaped space in a URI */
   { "<http://example.org/\\u0020>", " ." },
   /* datatype URI is not absolute */
-  { "\"z\"^^<relative>", " ." }
+  { "\"z\"^^<relative>", " ." },
+  /* A literal cannot have both a language tag and a datatype (issue 136). */
+  { "\"x\"@en^^<http://example.org/dt>", " ." }
 };
 
 #define GOOD_LINE "<http://example.org/s> <http://example.org/p> \"ok\" .\n"

@@ -634,6 +634,11 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
         }
 
         if(*len_p > 1 && *p == '^' && p[1] == '^') {
+          if(object_literal_language) {
+            raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
+                                       "Literal cannot have both a language tag and an explicit datatype");
+            goto fail;
+          }
 
           object_literal_datatype = p;
 
@@ -671,11 +676,6 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
 
         }
 
-        if(object_literal_datatype && object_literal_language) {
-          raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Typed literal used with a language - ignoring the language");
-          object_literal_language = NULL;
-        }
-
         if(object_literal_datatype) {
           datatype_uri = raptor_new_uri(world,
                                         object_literal_datatype);
@@ -683,7 +683,6 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
             raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Could not create literal datatype uri '%s'", object_literal_datatype);
             goto fail;
           }
-          object_literal_language = NULL;
         }
 
         *term_p = raptor_new_term_from_counted_literal(world,
