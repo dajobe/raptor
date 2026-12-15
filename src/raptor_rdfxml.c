@@ -432,7 +432,7 @@ struct raptor_rdfxml_parser_s {
 static raptor_rdfxml_element* raptor_rdfxml_element_pop(raptor_rdfxml_parser *rdf_parser);
 static void raptor_rdfxml_element_push(raptor_rdfxml_parser *rdf_parser, raptor_rdfxml_element* element);
 
-static int raptor_rdfxml_record_ID(raptor_parser *rdf_parser, raptor_rdfxml_element *element, const unsigned char *id);
+static int raptor_rdfxml_record_ID(raptor_parser *rdf_parser, const char *name, const unsigned char *id);
 
 /* prototypes for grammar functions */
 static void raptor_rdfxml_start_element_grammar(raptor_parser *parser, raptor_rdfxml_element *element);
@@ -1766,9 +1766,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
             finished = 1;
             break;
           }
-          if(raptor_rdfxml_record_ID(rdf_parser, element, subject_id)) {
-            raptor_parser_error(rdf_parser, "Duplicated rdf:ID value '%s'",
-                                subject_id);
+          if(raptor_rdfxml_record_ID(rdf_parser, "ID", subject_id)) {
             state = RAPTOR_STATE_SKIPPING;
             element->child_state = RAPTOR_STATE_SKIPPING;
             finished = 1;
@@ -1880,9 +1878,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
               RAPTOR_FREE(char*, bag_id);
               break;
             }
-            if(raptor_rdfxml_record_ID(rdf_parser, element, bag_id)) {
-              raptor_parser_error(rdf_parser, "Duplicated rdf:bagID value '%s'",
-                                  bag_id);
+            if(raptor_rdfxml_record_ID(rdf_parser, "bagID", bag_id)) {
               state = RAPTOR_STATE_SKIPPING;
               element->child_state = RAPTOR_STATE_SKIPPING;
               finished = 1;
@@ -2140,9 +2136,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
             finished = 1;
             break;
           }
-          if(raptor_rdfxml_record_ID(rdf_parser, element, element->reified_id)) {
-            raptor_parser_error(rdf_parser, "Duplicated rdf:ID value '%s'",
-                                element->reified_id);
+          if(raptor_rdfxml_record_ID(rdf_parser, "ID", element->reified_id)) {
             state = RAPTOR_STATE_SKIPPING;
             element->child_state = RAPTOR_STATE_SKIPPING;
             finished = 1;
@@ -2209,9 +2203,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
                 RAPTOR_FREE(char*, bag_id);
                 break;
               }
-              if(raptor_rdfxml_record_ID(rdf_parser, element, bag_id)) {
-                raptor_parser_error(rdf_parser,
-                                    "Duplicated rdf:bagID value '%s'", bag_id);
+              if(raptor_rdfxml_record_ID(rdf_parser, "bagID", bag_id)) {
                 state = RAPTOR_STATE_SKIPPING;
                 element->child_state = RAPTOR_STATE_SKIPPING;
                 RAPTOR_FREE(char*, bag_id);
@@ -3123,19 +3115,16 @@ raptor_rdfxml_inscope_base_uri(raptor_parser *rdf_parser)
 /**
  * raptor_rdfxml_record_ID:
  * @rdf_parser: Raptor parser object
- * @element: Current element
+ * @name: RDF attribute local name (ID or bagID)
  * @id: ID string
  *
- * Record an rdf:ID / rdf:bagID value (with xml base) and check it hasn't been seen already.
- * 
- * Record and check the ID values, if they have been seen already.
- * per in-scope-base URI.
- * 
- * Return value: non-zero if already seen, or failure
+ * Record an ID for the in-scope base URI and report duplicates or failures.
+ *
+ * Return value: <0 on failure, 0 on success, 1 if already present
  **/
 static int
 raptor_rdfxml_record_ID(raptor_parser *rdf_parser,
-                        raptor_rdfxml_element *element,
+                        const char *name,
                         const unsigned char *id)
 {
   raptor_rdfxml_parser *rdf_xml_parser;
@@ -3153,8 +3142,13 @@ raptor_rdfxml_record_ID(raptor_parser *rdf_parser,
   id_len = strlen((const char*)id);
 
   rc = raptor_id_set_add(rdf_xml_parser->id_set, base_uri, id, id_len);
+  if(rc < 0)
+    raptor_parser_fatal_error(rdf_parser, "Failed to record rdf:%s value '%s'",
+                              name, id);
+  else if(rc > 0)
+    raptor_parser_error(rdf_parser, "Duplicated rdf:%s value '%s'", name, id);
 
-  return (rc != 0);
+  return rc;
 }
 
 

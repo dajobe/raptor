@@ -186,9 +186,17 @@ raptor_id_set_add(raptor_id_set* set, raptor_uri *base_uri,
     base->world = set->world;
 
     base->uri = raptor_uri_copy(base_uri);
+    if(!base->uri) {
+      raptor_free_base_id_set(base);
+      return -1;
+    }
 
     base->tree = raptor_new_avltree((raptor_data_compare_handler)strcmp,
                                     free, 0);
+    if(!base->tree) {
+      raptor_free_base_id_set(base);
+      return -1;
+    }
   
     /* Add to the start of the list */
     if(set->first)
@@ -228,7 +236,7 @@ raptor_id_set_add(raptor_id_set* set, raptor_uri *base_uri,
   
   item = RAPTOR_MALLOC(char*, id_len + 1);
   if(!item)
-    return 1;
+    return -1;
 
   memcpy(item, id, id_len + 1);
 
