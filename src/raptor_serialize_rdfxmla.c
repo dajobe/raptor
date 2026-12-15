@@ -341,10 +341,7 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
   if(node->term->type != RAPTOR_TERM_TYPE_BLANK)
     return 1;
   
-  if((node->count_as_subject == 1 && node->count_as_object == 1)) {
-    /* If this is only used as a 1 subject and object or never
-     * used as a subject or never used as an object, it never need
-     * be referenced with an explicit name */
+  if(raptor_abbrev_node_can_inline(node)) {
     raptor_abbrev_subject* blank;
     
     raptor_xml_writer_start_element(context->xml_writer, element);
@@ -649,8 +646,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   
   if(!depth &&
      subject_term->type == RAPTOR_TERM_TYPE_BLANK &&
-     subject->node->count_as_subject == 1 &&
-     subject->node->count_as_object == 1) {
+     raptor_abbrev_node_can_inline(subject->node)) {
     RAPTOR_DEBUG_ABBREV_NODE("Skipping subject node", subject->node);
     return 0;
   }
@@ -717,11 +713,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   } else if(subject_term->type == RAPTOR_TERM_TYPE_BLANK) {
     if(subject->node->count_as_subject &&
        subject->node->count_as_object &&
-       !(subject->node->count_as_subject == 1 && 
-         subject->node->count_as_object == 1)) {
-      /* No need for nodeID if this node is never used as a subject
-       * or object OR if it is used exactly once as subject and object.
-       */
+       !raptor_abbrev_node_can_inline(subject->node)) {
       attr_name = (unsigned char*)"nodeID";
       attr_value = subject_term->value.blank.string;
     }

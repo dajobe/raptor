@@ -268,10 +268,7 @@ raptor_turtle_emit_blank(raptor_serializer *serializer,
   if(node->term->type != RAPTOR_TERM_TYPE_BLANK)
     return 1;
 
-  if((node->count_as_subject == 1 && node->count_as_object == 1)) {
-    /* If this is only used as a 1 subject and object or never
-     * used as a subject or never used as an object, it never need
-     * be referenced with an explicit name */
+  if(raptor_abbrev_node_can_inline(node)) {
     raptor_abbrev_subject* blank;
 
     blank = raptor_abbrev_subject_find(context->blanks, node->term);
@@ -348,6 +345,44 @@ raptor_turtle_emit_subject_list_items(raptor_serializer* serializer,
   }
 
   return rv;
+}
+
+
+/* Turtle collection syntax cannot refer back to a labelled list cell.
+ * Check the tail before writing '(' since the collection writer follows
+ * rdf:rest directly, bypassing the normal blank node reference check.
+ */
+static int
+raptor_turtle_can_emit_collection(raptor_turtle_context* context,
+                                  raptor_abbrev_subject* subject)
+{
+  while(subject && raptor_avltree_size(subject->properties) == 2) {
+    raptor_avltree_iterator* iter;
+    raptor_abbrev_node** pair;
+    raptor_abbrev_node* rest;
+
+    iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+    if(!iter)
+      return 0;
+    pair = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
+    if(!raptor_uri_equals(pair[0]->term->value.uri, context->rdf_first_uri) ||
+       raptor_avltree_iterator_next(iter)) {
+      raptor_free_avltree_iterator(iter);
+      return 0;
+    }
+    pair = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
+    raptor_free_avltree_iterator(iter);
+    if(!raptor_uri_equals(pair[0]->term->value.uri, context->rdf_rest_uri))
+      return 0;
+    rest = pair[1];
+    if(rest->term->type == RAPTOR_TERM_TYPE_URI)
+      return raptor_uri_equals(rest->term->value.uri, context->rdf_nil_uri);
+    if(rest->term->type != RAPTOR_TERM_TYPE_BLANK ||
+       !raptor_abbrev_node_can_inline(rest))
+      return 0;
+    subject = raptor_abbrev_subject_find(context->blanks, rest->term);
+  }
+  return 0;
 }
 
 
@@ -820,9 +855,8 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
 
   if(!depth &&
      subject->node->term->type == RAPTOR_TERM_TYPE_BLANK &&
-     subject->node->count_as_subject == 1 &&
-     subject->node->count_as_object == 1) {
-    RAPTOR_DEBUG_ABBREV_NODE("Skipping subject node - subj & obj count 1", subject->node);
+     raptor_abbrev_node_can_inline(subject->node)) {
+    RAPTOR_DEBUG_ABBREV_NODE("Skipping inline subject node", subject->node);
     return 0;
   }
 
@@ -835,31 +869,16 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
   if(raptor_avltree_size(subject->properties) >= 2) {
     raptor_avltree_iterator* iter = NULL;
     raptor_abbrev_node* pred1;
-    raptor_abbrev_node* pred2;
 
     iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
     if(!iter)
       return 1;
     pred1 = ((raptor_abbrev_node**)raptor_avltree_iterator_get(iter))[0];
-    if(raptor_avltree_iterator_next(iter)) {
-      raptor_free_avltree_iterator(iter);
-      return 1;
-    }
-    pred2 = ((raptor_abbrev_node**)raptor_avltree_iterator_get(iter))[0];
     raptor_free_avltree_iterator(iter);
 
-    if(pred1->term->type == RAPTOR_TERM_TYPE_URI &&
-       pred2->term->type == RAPTOR_TERM_TYPE_URI &&
-       depth > 0 &&
-       (
-        (raptor_uri_equals(pred1->term->value.uri, context->rdf_first_uri) &&
-         raptor_uri_equals(pred2->term->value.uri, context->rdf_rest_uri))
-        ||
-        (raptor_uri_equals(pred2->term->value.uri, context->rdf_first_uri) &&
-         raptor_uri_equals(pred1->term->value.uri, context->rdf_rest_uri))
-        )
-       ) {
-      collection = 1;
+    if(depth > 0 && pred1->term->type == RAPTOR_TERM_TYPE_URI &&
+       raptor_uri_equals(pred1->term->value.uri, context->rdf_first_uri)) {
+      collection = raptor_turtle_can_emit_collection(context, subject);
     /* check for rs:ResultSet */
     } else if(pred1->term->type == RAPTOR_TERM_TYPE_URI &&
        raptor_uri_equals(pred1->term->value.uri, context->rs_resultVariable_uri)) {
@@ -898,7 +917,7 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
       else
         raptor_turtle_writer_raw_counted(turtle_writer, (const unsigned char*)"[]", 2);
       blank = 0;
-    } else if(!collection && subject->node->count_as_object > 1) {
+    } else if(!collection && !raptor_abbrev_node_can_inline(subject->node)) {
       /* Referred to (used as an object), so needs a nodeID */
       if(emit_mkr) {
         if(!context->resultset) {

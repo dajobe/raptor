@@ -1315,11 +1315,20 @@ RAPTOR_INTERNAL_API int raptor_stringbuffer_append_turtle_string(raptor_stringbu
 
 /* raptor_abbrev.c */
 
-typedef struct {
+typedef enum {
+  RAPTOR_ABBREV_UNSEEN,
+  RAPTOR_ABBREV_VISITING,
+  RAPTOR_ABBREV_INLINE,
+  RAPTOR_ABBREV_CYCLE
+} raptor_abbrev_state;
+
+typedef struct raptor_abbrev_node_s {
   raptor_world* world;
   int ref_count;         /* count of references to this node */
   int count_as_subject;  /* count of this blank/resource node as subject */
   int count_as_object;   /* count of this blank/resource node as object */
+  raptor_abbrev_state state;
+  struct raptor_abbrev_node_s* parent; /* borrowed for single-use blanks */
   
   raptor_term* term;
 } raptor_abbrev_node;
@@ -1356,6 +1365,7 @@ raptor_abbrev_node* raptor_new_abbrev_node(raptor_world* world, raptor_term* ter
 void raptor_free_abbrev_node(raptor_abbrev_node* node);
 int raptor_abbrev_node_compare(raptor_abbrev_node* node1, raptor_abbrev_node* node2);
 int raptor_abbrev_node_equals(raptor_abbrev_node* node1, raptor_abbrev_node* node2);
+int raptor_abbrev_node_can_inline(raptor_abbrev_node* node);
 raptor_abbrev_node* raptor_abbrev_node_lookup(raptor_avltree* nodes, raptor_term* term);
 
 void raptor_free_abbrev_subject(raptor_abbrev_subject* subject);

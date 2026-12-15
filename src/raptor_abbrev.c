@@ -141,6 +141,35 @@ raptor_abbrev_node_equals(raptor_abbrev_node* node1, raptor_abbrev_node* node2)
 }
 
 
+/* A singly referenced blank is normally written inside its parent. If
+ * these links form a cycle, no subject would start the output. Give all
+ * members of the cycle explicit IDs, leaving branches off it inline.
+ * Walk the links iteratively and cache the result for each visited node.
+ */
+int
+raptor_abbrev_node_can_inline(raptor_abbrev_node* node)
+{
+  raptor_abbrev_node* p;
+
+  if(node->count_as_subject != 1 || node->count_as_object != 1)
+    return 0;
+
+  p = node;
+  while(p && p->count_as_object == 1 && p->state == RAPTOR_ABBREV_UNSEEN) {
+    p->state = RAPTOR_ABBREV_VISITING;
+    p = p->parent;
+  }
+  while(p && p->state == RAPTOR_ABBREV_VISITING) {
+    p->state = RAPTOR_ABBREV_CYCLE;
+    p = p->parent;
+  }
+  for(p = node; p && p->state == RAPTOR_ABBREV_VISITING; p = p->parent)
+    p->state = RAPTOR_ABBREV_INLINE;
+
+  return node->state == RAPTOR_ABBREV_INLINE;
+}
+
+
 /**
  * raptor_abbrev_node_lookup:
  * @nodes: Tree of nodes to search
@@ -380,6 +409,9 @@ raptor_abbrev_subject_add_property(raptor_abbrev_subject* subject,
   err = raptor_avltree_add(subject->properties, nodes);
   if(err)
     return -1;
+  if(object->term->type == RAPTOR_TERM_TYPE_BLANK &&
+     subject->node->term->type == RAPTOR_TERM_TYPE_BLANK)
+    object->parent = subject->node;
 #if 0
   fprintf(stderr, "Result ");
   raptor_avltree_print(subject->properties, stderr);
