@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+      xmlns:ex="http://example.org/ns/">
+
+  <!-- Check a duplicate rdf:ID fails after returning to a base URI
+       (GitHub issue 139). Returning to the document base once lost its
+       IDs, so the second rdf:ID="a" below was not detected. -->
+
+  <rdf:Description rdf:ID="a">
+    <ex:prop>1</ex:prop>
+  </rdf:Description>
+
+  <rdf:Description xml:base="http://example.org/other" rdf:ID="a">
+    <ex:prop>2</ex:prop>
+  </rdf:Description>
+
+  <rdf:Description rdf:ID="b">
+    <ex:prop>3</ex:prop>
+  </rdf:Description>
+
+  <rdf:Description rdf:ID="a">
+    <ex:prop>4</ex:prop>
+  </rdf:Description>
+
+</rdf:RDF>

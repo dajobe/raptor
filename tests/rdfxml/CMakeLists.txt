@@ -415,6 +415,7 @@ ADD_TEST(rdfxml.bad-20 ${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}
 ADD_TEST(rdfxml.bad-21 ${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-21.rdf http://librdf.org/raptor/tests/bad-21.rdf) # WILL_FAIL
 ADD_TEST(rdfxml.bad-22 ${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-22.rdf http://librdf.org/raptor/tests/bad-22.rdf) # WILL_FAIL
 ADD_TEST(rdfxml.bad-23 ${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-23.rdf http://librdf.org/raptor/tests/bad-23.rdf) # WILL_FAIL
+ADD_TEST(rdfxml.bad-24 ${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-24.rdf http://librdf.org/raptor/tests/bad-24.rdf) # WILL_FAIL
 
 SET_TESTS_PROPERTIES(
 	rdfxml.bad-00
@@ -438,6 +439,7 @@ SET_TESTS_PROPERTIES(
 	rdfxml.bad-21
 	rdfxml.bad-22
 	rdfxml.bad-23
+	rdfxml.bad-24
 	PROPERTIES
 	WILL_FAIL TRUE
 )

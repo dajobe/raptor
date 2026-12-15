@@ -294,6 +294,11 @@ jobs:
             tests/ntriples \
             tests/ntriples-2013
 
+      # Replay the input that found the leak in run 49384426791 through the
+      # same chunked fuzz harness, independent of what fuzzing explores.
+      - name: Check for the RDF/XML ID set leak (issue 139)
+        run: tests/fuzz/fuzz_rdfxml tests/rdfxml/issue139.rdf
+
       - name: Run RDF/XML fuzz smoke test
         run: |
           mkdir -p tests/fuzz/artifacts tests/fuzz/corpus/rdfxml
