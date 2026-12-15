@@ -40,6 +40,15 @@ typedef struct {
 } escaped_case;
 
 static const escaped_case cases[] = {
+  { "N-Triples IRI backslash", (const unsigned char*)"a\\b", 3,
+    RAPTOR_ESCAPED_WRITE_NTRIPLES_URI,
+    (const unsigned char*)"a\\u005Cb", 8, 0 },
+  { "Turtle IRI backslash", (const unsigned char*)"a\\b", 3,
+    RAPTOR_ESCAPED_WRITE_TURTLE_URI,
+    (const unsigned char*)"a\\u005Cb", 8, 0 },
+  { "literal backslash", (const unsigned char*)"a\\b", 3,
+    RAPTOR_ESCAPED_WRITE_NTRIPLES_LITERAL,
+    (const unsigned char*)"a\\\\b", 4, 0 },
   { "zero length", (const unsigned char*)"abc", 0,
     RAPTOR_ESCAPED_WRITE_NTRIPLES_LITERAL, (const unsigned char*)"", 0, 0 },
   { "leading NUL", (const unsigned char*)"\0a", 2,
@@ -81,6 +90,8 @@ main(int argc, char *argv[])
 
   for(i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
     const escaped_case* test = &cases[i];
+    char delim = (test->flags & RAPTOR_ESCAPED_WRITE_BITFLAG_SPARQL_URI_ESCAPES)
+                 ? '>' : '"';
     void* output = NULL;
     size_t output_len = 0;
     raptor_iostream* iostr = raptor_new_iostream_to_string(world, &output,
@@ -93,7 +104,7 @@ main(int argc, char *argv[])
       failed = 1;
       break;
     }
-    rc = raptor_string_escaped_write(test->input, test->input_len, '"',
+    rc = raptor_string_escaped_write(test->input, test->input_len, delim,
                                      test->flags, iostr);
     raptor_free_iostream(iostr);
     if(!output)

@@ -34,4 +34,4 @@
 <http://example.org/test> <http://example.org/escape-\u007C> "escape for 124" .
 <http://example.org/test> <http://example.org/escape-\u005E> "escape for 94" .
 <http://example.org/test> <http://example.org/escape-\u0060> "escape for 96" .
-<http://example.org/test> <http://example.org/escape-\\> "escape for 92" .
+<http://example.org/test> <http://example.org/escape-\u005C> "escape for 92" .

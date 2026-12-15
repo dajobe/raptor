@@ -65,8 +65,9 @@ raptor_string_escaped_write(const unsigned char *string,
   
   for(; len; string++, len--) {
     c = *string;
+    /* IRIREF requires a Unicode escape for a backslash. */
     if((delim && c == delim && (delim == '\'' || delim == '"')) ||
-       c == '\\') {
+       (c == '\\' && !(flags & RAPTOR_ESCAPED_WRITE_BITFLAG_SPARQL_URI_ESCAPES))) {
       raptor_iostream_write_byte('\\', iostr);
       raptor_iostream_write_byte(c, iostr);
       continue;
