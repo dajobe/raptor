@@ -1635,15 +1635,6 @@ raptor_turtle_clone_statement(raptor_parser *parser, raptor_statement *t)
                                                   t->subject->value.uri);
   }
 
-  /* Predicates are URIs but check for bad ordinals */
-  if(!strncmp((const char*)raptor_uri_as_string(t->predicate->value.uri),
-              "http://www.w3.org/1999/02/22-rdf-syntax-ns#_", 44)) {
-    unsigned char* predicate_uri_string = raptor_uri_as_string(t->predicate->value.uri);
-    int predicate_ordinal = raptor_check_ordinal(predicate_uri_string+44);
-    if(predicate_ordinal <= 0)
-      raptor_parser_error(parser, "Illegal ordinal value %d in property '%s'.", predicate_ordinal, predicate_uri_string);
-  }
-  
   statement->predicate = raptor_new_term_from_uri(parser->world,
                                                   t->predicate->value.uri);
   

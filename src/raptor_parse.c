@@ -1835,7 +1835,57 @@ static void
 raptor_parse_test_silent_log_handler(void *user_data,
                                      raptor_log_message *message)
 {
-  /* silence the expected errors and warnings; the parser counts them */
+  /* Some term diagnostics go directly to the world log handler. */
+  if(user_data && message->level >= RAPTOR_LOG_LEVEL_WARN)
+    (*(int*)user_data)++;
+}
+
+
+static void
+raptor_parse_test_ordinal_statement(void *user_data, raptor_statement *statement)
+{
+  if(!strcmp((const char*)raptor_uri_as_string(statement->predicate->value.uri),
+             "http://www.w3.org/1999/02/22-rdf-syntax-ns#_0"))
+    (*(int*)user_data)++;
+}
+
+
+static int
+raptor_parse_test_ordinal(raptor_world *world, const char *name)
+{
+  const char *doc = !strcmp(name, "rdfxml") ?
+    "<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
+    " rdf:about=\"http://example.org/s\" rdf:_0=\"y\"/>" :
+    "<http://example.org/s> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_0> \"y\" .\n";
+  raptor_parser *parser;
+  raptor_uri *base_uri;
+  int messages = 0;
+  int statements = 0;
+  int failed;
+
+  if(!raptor_world_is_parser_name(world, name))
+    return 0;
+
+  parser = raptor_new_parser(world, name);
+  if(!parser)
+    return 1;
+  base_uri = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  raptor_world_set_log_handler(world, &messages,
+                               raptor_parse_test_silent_log_handler);
+  raptor_parser_set_statement_handler(parser, &statements,
+                                      raptor_parse_test_ordinal_statement);
+  failed = !base_uri || raptor_parser_parse_start(parser, base_uri) ||
+           raptor_parser_parse_chunk(parser, (const unsigned char*)doc,
+                                     strlen(doc), 1) ||
+           messages || statements != 1;
+  if(failed)
+    fprintf(stderr, "%s: rdf:_0 produced %d statements and %d diagnostics\n",
+            name, statements, messages);
+  raptor_world_set_log_handler(world, NULL, raptor_parse_test_silent_log_handler);
+  if(base_uri)
+    raptor_free_uri(base_uri);
+  raptor_free_parser(parser);
+  return failed;
 }
 
 
@@ -1959,9 +2009,15 @@ main(int argc, char *argv[])
     raptor_free_parser(parser);
   }
 
+  /* rdf:_0 is an ordinary IRI, not a container membership property. */
+  i = raptor_parse_test_ordinal(world, "ntriples");
+  i += raptor_parse_test_ordinal(world, "nquads");
+  i += raptor_parse_test_ordinal(world, "turtle");
+  i += raptor_parse_test_ordinal(world, "trig");
+  i += raptor_parse_test_ordinal(world, "rdfxml");
   raptor_free_world(world);
 
-  return 0;
+  return i;
 }
 
 #endif

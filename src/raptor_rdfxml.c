@@ -1424,44 +1424,20 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     }
     
 
-    /* Generate the property statement using one of these properties:
-     * 1) rdf:_n
-     * 2) the URI from the rdf:* attribute where allowed
-     * 3) otherwise forbidden (including rdf:li)
-     */
     if(attr->nspace->is_rdf_ms) {
-      /* is rdf: namespace */
-        
-      if(*name == '_') {
-        int ordinal;
+      int rc;
 
-        /* recognise rdf:_ */
-        name++;
-        ordinal = raptor_check_ordinal(name);
-        if(ordinal < 1) {
-          raptor_rdfxml_update_document_locator(rdf_parser);
-          raptor_parser_error(rdf_parser,
-                              "Illegal ordinal value %d in property attribute '%s' seen on containing element '%s'.",
-                              ordinal, attr->local_name, name);
-        }
-      } else {
-        int rc;
-
-        raptor_rdfxml_update_document_locator(rdf_parser);
-
-        rc = raptor_rdfxml_check_propertyAttribute_name((const char*)name);
-        if(!rc)
-          raptor_parser_error(rdf_parser,
-                              "RDF term %s is forbidden as a property attribute.",
+      raptor_rdfxml_update_document_locator(rdf_parser);
+      rc = raptor_rdfxml_check_propertyAttribute_name((const char*)name);
+      if(!rc)
+        raptor_parser_error(rdf_parser,
+                            "RDF term %s is forbidden as a property attribute.",
+                            name);
+      else if(rc < 0)
+        raptor_parser_warning(rdf_parser,
+                              "Unknown RDF namespace property attribute '%s'.",
                               name);
-        else if(rc < 0)
-          raptor_parser_warning(rdf_parser,
-                                "Unknown RDF namespace property attribute '%s'.", 
-                                name);
-      }
-
-    } /* end is RDF namespace property */
-
+    }
 
     if(!handled) {
       raptor_term* object_term;

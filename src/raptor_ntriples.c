@@ -525,13 +525,6 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
       if(1) {
         raptor_uri *uri;
 
-        /* Check for bad ordinal predicate */
-        if(!strncmp((const char*)dest,
-                    "http://www.w3.org/1999/02/22-rdf-syntax-ns#_", 44)) {
-          int ordinal = raptor_check_ordinal(dest + 44);
-          if(ordinal <= 0)
-            raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Illegal ordinal value %d in property '%s'.", ordinal, dest);
-        }
         if(raptor_uri_uri_string_is_absolute(dest) <= 0) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "URI '%s' is not absolute.", dest);
           goto fail;

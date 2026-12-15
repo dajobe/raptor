@@ -28,9 +28,6 @@ RAPPER_EXPECT_FAIL_TEST(ntriples.bad-04
 RAPPER_EXPECT_FAIL_TEST(ntriples.bad-05
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-05.nt http://librdf.org/raptor/tests/bad-05.nt"
 )
-RAPPER_EXPECT_FAIL_TEST(ntriples.bad-06
-	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-06.nt http://librdf.org/raptor/tests/bad-06.nt"
-)
 RAPPER_EXPECT_FAIL_TEST(ntriples.bad-07
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-07.nt http://librdf.org/raptor/tests/bad-07.nt"
 )
@@ -81,6 +78,12 @@ RAPPER_TEST(ntriples.issue-133
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/issue133.nt http://librdf.org/raptor/tests/issue133.nt"
 	issue133.res
 	${CMAKE_CURRENT_SOURCE_DIR}/issue133.out
+)
+
+RAPPER_TEST(ntriples.issue-137
+	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/issue137.nt http://librdf.org/raptor/tests/issue137.nt"
+	issue137.res
+	${CMAKE_CURRENT_SOURCE_DIR}/issue137.out
 )
 
 RAPPER_TEST(ntriples.issue-133-quads
