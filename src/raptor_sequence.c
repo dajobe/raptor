@@ -50,8 +50,6 @@
 #define RAPTOR_SEQUENCE_MIN_CAPACITY 8
 
 
-#ifndef STANDALONE
-
 /*
  * Sequence of maximum capacity C containing N data items
  *
@@ -101,6 +99,9 @@ struct raptor_sequence_s {
   raptor_data_context_print_handler context_print_handler;
 };
 
+
+/* the test program below reads the capacity to count growths */
+#ifndef STANDALONE
 
 static int raptor_sequence_ensure(raptor_sequence *seq, int capacity, int grow_at_front);
 
@@ -218,11 +219,12 @@ raptor_sequence_ensure(raptor_sequence *seq, int capacity, int grow_at_front)
     return 1;
 
   offset = (grow_at_front ? (capacity - seq->capacity) : 0) + seq->start;
-  if(seq->size) {
+  if(seq->size)
     memcpy(&new_sequence[offset], &seq->sequence[seq->start], 
            sizeof(void*) * seq->size);
+  /* an emptied sequence may still own an array */
+  if(seq->sequence)
     RAPTOR_FREE(ptrarray, seq->sequence);
-  }
   seq->start = offset;
 
   seq->sequence = new_sequence;
@@ -642,18 +644,41 @@ raptor_sequence_print(raptor_sequence* seq, FILE* fh)
  * Join two sequences moving all items from one sequence to the end of another.
  *
  * After this operation, sequence src will be empty (zero size) but
- * will have the same item capacity as before.
+ * will have the same item capacity as before.  If there is a failure,
+ * including when @dest and @src are the same sequence, both sequences
+ * are unchanged.
  *
  * Return value: non-0 on failure
  */
 int
 raptor_sequence_join(raptor_sequence* dest, raptor_sequence *src)
 {
+  int need_capacity;
+
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(dest, raptor_sequence, 1);
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(src, raptor_sequence, 1);
 
-  if(raptor_sequence_ensure(dest, dest->size + src->size, 0))
+  if(dest == src)
     return 1;
+
+  if(!src->size)
+    return 0;
+
+  /* items are copied after dest->start + dest->size, so the space
+   * before dest->start left by shift or unshift must be counted */
+  if(src->size > INT_MAX - dest->start - dest->size)
+    return 1;
+
+  need_capacity = dest->start + dest->size + src->size;
+  if(need_capacity > dest->capacity) {
+    /* grow geometrically so repeated small joins stay linear */
+    if(dest->capacity <= INT_MAX / 2 &&
+       dest->capacity * 2 > need_capacity)
+      need_capacity = dest->capacity * 2;
+
+    if(raptor_sequence_ensure(dest, need_capacity, 0))
+      return 1;
+  }
 
   memcpy(&dest->sequence[dest->start + dest->size], &src->sequence[src->start], 
          sizeof(void*) * src->size);
@@ -922,6 +947,120 @@ main(int argc, char *argv[])
   for(i = 0; i < 100; i++)
     raptor_sequence_pop(seq1);
   assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 0);
+  raptor_free_sequence(seq1);
+
+  /* test join into a sequence whose items do not start at index 0 */
+  if(1) {
+    const char* letters[7] = { "a", "b", "c", "d", "e", "f", "g" };
+
+    seq1 = raptor_new_sequence(NULL, raptor_sequence_print_string);
+    seq2 = raptor_new_sequence(NULL, raptor_sequence_print_string);
+    raptor_sequence_shift(seq1, (void*)letters[1]);
+    raptor_sequence_shift(seq1, (void*)letters[0]);
+    for(i = 2; i < 7; i++)
+      raptor_sequence_push(seq2, (void*)letters[i]);
+
+    if(raptor_sequence_join(seq1, seq2)) {
+      fprintf(stderr, "%s: raptor_sequence_join after shift failed\n",
+              program);
+      exit(1);
+    }
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 7);
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq2), 0);
+    for(i = 0; i < 7; i++) {
+      s = (char*)raptor_sequence_get_at(seq1, i);
+      assert_match_string(raptor_sequence_join, s, letters[i]);
+    }
+
+    /* unshift also leaves items after index 0 */
+    raptor_sequence_unshift(seq1);
+    raptor_sequence_unshift(seq1);
+    for(i = 0; i < 20; i++)
+      raptor_sequence_push(seq2, (void*)letters[i % 7]);
+    if(raptor_sequence_join(seq1, seq2)) {
+      fprintf(stderr, "%s: raptor_sequence_join after unshift failed\n",
+              program);
+      exit(1);
+    }
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 25);
+    for(i = 0; i < 5; i++) {
+      s = (char*)raptor_sequence_get_at(seq1, i);
+      assert_match_string(raptor_sequence_join, s, letters[i + 2]);
+    }
+    for(i = 0; i < 20; i++) {
+      s = (char*)raptor_sequence_get_at(seq1, i + 5);
+      assert_match_string(raptor_sequence_join, s, letters[i % 7]);
+    }
+
+    if(!raptor_sequence_join(seq1, seq1)) {
+      fprintf(stderr, "%s: raptor_sequence_join into itself succeeded\n",
+              program);
+      exit(1);
+    }
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 25);
+
+    raptor_free_sequence(seq1);
+    raptor_free_sequence(seq2);
+  }
+
+  /* test that repeated small joins grow the destination geometrically */
+  if(1) {
+    int growths = 0;
+    int capacity;
+
+    seq1 = raptor_new_sequence(NULL, raptor_sequence_print_string);
+    seq2 = raptor_new_sequence(NULL, raptor_sequence_print_string);
+    capacity = seq1->capacity;
+    for(i = 0; i < 10000; i++) {
+      raptor_sequence_push(seq2, (void*)"foo");
+      if(raptor_sequence_join(seq1, seq2)) {
+        fprintf(stderr, "%s: raptor_sequence_join failed\n", program);
+        exit(1);
+      }
+      if(seq1->capacity != capacity) {
+        growths++;
+        capacity = seq1->capacity;
+      }
+    }
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 10000);
+    if(growths > 12) {
+      fprintf(stderr,
+              "%s: 10000 single item joins grew the sequence %d times\n",
+              program, growths);
+      exit(1);
+    }
+
+    /* a large source is added with one allocation */
+    for(i = 0; i < 50000; i++)
+      raptor_sequence_push(seq2, (void*)"bar");
+    capacity = seq1->capacity;
+    if(raptor_sequence_join(seq1, seq2)) {
+      fprintf(stderr, "%s: raptor_sequence_join failed\n", program);
+      exit(1);
+    }
+    assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 60000);
+    if(seq1->capacity == capacity || seq1->capacity < 60000) {
+      fprintf(stderr, "%s: large join gave capacity %d\n", program,
+              seq1->capacity);
+      exit(1);
+    }
+    s = (char*)raptor_sequence_get_at(seq1, 9999);
+    assert_match_string(raptor_sequence_join, s, "foo");
+    s = (char*)raptor_sequence_get_at(seq1, 10000);
+    assert_match_string(raptor_sequence_join, s, "bar");
+    s = (char*)raptor_sequence_get_at(seq1, 59999);
+    assert_match_string(raptor_sequence_join, s, "bar");
+
+    raptor_free_sequence(seq1);
+    raptor_free_sequence(seq2);
+  }
+
+  /* test growing a sequence that was emptied */
+  seq1 = raptor_new_sequence(NULL, raptor_sequence_print_string);
+  raptor_sequence_push(seq1, (void*)"foo");
+  raptor_sequence_pop(seq1);
+  raptor_sequence_shift(seq1, (void*)"foo");
+  assert_match_int(raptor_sequence_size, raptor_sequence_size(seq1), 1);
   raptor_free_sequence(seq1);
 
   return (0);
