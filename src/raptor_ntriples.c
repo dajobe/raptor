@@ -73,11 +73,10 @@ raptor_ntriples_term_valid(unsigned char c, int position,
       /* ends on first non [A-Za-z0-9_:][-.A-Za-z0-9]* */
       result = IS_ASCII_ALPHA(c) || IS_ASCII_DIGIT(c) || c == '_' || c == ':';
       if(position)
-        /* FIXME
-         * This isn't correct; '.' is allowed in positions 1..N-1 but
-         * this calling convention of character-by-character cannot
-         * check this.
-         */
+        /* '.' is only allowed before the last character, which this
+         * character-by-character check cannot see, so
+         * raptor_ntriples_parse_term_internal() gives back any trailing
+         * dots when the label ends. */
         result = (result || c == '-' || c == '.');
       break;
 
@@ -149,6 +148,8 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
   int end_char_seen = 0;
   int language_has_subtag = 0;
   int language_subtag_start = 0;
+  /* raw '.' characters at the end of a blank node label so far */
+  unsigned int bnode_trailing_dots = 0;
 
   /* find end of string, fixing backslashed characters on the way */
   while(*lenp > 0) {
@@ -182,6 +183,7 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
       }
       memmove(dest, p-1, unichar_len);
       dest += unichar_len;
+      bnode_trailing_dots = 0;
 
       unichar_len--; /* p, *lenp were moved on by 1 earlier */
 
@@ -217,23 +219,14 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
             locator->column--;
             locator->byte--;
           }
-          if(term_class == RAPTOR_TERM_CLASS_BNODEID && dest > dest_start && dest[-1] == '.') {
-            /* If bnode id ended on '.' move back one */
-            dest--;
-
-            p--;
-            (*lenp)++;
-            if(locator) {
-              locator->column--;
-              locator->byte--;
-            }
-          }
           break;
         }
       }
 
       /* otherwise store and move on */
       *dest++ = c;
+      if(term_class == RAPTOR_TERM_CLASS_BNODEID)
+        bnode_trailing_dots = (c == '.') ? bnode_trailing_dots + 1 : 0;
       if(term_class == RAPTOR_TERM_CLASS_LANGUAGE) {
         if(c == '-' || c == '_')
           language_has_subtag = 1;
@@ -378,8 +371,23 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
         return 1;
     }
 
+    bnode_trailing_dots = 0;
     position++;
   } /* end while */
+
+  /* A blank node label cannot end in '.', so give any trailing dots back
+   * to the input, where the last one usually ends the statement.  The
+   * label can end at the end of the input, as in "_:b1." at the end of
+   * a line, so this is checked after the loop. */
+  if(bnode_trailing_dots) {
+    dest -= bnode_trailing_dots;
+    p -= bnode_trailing_dots;
+    *lenp += bnode_trailing_dots;
+    if(locator) {
+      locator->column -= RAPTOR_GOOD_CAST(int, bnode_trailing_dots);
+      locator->byte -= RAPTOR_GOOD_CAST(int, bnode_trailing_dots);
+    }
+  }
 
   if(term_class == RAPTOR_TERM_CLASS_LANGUAGE && language_subtag_start) {
     raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,

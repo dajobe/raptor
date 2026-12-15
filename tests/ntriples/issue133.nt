@@ -1,0 +1,5 @@
+# Blank node labels cannot end in "." (GitHub issue 133)
+_:s1 <http://example.org/p> _:o1.
+_:s1 <http://example.org/p> _:o.2.
+_:s.3 <http://example.org/p> _:o3 .
+_:s.4<http://example.org/p>_:o4.

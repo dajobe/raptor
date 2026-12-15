@@ -77,4 +77,16 @@ RAPPER_TEST(ntriples.issue-92
 	${CMAKE_CURRENT_SOURCE_DIR}/issue92.out
 )
 
+RAPPER_TEST(ntriples.issue-133
+	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/issue133.nt http://librdf.org/raptor/tests/issue133.nt"
+	issue133.res
+	${CMAKE_CURRENT_SOURCE_DIR}/issue133.out
+)
+
+RAPPER_TEST(ntriples.issue-133-quads
+	"${RAPPER} -q -i nquads -o nquads file:${CMAKE_CURRENT_SOURCE_DIR}/issue133-quads.nq http://librdf.org/raptor/tests/issue133-quads.nq"
+	issue133-quads.res
+	${CMAKE_CURRENT_SOURCE_DIR}/issue133-quads.out
+)
+
 # end raptor/tests/ntriples/CMakeLists.txt

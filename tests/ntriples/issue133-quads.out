@@ -1,0 +1,4 @@
+<http://example.org/s> <http://example.org/p> _:o1 _:g1 .
+<http://example.org/s> <http://example.org/p> _:o.2 .
+_:s.3 <http://example.org/p> <http://example.org/o> _:g.3 .
+_:s4 <http://example.org/p> _:o4 _:g4 .
