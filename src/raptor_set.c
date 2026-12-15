@@ -208,6 +208,7 @@ raptor_id_set_add(raptor_id_set* set, raptor_uri *base_uri,
       set->first->prev = base;
       base->prev = NULL;
       base->next = set->first;
+      set->first = base;
     }
   }
   
@@ -259,6 +260,7 @@ main(int argc, char *argv[])
   const char *items[8] = { "ron", "amy", "jen", "bij", "jib", "daj", "jim", NULL };
   raptor_id_set *set;
   raptor_uri *base_uri;
+  raptor_uri *other_uri;
   int i = 0;
   
   world = raptor_new_world();
@@ -308,6 +310,20 @@ if(rc) {
       exit(1);
     }
   }
+
+  /* Revisiting a base must keep its IDs available for duplicate checks. */
+  other_uri = raptor_new_uri(world,
+                             (const unsigned char*)"http://example.org/other");
+  if(!other_uri ||
+     raptor_id_set_add(set, other_uri, (const unsigned char*)"ron", 3) ||
+     raptor_id_set_add(set, base_uri, (const unsigned char*)"new", 3) ||
+     raptor_id_set_add(set, base_uri, (const unsigned char*)"ron", 3) != 1 ||
+     raptor_id_set_add(set, other_uri, (const unsigned char*)"ron", 3) != 1) {
+    fprintf(stderr, "%s: ID check failed after switching base URIs\n",
+            program);
+    exit(1);
+  }
+  raptor_free_uri(other_uri);
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   raptor_id_set_stats_print(set, stderr);
