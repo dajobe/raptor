@@ -259,10 +259,10 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
 
     term_len = raptor_ntriples_parse_term(rdf_parser->world, &rdf_parser->locator,
                                           p, &len, &terms[i], 0);
-    if(!term_len) {
-      rc = 1;
+    /* the term parser has logged the error; skip this line like the
+     * other syntax errors here so later lines are still parsed */
+    if(!term_len)
       goto cleanup;
-    }
 
     p += term_len;
     rc = 0;

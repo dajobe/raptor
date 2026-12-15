@@ -245,7 +245,7 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
 
     if(!*lenp) {
       raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "\\ at end of input.");
-      return 0;
+      return 1;
     }
 
     c = *p;
@@ -317,30 +317,26 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
 
         if(*lenp < ulen) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "%c over end of input.", c);
-          return 0;
+          return 1;
         }
 
         if(1) {
           unsigned int ii;
-          int n = 0;
+          int n;
 
           for(ii = 0; ii < ulen; ii++) {
             char cc = p[ii];
             if(!isxdigit(RAPTOR_GOOD_CAST(unsigned char, cc))) {
               raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "N-Triples string error - illegal hex digit %c in Unicode escape '%c%s...'",
                             cc, c, p);
-              n = 1;
-              break;
+              return 1;
             }
           }
-
-          if(n)
-            break;
 
           n = sscanf((const char*)p, ((ulen == 4) ? "%04lx" : "%08lx"), &unichar);
           if(n != 1) {
             raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Illegal Uncode escape '%c%s...'", c, p);
-            break;
+            return 1;
           }
         }
 
@@ -354,18 +350,18 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
         if(term_class == RAPTOR_TERM_CLASS_URI &&
            (unichar == 0x0020 || unichar == 0x003C || unichar == 0x003E)) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "URI error - illegal Unicode escape \\u%04lX in URI.", unichar);
-          break;
+          return 1;
         }
 
         if(unichar > raptor_unicode_max_codepoint) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Illegal Unicode character with code point #x%lX (max #x%lX).", unichar, raptor_unicode_max_codepoint);
-          break;
+          return 1;
         }
 
         unichar_width = raptor_unicode_utf8_string_put_char(unichar, dest, 4);
         if(unichar_width < 0) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Illegal Unicode character with code point #x%lX.", unichar);
-          break;
+          return 1;
         }
 
         /* The destination length is set here to 4 since we know that in
@@ -379,7 +375,7 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
 
       default:
         raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Illegal string escape \\%c in \"%s\"", c, (char*)*start);
-        return 0;
+        return 1;
     }
 
     position++;
@@ -742,7 +738,8 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
         goto fail;
     }
 
-  fail:
-
   return p - string;
+
+  fail:
+  return 0;
 }
