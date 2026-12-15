@@ -424,28 +424,26 @@ raptor_parse_turtle_term_internal(raptor_world* world,
                                   raptor_uri** datatype_uri_p)
 {
   const unsigned char *p = *start;
-  unsigned int position = 0;
   /* 0 = xsd:integer; 1= xsd:decimal; 2= xsd:double */
   short dtype = 0;
-  int after_e = 0;
+  int have_digit = 0;
 
   while(*len_p > 0) {
     unsigned char c = *p;
 
-    if(after_e) {
-      if(!((c >= '0' && c <= '9') || c == '+' || c == '-'))
+    if(c >= '0' && c <= '9')
+      have_digit = 1;
+    else if(c == '+' || c == '-') {
+      /* A sign can only start the number or its exponent. */
+      if(p != *start && p[-1] != 'e' && p[-1] != 'E')
         break;
-      after_e = 0;
-    } else if((position > 0 && (c == '+' || c == '-')) ||
-       !((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E'))
-      break;
-
-    if(c == '.')
+    } else if(c == '.' && dtype == 0)
       dtype = 1;
-    else if(c == 'e' || c == 'E') {
+    else if((c == 'e' || c == 'E') && dtype != 2 && have_digit) {
       dtype = 2;
-      after_e = 1;
-    }
+      have_digit = 0;
+    } else
+      break;
 
     p++;
     (*len_p)--;
@@ -455,9 +453,12 @@ raptor_parse_turtle_term_internal(raptor_world* world,
     }
 
     *dest++ = c;
-
-    position++;
   }
+
+  /* Both the mantissa and any exponent need digits.  A decimal point
+   * without following digits is only allowed before an exponent. */
+  if(!have_digit || p[-1] == '.')
+    return 1;
 
   *dest = '\0';
 

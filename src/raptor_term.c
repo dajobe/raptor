@@ -877,14 +877,32 @@ typedef struct {
   const char* datatype_uri;
 } numeric_literal_case;
 
-/* Every case contains the digit '9', which the numeric literal scanner
- * in raptor_parse_turtle_term_internal() once excluded from its digit
- * ranges (c < '9' instead of c <= '9'). */
+/* Check the digit '9', leading signs and signs in exponents (issue #134).
+ * A NULL datatype marks an invalid numeric literal. */
 static const numeric_literal_case numeric_literal_cases[] = {
   { "9", "http://www.w3.org/2001/XMLSchema#integer" },
   { "19", "http://www.w3.org/2001/XMLSchema#integer" },
   { "1.9", "http://www.w3.org/2001/XMLSchema#decimal" },
-  { "9e9", "http://www.w3.org/2001/XMLSchema#double" }
+  { "9e9", "http://www.w3.org/2001/XMLSchema#double" },
+  { "-15", "http://www.w3.org/2001/XMLSchema#integer" },
+  { "+15", "http://www.w3.org/2001/XMLSchema#integer" },
+  { "-1.5", "http://www.w3.org/2001/XMLSchema#decimal" },
+  { "+.5", "http://www.w3.org/2001/XMLSchema#decimal" },
+  { "-1.5e10", "http://www.w3.org/2001/XMLSchema#double" },
+  { "+1.5e10", "http://www.w3.org/2001/XMLSchema#double" },
+  { "-1e+5", "http://www.w3.org/2001/XMLSchema#double" },
+  { "+1E-5", "http://www.w3.org/2001/XMLSchema#double" },
+  { "-1.e5", "http://www.w3.org/2001/XMLSchema#double" },
+  { "+", NULL },
+  { "-", NULL },
+  { "-.", NULL },
+  { "++1", NULL },
+  { "-e5", NULL },
+  { "+1e-", NULL },
+  { "-1+2", NULL },
+  { "1.", NULL },
+  { "1.2.3", NULL },
+  { "1e2e3", NULL }
 };
 
 typedef struct {
@@ -1126,20 +1144,24 @@ main(int argc, char *argv[])
   }
 
 
-  /* check numeric literals containing the digit 9 parse with the
-   * expected xsd datatype */
+  /* Check numeric lexical forms and their XSD datatypes. */
   for(i = 0;
       i < sizeof(numeric_literal_cases) / sizeof(numeric_literal_cases[0]);
       i++) {
     const numeric_literal_case* test = &numeric_literal_cases[i];
     raptor_term* result;
     raptor_uri* expected_datatype;
-    unsigned char input_buffer[8]; /* inputs are short */
-    size_t input_len = strlen(test->input);
-
-    memcpy(input_buffer, test->input, input_len + 1);
-    result = raptor_new_term_from_counted_string(world, input_buffer,
-                                                 input_len);
+    result = raptor_new_term_from_counted_string(world,
+               RAPTOR_GOOD_CAST(unsigned char*, test->input), strlen(test->input));
+    if(!test->datatype_uri) {
+      if(!result)
+        continue;
+      fprintf(stderr, "%s: invalid numeric literal \"%s\" returned a term\n",
+              program, test->input);
+      raptor_free_term(result);
+      rc = 1;
+      goto tidy;
+    }
     if(!result) {
       fprintf(stderr,
               "%s: raptor_new_term_from_counted_string(\"%s\") failed\n",
