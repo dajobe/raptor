@@ -14,6 +14,11 @@
 <p>Not yet released.
 </p>
 
+<p><code>raptor_new_term_from_counted_string()</code> now takes a
+<code>const unsigned char*</code> input. Callers can pass read-only
+strings directly. Code that stores the function in a function pointer
+should update the corresponding parameter type.</p>
+
 
 <h2 id="rel2_0_16"><a name="rel2_0_16">Raptor2 2.0.16 changes</a></h2>
 

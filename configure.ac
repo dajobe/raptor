@@ -282,6 +282,11 @@ fi
 # OS specific warnings
 case "${host_os}" in
     darwin*)
+        # Newer Clang versions warn about wchar_t in macOS SDK headers
+        # under -Wc++-compat. Probe the narrower suppression first.
+        if test "$CC_IS_CLANG" = yes; then
+            possible_warnings="$possible_warnings -Wno-c++-keyword"
+        fi
 	# Apple gcc/clang specific:
 	#  -Wshorten-64-to-32
 	possible_warnings="$possible_warnings \

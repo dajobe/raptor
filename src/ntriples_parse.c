@@ -162,16 +162,14 @@ raptor_ntriples_generate_statement(raptor_parser* parser,
 
 #define MAX_NTRIPLES_TERMS 4
 
-static int
+static void
 raptor_ntriples_parse_line(raptor_parser* rdf_parser,
-                           unsigned char *buffer, size_t len,
-                           int max_terms)
+                           unsigned char *buffer, size_t len)
 {
   raptor_ntriples_parser_context *ntriples_parser = (raptor_ntriples_parser_context*)rdf_parser->context;
   int i;
   unsigned char *p;
   raptor_term* terms[MAX_NTRIPLES_TERMS+1] = {NULL, NULL, NULL, NULL, NULL};
-  int rc = 0;
   
   /* ASSERTION:
    * p always points to first char we are considering
@@ -180,7 +178,7 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
   
   /* Handle empty  lines */
   if(!len)
-    return 0;
+    return;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG3("handling line '%s' (%d bytes)\n", buffer, (unsigned int)len);
@@ -197,11 +195,11 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
 
   /* Handle empty - all whitespace lines */
   if(!len)
-    return 0;
+    return;
   
   /* Handle comment lines */
   if(*p == '#')
-    return 0;
+    return;
   
   /* Remove trailing spaces */
   while(len > 0 && isspace((int)p[len-1])) {
@@ -265,7 +263,6 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
       goto cleanup;
 
     p += term_len;
-    rc = 0;
 
     if(terms[i] && terms[i]->type == RAPTOR_TERM_TYPE_URI) {
       unsigned const char* uri_string;
@@ -372,8 +369,6 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
     if(terms[i])
       raptor_free_term(terms[i]);
   }
-
-  return rc;
 }
 
 
@@ -386,7 +381,6 @@ raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
   unsigned char *ptr;
   unsigned char *start;
   raptor_ntriples_parser_context *ntriples_parser = (raptor_ntriples_parser_context*)rdf_parser->context;
-  int max_terms = ntriples_parser->is_nquads ? 4 : 3;
   unsigned char* end_ptr;
   size_t new_line_length;
 
@@ -481,8 +475,7 @@ raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
     fputs("<<<\n", stderr);
 #endif
     *ptr = '\0';
-    if(raptor_ntriples_parse_line(rdf_parser, line_start, len, max_terms))
-      return 1;
+    raptor_ntriples_parse_line(rdf_parser, line_start, len);
     
     rdf_parser->locator.line++;
 

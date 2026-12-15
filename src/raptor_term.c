@@ -436,7 +436,7 @@ raptor_new_term_from_blank(raptor_world* world, const unsigned char* blank)
 */
 raptor_term*
 raptor_new_term_from_counted_string(raptor_world* world,
-                                    unsigned char* string, size_t length)
+                                    const unsigned char* string, size_t length)
 {
   raptor_term* term = NULL;
   size_t bytes_read;
@@ -983,7 +983,7 @@ main(int argc, char *argv[])
   {
     const unsigned char value1[] = { 0, 'a', 0, 'b' };
     const unsigned char value2[] = { 0, 'a', 0, 'c' };
-    unsigned char raw_literal[] = { '"', 0, 'a', 0, 'b', '"', 0 };
+    const unsigned char raw_literal[] = { '"', 0, 'a', 0, 'b', '"', 0 };
     raptor_term* first = raptor_new_term_from_counted_literal(
         world, value1, sizeof(value1), NULL, NULL, 0);
     raptor_term* second = raptor_new_term_from_counted_literal(
@@ -1100,7 +1100,7 @@ main(int argc, char *argv[])
 
     /* truncated literal from the issue #130 report must fail cleanly */
     result = raptor_new_term_from_counted_string(world,
-               RAPTOR_GOOD_CAST(unsigned char*, "\"ZZZ\""), 3);
+               RAPTOR_GOOD_CAST(const unsigned char*, "\"ZZZ\""), 3);
     if(result) {
       fprintf(stderr,
               "%s: truncated literal returned a term rather than failing\n",
@@ -1111,7 +1111,7 @@ main(int argc, char *argv[])
     }
 
     result = raptor_new_term_from_counted_string(world,
-               RAPTOR_GOOD_CAST(unsigned char*, "\"ZZZ\""), 5);
+               RAPTOR_GOOD_CAST(const unsigned char*, "\"ZZZ\""), 5);
     if(!result || result->type != RAPTOR_TERM_TYPE_LITERAL ||
        strcmp(RAPTOR_GOOD_CAST(const char*, result->value.literal.string),
               "ZZZ")) {
@@ -1152,7 +1152,8 @@ main(int argc, char *argv[])
     raptor_term* result;
     raptor_uri* expected_datatype;
     result = raptor_new_term_from_counted_string(world,
-               RAPTOR_GOOD_CAST(unsigned char*, test->input), strlen(test->input));
+               RAPTOR_GOOD_CAST(const unsigned char*, test->input),
+               strlen(test->input));
     if(!test->datatype_uri) {
       if(!result)
         continue;

@@ -16,6 +16,7 @@
 typedef struct {
   int errors;
   int statements;
+  int logged_trailing_input;
 } parse_result;
 
 static void
@@ -24,6 +25,8 @@ issue132_log_handler(void *user_data, raptor_log_message *message)
   parse_result *result = (parse_result*)user_data;
   if(message->level >= RAPTOR_LOG_LEVEL_ERROR)
     result->errors++;
+  if(strstr(message->text, "trailing input"))
+    result->logged_trailing_input = 1;
 }
 
 static void
@@ -42,9 +45,9 @@ typedef struct {
 
 static const bad_object bad_objects[] = {
   /* illegal string escape */
-  { "\"a\\q\"", " ." },
+  { "\"a\\q\"", " . # trailing input" },
   /* illegal hex digit in \u escape */
-  { "\"a\\uZZZZ\"", " ." },
+  { "\"a\\uZZZZ\"", " . # trailing input" },
   /* code point above U+10FFFF */
   { "\"a\\U00110000\"", " ." },
   /* \u escape runs over the end of the input */
@@ -69,7 +72,7 @@ issue132_parse(raptor_world *world, raptor_uri *base_uri,
   const char *object = bad->object;
   int expected_statements = 2;
   raptor_parser *parser;
-  parse_result result = { 0, 0 };
+  parse_result result = { 0, 0, 0 };
   char content[256];
   int rc;
 
@@ -95,6 +98,10 @@ issue132_parse(raptor_world *world, raptor_uri *base_uri,
   raptor_free_parser(parser);
   raptor_world_set_log_handler(world, NULL, NULL);
 
+  if(result.logged_trailing_input) {
+    fprintf(stderr, "%s: error for %s included trailing input\n", syntax, object);
+    return 1;
+  }
   if(result.errors != 1 || result.statements != expected_statements) {
     fprintf(stderr,
             "%s: object %s gave %d errors and %d triples, expected 1 and %d\n",
@@ -120,7 +127,7 @@ issue132_term(raptor_world *world, const char *object)
 
   raptor_world_set_log_handler(world, NULL, issue132_ignore_log);
   term = raptor_new_term_from_counted_string(world,
-           (unsigned char*)object, strlen(object));
+           (const unsigned char*)object, strlen(object));
   raptor_world_set_log_handler(world, NULL, NULL);
 
   if(term) {
