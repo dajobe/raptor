@@ -2615,7 +2615,7 @@ main(int argc, char *argv[])
             "%s: WARNING: Found no convenient directory - not testing relative files\n",
             program);
   else {
-    snprintf((char*)uri_buffer, URI_BUFFER_LEN, "file://%s/foo", dir);
+    raptor_snprintf((char*)uri_buffer, URI_BUFFER_LEN, "file://%s/foo", dir);
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
     fprintf(stderr,
             "%s: Checking relative file name 'foo' in dir %s expecting URI %s\n",

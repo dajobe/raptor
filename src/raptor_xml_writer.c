@@ -1209,12 +1209,12 @@ main(int argc, char *argv[])
 
     memset(value, 'x', sizeof(value) - 1);
     value[sizeof(value) - 1] = '\0';
-    snprintf(expected, sizeof(expected), "<e\n a=\"%s\"/>", value);
+    raptor_snprintf(expected, sizeof(expected), "<e\n a=\"%s\"/>", value);
     if(raptor_xml_writer_test_wrap(world, -1, 0, NULL, 0, value, expected)) {
       raptor_free_world(world);
       return 1;
     }
-    snprintf(expected, sizeof(expected), "<e a=\"%s\"/>", value);
+    raptor_snprintf(expected, sizeof(expected), "<e a=\"%s\"/>", value);
     if(raptor_xml_writer_test_wrap(world, 0, 0, NULL, 0, value, expected)) {
       raptor_free_world(world);
       return 1;

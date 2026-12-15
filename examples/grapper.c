@@ -178,10 +178,10 @@ grapper_view_syntax_changed(grapper_state *state)
 static void
 grapper_view_set_triples_count(grapper_state *state, int count)
 {
-#define TC_BUF_LEN 18
+#define TC_BUF_LEN 19
   char buf[TC_BUF_LEN+1];
   if(count>0)
-    snprintf(buf, TC_BUF_LEN, "Triples: %d", count);
+    raptor_snprintf(buf, sizeof(buf), "Triples: %d", count);
   else
     memcpy(buf, "Triples", 8);
   
@@ -225,7 +225,7 @@ grapper_view_update_error_count(grapper_state *state)
   int count=state->errors_count;
 
   if(count>0)
-    snprintf(buf, EC_BUF_LEN, "Errors: %d", count);
+    raptor_snprintf(buf, sizeof(buf), "Errors: %d", count);
   else
     memcpy(buf, "Errors", 7);
 

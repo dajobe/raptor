@@ -193,15 +193,15 @@ main(void)
                            '\n' : 'x';
       value_length = start + LONG_TOKEN_SIZE;
       value[value_length] = '\0';
-      prefix_length = (size_t)snprintf(document, LONG_TOKEN_SIZE + 256,
-                                       "%s<s> <p> %s", graph_start,
-                                       openers[kind]);
+      prefix_length = (size_t)raptor_snprintf(document, LONG_TOKEN_SIZE + 256,
+                                              "%s<s> <p> %s", graph_start,
+                                              openers[kind]);
       memcpy(document + prefix_length, value, value_length);
       length = prefix_length + value_length;
-      length += (size_t)snprintf(document + length,
-                                  LONG_TOKEN_SIZE + 256 - length,
-                                  "%s .\n<s> <q> \"after\" .\n%s",
-                                  closers[kind], graph_end);
+      length += (size_t)raptor_snprintf(document + length,
+                                        LONG_TOKEN_SIZE + 256 - length,
+                                        "%s .\n<s> <q> \"after\" .\n%s",
+                                        closers[kind], graph_end);
 
       incomplete_length = prefix_length + value_length / 2;
       for(i = 0; i < incomplete_length; i++) {
@@ -234,9 +234,9 @@ main(void)
    * when the parser retries only after the input has doubled. */
   memset(value, 'x', LARGE_TOKEN_SIZE);
   value[LARGE_TOKEN_SIZE] = '\0';
-  length = (size_t)snprintf(document, LARGE_TOKEN_SIZE + 256,
-                             "<s> <p> \"\"\"%s\"\"\" .\n"
-                             "<s> <q> \"after\" .\n", value);
+  length = (size_t)raptor_snprintf(document, LARGE_TOKEN_SIZE + 256,
+                                    "<s> <p> \"\"\"%s\"\"\" .\n"
+                                    "<s> <q> \"after\" .\n", value);
   for(finish = 1; finish <= 2; finish++)
     failures += streaming_parse("turtle", document, length, 25, finish,
                                  value, LARGE_TOKEN_SIZE, 0, 2, 0, 0);
@@ -251,14 +251,15 @@ main(void)
       const char *graph_end = syntax ? "}\n" : "";
 
       for(kind = 0; kind < sizeof(quotes) / sizeof(quotes[0]); kind++) {
-        length = (size_t)snprintf(document, LARGE_TOKEN_SIZE + 256,
-                                  "%s<s> <p> %s", graph_start, quotes[kind]);
+        length = (size_t)raptor_snprintf(document, LARGE_TOKEN_SIZE + 256,
+                                         "%s<s> <p> %s", graph_start,
+                                         quotes[kind]);
         memcpy(document + length, raw_value, sizeof(raw_value));
         length += sizeof(raw_value);
-        length += (size_t)snprintf(document + length,
-                                   LARGE_TOKEN_SIZE + 256 - length,
-                                   "%s .\n<s> <q> \"after\" .\n%s",
-                                   quotes[kind], graph_end);
+        length += (size_t)raptor_snprintf(document + length,
+                                          LARGE_TOKEN_SIZE + 256 - length,
+                                          "%s .\n<s> <q> \"after\" .\n%s",
+                                          quotes[kind], graph_end);
         for(chunk = 0; chunk < 2; chunk++) {
           size_t chunk_size = chunk ? 25 : 1;
           for(finish = 1; finish <= 2; finish++)
@@ -268,8 +269,9 @@ main(void)
         }
 
         if(kind >= 2) {
-          length = (size_t)snprintf(document, LARGE_TOKEN_SIZE + 256,
-                                    "%s<s> <p> %s", graph_start, quotes[kind]);
+          length = (size_t)raptor_snprintf(document, LARGE_TOKEN_SIZE + 256,
+                                           "%s<s> <p> %s", graph_start,
+                                           quotes[kind]);
           memcpy(document + length, raw_multiline, sizeof(raw_multiline));
           length += sizeof(raw_multiline);
           for(chunk = 0; chunk < 2; chunk++) {
