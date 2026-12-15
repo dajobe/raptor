@@ -589,10 +589,14 @@ raptor_rss_item_set_uri(raptor_rss_item *item, raptor_uri* uri)
   RAPTOR_DEBUG3("Set node %p to URI <%s>\n", RAPTOR_VOIDP(item),
                 raptor_uri_as_string(uri));
   
+  if(item->uri)
+    raptor_free_uri(item->uri);
   item->uri = raptor_uri_copy(uri);
   if(!item->uri)
     return 1;
   
+  if(item->term)
+    raptor_free_term(item->term);
   item->term = raptor_new_term_from_uri(item->world, item->uri);
   return 0;
 }

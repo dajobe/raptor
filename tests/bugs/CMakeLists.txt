@@ -69,4 +69,13 @@ IF(RAPTOR_PARSER_TURTLE AND RAPTOR_PARSER_TRIG)
 	SET_TESTS_PROPERTIES(bugs.turtle_streaming PROPERTIES TIMEOUT 30)
 ENDIF(RAPTOR_PARSER_TURTLE AND RAPTOR_PARSER_TRIG)
 
+# Skips the parsers that are not built
+ADD_EXECUTABLE(raptor_parser_cleanup_test parser_cleanup.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_parser_cleanup_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_LINK_LIBRARIES(raptor_parser_cleanup_test raptor2)
+ADD_TEST(bugs.parser_cleanup raptor_parser_cleanup_test)
+
 # end raptor/tests/bugs/CMakeLists.txt

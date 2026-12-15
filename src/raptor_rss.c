@@ -213,8 +213,22 @@ raptor_rss_parse_terminate(raptor_parser *rdf_parser)
   raptor_rss_parser *rss_parser = (raptor_rss_parser*)rdf_parser->context;
   int n;
   
-  if(rss_parser->sax2)
+  if(rss_parser->sax2) {
+    raptor_xml_element* xml_element;
+
+    /* Elements still open when parsing stopped never reached the end
+     * element handler, so free their RSS state here. */
+    for(xml_element = rss_parser->sax2->current_element;
+        xml_element;
+        xml_element = xml_element->parent) {
+      if(xml_element->user_data) {
+        raptor_free_rss_element((raptor_rss_element*)xml_element->user_data);
+        xml_element->user_data = NULL;
+      }
+    }
+
     raptor_free_sax2(rss_parser->sax2);
+  }
 
   raptor_rss_model_clear(&rss_parser->model);
 
@@ -472,6 +486,12 @@ raptor_rss_start_element_handler(void *user_data,
         RAPTOR_DEBUG3("  container attribute %s=%s\n", attrName, attrValue);
         if(!strcmp(attrName, "about")) {
           if(update_item) {
+            /* the item can already be identified, such as by an earlier
+             * element of the same type or another about attribute */
+            if(update_item->uri)
+              raptor_free_uri(update_item->uri);
+            if(update_item->term)
+              raptor_free_term(update_item->term);
             update_item->uri = raptor_new_uri(rdf_parser->world, attrValue);
             update_item->term = raptor_new_term_from_uri(rdf_parser->world,
                                                          update_item->uri);
@@ -1020,7 +1040,9 @@ raptor_rss_insert_identifiers(raptor_parser* rdf_parser)
       RAPTOR_DEBUG3("Inserting identifiers in common type %d - %s\n", i, raptor_rss_items_info[i].name);
     
       if(item->uri) {
-        item->term = raptor_new_term_from_uri(rdf_parser->world, item->uri);
+        /* an about attribute has already made a term for this URI */
+        if(!item->term)
+          item->term = raptor_new_term_from_uri(rdf_parser->world, item->uri);
       } else {
         int url_fields[2];
         int url_fields_count = 1;
@@ -1045,6 +1067,9 @@ raptor_rss_insert_identifiers(raptor_parser* rdf_parser)
               new_uri = raptor_uri_copy(field->uri);
 
             if(new_uri) {
+              /* a later URL field replaces the term from an earlier one */
+              if(item->term)
+                raptor_free_term(item->term);
               item->term = raptor_new_term_from_uri(rdf_parser->world, new_uri);
               raptor_free_uri(new_uri);
               if(!item->term)
@@ -1106,6 +1131,8 @@ raptor_rss_insert_identifiers(raptor_parser* rdf_parser)
     if(!uri)
       continue;
 
+    if(item->term)
+      raptor_free_term(item->term);
     item->term = raptor_new_term_from_uri(rdf_parser->world, uri);
     raptor_free_uri(uri);
     uri = NULL;

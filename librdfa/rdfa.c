@@ -340,7 +340,11 @@ static void start_element(void *parser_context, const char* name,
          umap_key = (const char*)raptor_namespace_get_prefix(ns);
          if(!umap_key)
            umap_key=(const char*)XMLNS_DEFAULT_MAPPING;
-         umap_value = (char*)raptor_uri_as_string(raptor_namespace_get_uri(ns));
+         /* a namespace with no URI, such as xmlns="", has no value */
+         if(raptor_namespace_get_uri(ns))
+           umap_value = (char*)raptor_uri_as_string(raptor_namespace_get_uri(ns));
+         else
+           umap_value = (char*)"";
 #else
          rdfa_next_mapping(umap++, &umap_key, &umap_value);
          umap++;
@@ -636,17 +640,20 @@ static void start_element(void *parser_context, const char* name,
          if(strcmp(attr, "about") == 0)
          {
             about_curie = value;
+            free(about);
             about = rdfa_resolve_curie(
                context, about_curie, CURIE_PARSE_ABOUT_RESOURCE);
          }
          else if(strcmp(attr, "src") == 0)
          {
             src_curie = value;
+            free(src);
             src = rdfa_resolve_curie(context, src_curie, CURIE_PARSE_HREF_SRC);
          }
          else if(strcmp(attr, "typeof") == 0)
          {
             type_of_curie = value;
+            rdfa_free_list(type_of);
             type_of = rdfa_resolve_curie_list(
                context, type_of_curie,
                CURIE_PARSE_INSTANCEOF_DATATYPE);
@@ -655,6 +662,7 @@ static void start_element(void *parser_context, const char* name,
          {
             context->rel_present = 1;
             rel_curie = value;
+            rdfa_free_list(rel);
             rel = rdfa_resolve_curie_list(
                context, rel_curie, CURIE_PARSE_RELREV);
          }
@@ -662,12 +670,14 @@ static void start_element(void *parser_context, const char* name,
          {
             context->rev_present = 1;
             rev_curie = value;
+            rdfa_free_list(rev);
             rev = rdfa_resolve_curie_list(
                context, rev_curie, CURIE_PARSE_RELREV);
          }
          else if(strcmp(attr, "property") == 0)
          {
             property_curie = value;
+            rdfa_free_list(property);
             property =
                rdfa_resolve_curie_list(
                   context, property_curie, CURIE_PARSE_PROPERTY);
@@ -675,12 +685,14 @@ static void start_element(void *parser_context, const char* name,
          else if(strcmp(attr, "resource") == 0)
          {
             resource_curie = value;
+            free(resource);
             resource = rdfa_resolve_curie(
                context, resource_curie, CURIE_PARSE_ABOUT_RESOURCE);
          }
          else if(strcmp(attr, "href") == 0)
          {
             href_curie = value;
+            free(href);
             href =
                rdfa_resolve_curie(context, href_curie, CURIE_PARSE_HREF_SRC);
          }
@@ -698,6 +710,7 @@ static void start_element(void *parser_context, const char* name,
             }
             else
             {
+               free(datatype);
                datatype = rdfa_resolve_curie(context, datatype_curie,
                   CURIE_PARSE_INSTANCEOF_DATATYPE);
             }
@@ -1286,7 +1299,8 @@ static void raptor_rdfa_start_element(void *user_data,
       /* 5 tuple: (localname, prefix, URI, value, end) */
       attri[0] = (char*)attrs[i]->local_name;
       attri[1] = attr_ns ? (char*)attr_ns->prefix : NULL;
-      attri[2] = attr_ns ? (char*)raptor_uri_as_string(attr_ns->uri) : NULL;
+      attri[2] = (attr_ns && attr_ns->uri) ?
+        (char*)raptor_uri_as_string(attr_ns->uri) : NULL;
       attri[3] = (char*)attrs[i]->value;
       attri[4] = attri[3] + attrs[i]->value_length;
     }
@@ -1308,7 +1322,9 @@ static void raptor_rdfa_start_element(void *user_data,
  */
   if(qname_ns) {
     ns_name = (const char*)raptor_namespace_get_prefix(qname_ns);
-    ns_uri = (const char*)raptor_uri_as_string(qname_ns->uri);
+    /* the namespace has no URI when declared as xmlns="" */
+    if(qname_ns->uri)
+      ns_uri = (const char*)raptor_uri_as_string(qname_ns->uri);
   }
 
   start_element(user_data, (const char*)localname,
@@ -1331,10 +1347,14 @@ static void raptor_rdfa_end_element(void *user_data,
   unsigned char* localname = raptor_qname_to_counted_name(qname, NULL);
   const raptor_namespace* qname_ns = raptor_qname_get_namespace(qname);
 
-  if(qname_ns)
+  /* the namespace has no URI when declared as xmlns="" */
+  if(qname_ns && qname_ns->uri)
     end_element(user_data, (const char*)localname,
                 (const char*)qname_ns->prefix,
                 (const xmlChar*)raptor_uri_as_string(qname_ns->uri));
+  else if(qname_ns)
+    end_element(user_data, (const char*)localname,
+                (const char*)qname_ns->prefix, NULL);
   else
     end_element(user_data, (const char*)localname, NULL, NULL);
 

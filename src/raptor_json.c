@@ -264,11 +264,17 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
       context->state == RAPTOR_JSON_STATE_RESOURCES_OBJECT) {
     switch(context->attrib) {
       case RAPTOR_JSON_ATTRIB_VALUE:
+        /* a repeated key replaces the earlier value */
+        if(context->term_value)
+          RAPTOR_FREE(char*, context->term_value);
         context->term_value = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_value)
           return 0;
       break;
       case RAPTOR_JSON_ATTRIB_LANG:
+        /* a repeated key replaces the earlier value */
+        if(context->term_lang)
+          RAPTOR_FREE(char*, context->term_lang);
         context->term_lang = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_lang)
           return 0;
@@ -289,6 +295,9 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
         }
       break;
       case RAPTOR_JSON_ATTRIB_DATATYPE:
+        /* a repeated key replaces the earlier value */
+        if(context->term_datatype)
+          RAPTOR_FREE(char*, context->term_datatype);
         context->term_datatype = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_datatype)
           return 0;

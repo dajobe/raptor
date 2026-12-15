@@ -1,6 +1,7 @@
 TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_issue88_test$(EXEEXT) raptor_issue89_test$(EXEEXT) \
 	raptor_issue132_test$(EXEEXT) raptor_issue135_test$(EXEEXT) \
+	raptor_parser_cleanup_test$(EXEEXT) \
 	raptor_turtle_streaming_test$(EXEEXT)
 
 AM_CPPFLAGS=-I$(top_srcdir)/src
@@ -31,5 +32,7 @@ raptor_issue132_test_SOURCES=issue132.c
 raptor_issue132_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue135_test_SOURCES=issue135.c
 raptor_issue135_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
+raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
 raptor_turtle_streaming_test_LDADD=$(RAPTOR_IMPL_LIBS)
