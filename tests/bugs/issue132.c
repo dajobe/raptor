@@ -65,18 +65,15 @@ issue132_parse(raptor_world *world, raptor_uri *base_uri,
                const char *syntax, const bad_object *bad)
 {
   const char *object = bad->object;
-  /* A line ending inside an unterminated string runs on to the end of
-   * the input, so those cases are the last line, with no good line after */
-  int at_end = !*bad->line_end;
-  int expected_statements = at_end ? 1 : 2;
+  int expected_statements = 2;
   raptor_parser *parser;
   parse_result result = { 0, 0 };
   char content[256];
   int rc;
 
-  rc = raptor_snprintf(content, sizeof(content), "%s%s%s%s%s",
+  rc = raptor_snprintf(content, sizeof(content), "%s%s%s%s\n%s",
                        GOOD_LINE, BAD_PREFIX, object, bad->line_end,
-                       at_end ? "" : "\n" GOOD_LINE);
+                       GOOD_LINE);
   if(rc <= 0 || (size_t)rc >= sizeof(content))
     return 1;
 

@@ -453,37 +453,12 @@ raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
       start = line_start = ptr;
     }
 
-    if(1) {
-      int quote = '\0';
-      int in_uri = '\0';
-      int bq = 0;
-      while(ptr < end_ptr) {
-        if(!bq) {
-          if(*ptr == '\\') {
-            bq = 1;
-            ptr++;
-            continue;
-          }
-
-          if(*ptr == '<')
-            in_uri = 1;
-          else if (in_uri && *ptr == '>')
-            in_uri = 0;
-
-          if(!quote) {
-            if((!in_uri && *ptr == '\'') || *ptr == '"')
-              quote = *ptr;
-            if(*ptr == '\n' || *ptr == '\r')
-              break;
-          } else {
-            if(*ptr == quote)
-              quote = 0;
-          }
-        }
-        ptr++;
-        bq = 0;
-      }
-    }
+    /* Every CR or LF ends the line.  The N-Triples and N-Quads grammars
+     * allow neither inside a term, not even in a quoted string or after
+     * a backslash, so a line with an unterminated string ends here and
+     * gets its own error instead of taking the next line with it. */
+    while(ptr < end_ptr && *ptr != '\n' && *ptr != '\r')
+      ptr++;
 
     if(ptr == end_ptr) {
       if(!is_end)
