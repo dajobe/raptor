@@ -12,6 +12,11 @@ ADD_TEST(NAME rdfdiff.cycle-different COMMAND ${CMAKE_COMMAND}
 ADD_TEST(NAME rdfdiff.ground-lang COMMAND rdfdiff -f ntriples -t ntriples
 	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-from.nt
 	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-lang.nt)
+ADD_TEST(NAME rdfdiff.brief-from-only COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-from.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-to.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
 ADD_TEST(NAME rdfdiff.bad-from COMMAND ${CMAKE_COMMAND}
 	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
 	-DBRIEF=0
@@ -46,7 +51,7 @@ ADD_TEST(NAME rdfdiff.ground-nul COMMAND ${CMAKE_COMMAND}
 	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
 SET_TESTS_PROPERTIES(
 	rdfdiff.cycle rdfdiff.cycle-different
-	rdfdiff.ground-lang
+	rdfdiff.ground-lang rdfdiff.brief-from-only
 	rdfdiff.bad-from rdfdiff.bad-to rdfdiff.bad-to-uri
 	rdfdiff.ground-nul
 	PROPERTIES TIMEOUT 10)

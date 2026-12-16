@@ -65,7 +65,7 @@ EXTRA_DIST = \
 	check-rdfdiff.cmake \
 	cycle.nt cycle-renamed.nt cycle-different.nt \
 	rdfdiff-empty.nt \
-	rdfdiff-ground-from.nt rdfdiff-ground-lang.nt \
+	rdfdiff-ground-from.nt rdfdiff-ground-to.nt rdfdiff-ground-lang.nt \
 	rdfdiff-nul-a.nt rdfdiff-nul-b.nt \
 	$(NT_TEST_FILES) \
 	$(NT_OUT_FILES) \
@@ -99,6 +99,7 @@ check-rdfdiff-regressions: build-rdfdiff
 	$(RDFDIFF) -f ntriples -t ntriples \
 	  $(srcdir)/rdfdiff-ground-from.nt $(srcdir)/rdfdiff-ground-lang.nt
 	@for pair in \
+	  "rdfdiff-ground-from.nt:rdfdiff-ground-to.nt" \
 	  "rdfdiff-nul-a.nt:rdfdiff-nul-b.nt"; do \
 	  from=$${pair%%:*}; to=$${pair#*:}; \
 	  status=0; message=`$(RDFDIFF) -b -f ntriples -t ntriples \

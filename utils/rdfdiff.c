@@ -31,7 +31,7 @@
  * _:a in one file might correspond to _:x in the other. Each parser builds
  * a list of distinct ground triples (no blank nodes) and a list of blank
  * nodes. For each ground triple in "to", remove its match, if any, from
- * "from". The remaining entries in "from" are unique to that input.
+ * "from". Unmatched ground triples on either side are differences.
  *
  * A blank subject keeps all its outgoing triples, including duplicates.
  * A blank object keeps one incoming triple as its owner. When choosing
@@ -709,10 +709,10 @@ rdfdiff_statement_exists(rdfdiff_file* file, const raptor_statement *statement)
 }
 
 
-/* Parser callback for both inputs. Deduplicate only ground triples.
- * For a blank subject, append the triple to its outgoing list. For a
- * blank object, consider the triple as its owner, with a NULL parent
- * for a named subject. Apply both rules if both ends are blank.
+/* Parser callback for both inputs. Deduplicate ground triples against the
+ * ground list only. For a blank subject, append the triple to its outgoing
+ * list. For a blank object, consider the triple as its owner, with a NULL
+ * parent for a named subject. Apply both rules if both ends are blank.
  * If storage fails, count an error so that main() rejects the incomplete
  * input, and abort the parser. */
 static void
@@ -721,15 +721,12 @@ rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
   int rv = 0;
   rdfdiff_file* file = (rdfdiff_file*)user_data;
 
-  if(rdfdiff_statement_exists(file, statement))
-    return;
-  
-  file->statement_count++;
-
   if(statement->subject->type == RAPTOR_TERM_TYPE_BLANK ||
      statement->object->type  == RAPTOR_TERM_TYPE_BLANK) {
-
     rdfdiff_blank *parent = NULL;
+
+    file->statement_count++;
+
     if(statement->subject->type == RAPTOR_TERM_TYPE_BLANK) {
       parent = rdfdiff_add_blank_statement(file, statement);
       if(!parent)
@@ -740,6 +737,10 @@ rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
       rv = rdfdiff_add_blank_statement_owner(file, statement, parent);
 
   } else {
+    if(rdfdiff_statement_exists(file, statement))
+      return;
+
+    file->statement_count++;
     rv = rdfdiff_add_statement(file, statement);
   }
 
@@ -1029,25 +1030,22 @@ main(int argc, char *argv[])
   
   if(from_file->first) {
     /* The remaining ground triples in from_file had no match in to_file. */
-    if(!brief) {
+    if(!brief && emit_to_header) {
+      fprintf(stderr, "Statements in %s but not in %s\n",  from_file->name,
+              to_file->name);
+      emit_to_header = 0;
+    }
 
-      if(emit_to_header) {
-        fprintf(stderr, "Statements in %s but not in %s\n",  from_file->name,
-                to_file->name);
-        emit_to_header = 0;
+    cur = from_file->first;
+    while(cur) {
+      if(!brief) {
+        fprintf(stderr, ">    ");
+        raptor_statement_print_as_ntriples(cur->statement, stderr);
+        fprintf(stderr, "\n");
       }
-      
-      cur = from_file->first;
-      while(cur) {
-        if(!brief) {
-          fprintf(stderr, ">    ");
-          raptor_statement_print_as_ntriples(cur->statement, stderr);
-          fprintf(stderr, "\n");
-        }
-      
-        cur = cur->next;
-        from_file->difference_count++;
-      }
+
+      cur = cur->next;
+      from_file->difference_count++;
     }
 
   }
