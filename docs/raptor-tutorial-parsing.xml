@@ -442,7 +442,10 @@ The
 
 allows setting of a filtering function to operate on all URIs
 retrieved by a WWW connection.  This connection can be used in
-parsing when operated by hand.
+parsing when operated by hand.  Return 0 to allow the request or a
+non-zero value to reject it.  On rejection,
+<link linkend="raptor-www-fetch"><function>raptor_www_fetch()</function></link>
+returns that value without opening the URI.
 </para>
 
 <programlisting>
@@ -492,10 +495,12 @@ int main(int argc, char *argv[]) {
 <para>
 The
 <link linkend="raptor-parser-set-uri-filter"><function>raptor_parser_set_uri_filter()</function></link>
-allows setting of a filtering function to operate on all URIs that
-the parser sees.  This operates on the internal raptor_www object
-used inside parsing to retrieve URIs, similar to that described in
-the <link linkend="tutorial-filter-network-www-uri-filter">previous section</link>.
+function sets a filter for URI retrievals by the parser.  The filter
+uses the same return values as in the
+<link linkend="tutorial-filter-network-www-uri-filter">previous section</link>.
+If the filter rejects the document URI,
+<link linkend="raptor-parser-parse-uri"><function>raptor_parser_parse_uri()</function></link>
+returns 1 without opening the document.
 </para>
 
 <programlisting>

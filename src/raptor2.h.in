@@ -903,9 +903,17 @@ typedef void (*raptor_www_final_uri_handler)(raptor_www* www, void *userdata, ra
  * @user_data: user data
  * @uri: #raptor_uri URI to check
  *
- * Callback function for #raptor_www_set_uri_filter
+ * Check @uri before retrieval.  Set this callback with
+ * raptor_www_set_uri_filter(), raptor_parser_set_uri_filter() or
+ * raptor_sax2_set_uri_filter().
  *
- * Return value: non-0 to filter the URI
+ * If the filter rejects @uri, raptor_www_fetch() returns the callback's
+ * non-zero value without opening the URI.  If @uri is the document passed
+ * to raptor_parser_parse_uri(), that function returns 1.  For an external
+ * XML entity, SAX2 skips loading the entity.
+ *
+ * Return value: 0 to allow retrieval subject to other restrictions,
+ * or non-zero to reject it.
  */
 typedef int (*raptor_uri_filter_func)(void *user_data, raptor_uri* uri);
 
