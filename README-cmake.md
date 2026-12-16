@@ -128,10 +128,8 @@ having the maintainer at least eyeball what's going in.)
 The CMake-based test suite does have a few shortcomings compared to
 the Automake-based one, and will need further refinement:
 
-* Tests that compare output to a reference do not check for file
-  equality as a way of avoiding the use of rdfdiff. This is a problem
-  because rdfdiff currently blows up on certain inputs (e.g. test
-  0176 in rdfa11).
+* CMake's RDFa tests run `rdfdiff` even when the output and reference
+  files are identical. Automake skips that step for identical files.
 
 * That would be easier to resolve if it weren't for the issue of
   comparing CRLF output from rapper on Windows to LF reference
