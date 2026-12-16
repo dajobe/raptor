@@ -20,7 +20,12 @@
 # 
 # 
 
-RDFCOMPARE=$(srcdir)/../../scripts/rdfcompare
+# Compare graphs independently of the spelling of blank node labels.
+if RAPTOR_PARSER_NTRIPLES
+RDFCOMPARE=$(RDFDIFF) -f ntriples -t ntriples
+else
+RDFCOMPARE=$(RDFDIFF) -f turtle -t turtle
+endif
 
 RDFXML_DIR = ../rdfxml
 NTRIPLES_DIR = ../ntriples
@@ -569,7 +574,7 @@ if MAINTAINER_MODE
 check_eval_turtle_deps = $(TEST_EVAL_FILES)
 endif
 
-check-eval-turtle: build-rapper $(check_eval_turtle_deps)
+check-eval-turtle: build-rapper build-rdfdiff $(check_eval_turtle_deps)
 	@set +e; result=0; errors=0; failures=''; \
 	$(RECHO) "Testing eval Turtle"; \
 	base="$@"; \
@@ -577,7 +582,6 @@ check-eval-turtle: build-rapper $(check_eval_turtle_deps)
 	  name=`basename $$test .ttl` ; \
 	  baseuri=$(BASE_URI)$$test; \
 	  $(RECHO) $(RECHO_N) "Checking $$test $(RECHO_C)"; \
-	  $(RAPPER) -q -i turtle -o ntriples $(srcdir)/$$name.nt > $$base.nnt; \
 	  $(RAPPER) -q -i turtle -o ntriples $(srcdir)/$$test $$baseuri > $$base.res 2> $$base.err; \
 	  status=$$?; \
 	  if test $$status != 0 -a $$status != 2 ; then \
@@ -586,7 +590,7 @@ check-eval-turtle: build-rapper $(check_eval_turtle_deps)
 	    cat $$base.err; \
 	    errors=`expr $$errors + 1`; \
 	    failures="$$failures $$test"; \
-	  elif $(RDFCOMPARE) $$base.nnt $$base.res >/dev/null 2>&1; then \
+	  elif $(RDFCOMPARE) $(srcdir)/$$name.nt $$base.res >$$base.diff 2>&1; then \
 	    if test $$status = 2 ; then \
 	      $(RECHO) "ok with warnings"; grep Warning $$base.err; \
 	    else \
@@ -596,11 +600,11 @@ check-eval-turtle: build-rapper $(check_eval_turtle_deps)
 	    $(RECHO) "FAILED"; result=1; \
 	    $(RECHO) $(RAPPER) -q -i turtle -o ntriples $(srcdir)/$$test $$baseuri '>' $$base.res; \
 	    cat $$base.err; \
-	    diff $$base.nnt $$base.res; \
+	    cat $$base.diff; \
 	    errors=`expr $$errors + 1`; \
 	    failures="$$failures $$test"; \
 	  fi; \
 	done; \
 	$(RECHO) "Result: $$errors errors: $$failures"; \
-	rm -f $$base.res $$base.err $$base.nnt; \
+	rm -f $$base.res $$base.err $$base.diff; \
 	set -e; exit $$result
