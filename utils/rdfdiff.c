@@ -33,9 +33,9 @@
  * nodes. For each ground triple in "to", remove its match, if any, from
  * "from". Unmatched ground triples on either side are differences.
  *
- * A blank subject keeps all its outgoing triples, including duplicates.
- * A blank object keeps one incoming triple as its owner. When choosing
- * between two owners with blank subjects, prefer the smaller predicate
+ * Each blank node keeps both incoming and outgoing arcs. The comparison
+ * uses all outgoing arcs and selects one incoming arc as its owner.
+ * Between two owners with blank subjects prefer the smaller predicate
  * URI. On a tie, or if either subject is named, keep the later triple.
  *
  * For each blank node in "to", try unused nodes in "from" until one
@@ -55,9 +55,8 @@
  * Limitations
  *
  * This heuristic ignores graph names. Reordering triples can change the
- * selected owner and make isomorphic graphs appear different. A discarded
- * owner with a blank subject remains in that subject's outgoing list.
- * A discarded owner with a named subject is lost entirely.
+ * selected owner and make isomorphic graphs appear different. Other
+ * incoming arcs are stored but ignored when comparing the object.
  *
  * Outgoing triples are compared as sets. Several arcs to different blank
  * objects can match the same triple, since only the object type is checked
@@ -107,6 +106,7 @@
 #ifndef RAPTOR_INTERNAL
 #define RAPTOR_MALLOC(type, size)		(type)malloc(size)
 #define RAPTOR_CALLOC(type, nmemb, size)	(type)calloc(nmemb, size)
+#define RAPTOR_REALLOC(type, ptr, size)	(type)realloc(ptr, size)
 #define RAPTOR_FREE(type, ptr)			free((void*)ptr)
 #endif
 
@@ -144,28 +144,38 @@ static const struct option long_options[] =
 #define HELP_PAD "\n      "
 #endif
 
-/* Each link owns one statement reference. Release it when removing a
- * match from the ground list or freeing the remaining lists. */
+typedef struct rdfdiff_blank_s rdfdiff_blank;
+
+/* One ground triple in a file's list. Each link owns its statement. */
 typedef struct rdfdiff_link_s {
   struct rdfdiff_link_s *next;
   raptor_statement *statement;
 } rdfdiff_link;
 
-/* One entry per blank label in a file. For the triple _:a p _:b, the
- * outgoing list of a contains the triple. If selected as b's owner,
- * the same triple gives b a parent pointer to a. Each file owns its
- * nodes. Both parent (same file) and peer (other file) are borrowed. */
-typedef struct rdfdiff_blank_s {
+/* One triple as seen from a blank node. The triple _:a p _:b is stored
+ * twice: as an outgoing arc of a with blank=b, and as an incoming arc of b
+ * with blank=a. The self-loop _:a p _:a gives a both arcs. Each arc owns
+ * its statement and borrows blank. */
+typedef struct {
+  raptor_statement *statement;
+  rdfdiff_blank *blank;         /* blank node at the other end, or NULL */
+  int outgoing;                 /* non-zero if this node is the subject */
+} rdfdiff_arc;
+
+/* Each file owns its blank nodes. The owner statement is borrowed from
+ * an incoming arc. Neither parent nor peer owns the node it points to. */
+struct rdfdiff_blank_s {
   struct rdfdiff_blank_s *next;
   raptor_world *world;
   char *blank_id;
+  rdfdiff_arc *arcs;            /* array */
+  int arc_count;                /* arcs in use */
+  int arc_size;                 /* arcs allocated */
   raptor_statement *owner;       /* selected incoming triple, or NULL */
   struct rdfdiff_blank_s *parent; /* blank subject of owner, if any */
   struct rdfdiff_blank_s *peer;   /* temporary pairing on the current path */
-  rdfdiff_link *first;           /* outgoing triples with this subject */
-  rdfdiff_link *last;            /* tail for appending during parsing */
-  int matched;                   /* already paired by the outer search */
-} rdfdiff_blank;
+  int matched;                  /* result: not part of a difference */
+};
 
 /* Each input owns its name, parser and lists. Both borrow the same world. */
 typedef struct {
@@ -298,28 +308,23 @@ rdfdiff_new_blank(raptor_world* world, char *blank_id)
 }
 
 
-/* Release the label and statement references without following parent
- * or peer links, which may form cycles. */
+/* Release the label and arcs but not the nodes at their other ends. */
 static void
-rdfdiff_free_blank(rdfdiff_blank *blank) 
+rdfdiff_free_blank(rdfdiff_blank *blank)
 {
-  rdfdiff_link *cur, *next;
+  int i;
 
   if(blank->blank_id)
     RAPTOR_FREE(char*, blank->blank_id);
 
-  if(blank->owner)
-    raptor_free_statement(blank->owner);
-  
-  for(cur = blank->first; cur; cur = next) {
-    next = cur->next;
+  for(i = 0; i < blank->arc_count; i++)
+    raptor_free_statement(blank->arcs[i].statement);
 
-    raptor_free_statement(cur->statement);
-    RAPTOR_FREE(rdfdiff_link, cur);
-  }
+  if(blank->arcs)
+    RAPTOR_FREE(rdfdiff_arc*, blank->arcs);
 
   RAPTOR_FREE(rdfdiff_blank, blank);
-  
+
 }
 
 
@@ -385,15 +390,17 @@ rdfdiff_statement_equals(raptor_world *world, const raptor_statement *s1, const 
 static int
 rdfdiff_blank_contents_subset(const rdfdiff_blank *b1, const rdfdiff_blank *b2)
 {
-  rdfdiff_link *s1;
+  int i, j;
 
-  for(s1 = b1->first; s1; s1 = s1->next) {
-    rdfdiff_link *s2;
-
-    for(s2 = b2->first; s2; s2 = s2->next)
-      if(rdfdiff_statement_equals(b1->world, s1->statement, s2->statement))
+  for(i = 0; i < b1->arc_count; i++) {
+    if(!b1->arcs[i].outgoing)
+      continue;
+    for(j = 0; j < b2->arc_count; j++)
+      if(b2->arcs[j].outgoing &&
+         rdfdiff_statement_equals(b1->world, b1->arcs[i].statement,
+                                  b2->arcs[j].statement))
         break;
-    if(!s2)
+    if(j == b2->arc_count)
       return 0;
   }
   return 1;
@@ -555,76 +562,39 @@ rdfdiff_lookup_blank(rdfdiff_file* file, char *blank_id)
 }
 
 
-/* Append an outgoing triple to its blank subject. Return the subject so
- * a blank object can use it as its parent, or NULL on allocation failure. */
-static rdfdiff_blank*
-rdfdiff_add_blank_statement(rdfdiff_file* file,
-                            raptor_statement *statement)
-{
-  rdfdiff_blank *blank;
-  rdfdiff_link *dlink;
-
-  blank = rdfdiff_lookup_blank(file, (char *)statement->subject->value.blank.string);
-  if(!blank)
-    goto failed;
-
-  dlink = RAPTOR_MALLOC(rdfdiff_link*, sizeof(*dlink));
-  if(!dlink)
-    goto failed;
-  
-  dlink->statement = raptor_statement_copy(statement);
-  if(!dlink->statement) {
-    RAPTOR_FREE(rdfdiff_link, dlink);
-    goto failed;
-  }
-  
-  dlink->next = NULL;
-  if(!blank->first) {
-    blank->first = dlink;
-    blank->last = dlink;
-  } else {
-    blank->last->next = dlink;
-    blank->last = dlink;
-  }
-
-  return blank;
-
-failed:
-  fprintf(stderr, "%s: Internal Error\n", program);
-  return NULL;
-}
-
-
-/* Select an incoming triple for a blank object. Keep the owner statement
- * and its parent together so comparisons can follow the incoming arc
- * without looking up the subject by label at each step. Return 0 on success. */
+/* Append a copy of a triple to the arcs of a blank node. other is the
+ * blank node at the other end, or NULL. Return 0 on success. */
 static int
-rdfdiff_add_blank_statement_owner(rdfdiff_file* file,
-                                  raptor_statement *statement,
-                                  rdfdiff_blank *parent)
+rdfdiff_add_arc(rdfdiff_blank *blank, raptor_statement *statement,
+                rdfdiff_blank *other, int outgoing)
 {
-  rdfdiff_blank *blank;
-  raptor_statement *owner;
+  rdfdiff_arc *arc;
 
-  blank = rdfdiff_lookup_blank(file,
-                               (char*)statement->object->value.blank.string);
-  if(!blank)
+  if(blank->arc_count == blank->arc_size) {
+    int size = blank->arc_size ? blank->arc_size * 2 : 4;
+    rdfdiff_arc *arcs = RAPTOR_REALLOC(rdfdiff_arc*, blank->arcs,
+                                       size * sizeof(*arcs));
+    if(!arcs)
+      goto failed;
+
+    blank->arcs = arcs;
+    blank->arc_size = size;
+  }
+
+  arc = &blank->arcs[blank->arc_count];
+  arc->statement = raptor_statement_copy(statement);
+  if(!arc->statement)
     goto failed;
 
-  /* Between two blank subjects prefer the smaller predicate URI.
-   * On a tie, or if either subject is named, the later triple wins. */
-  if(parent && blank->parent &&
-     raptor_term_compare(blank->owner->predicate, statement->predicate) < 0)
-    return 0;
-
-  /* Preserve the previous owner and parent together if copying fails. */
-  owner = raptor_statement_copy(statement);
-  if(!owner)
-    goto failed;
-  if(blank->owner)
-    raptor_free_statement(blank->owner);
-  blank->owner = owner;
-  blank->parent = parent;
+  arc->blank = other;
+  arc->outgoing = outgoing;
+  /* Preserve the owner selection used by the parent walk. */
+  if(!outgoing && (!other || !blank->parent ||
+      raptor_term_compare(blank->owner->predicate, statement->predicate) >= 0)) {
+    blank->owner = arc->statement;
+    blank->parent = other;
+  }
+  blank->arc_count++;
 
   return 0;
 
@@ -709,12 +679,10 @@ rdfdiff_statement_exists(rdfdiff_file* file, const raptor_statement *statement)
 }
 
 
-/* Parser callback for both inputs. Deduplicate ground triples against the
- * ground list only. For a blank subject, append the triple to its outgoing
- * list. For a blank object, consider the triple as its owner, with a NULL
- * parent for a named subject. Apply both rules if both ends are blank.
- * If storage fails, count an error so that main() rejects the incomplete
- * input, and abort the parser. */
+/* Parser callback for both inputs. Store a ground triple in the file's
+ * list unless it is a duplicate. Otherwise add the triple to the arcs of
+ * its blank subject, its blank object or both. On failure, count an error
+ * so that main() rejects the incomplete input, and abort the parser. */
 static void
 rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
 {
@@ -723,18 +691,34 @@ rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
 
   if(statement->subject->type == RAPTOR_TERM_TYPE_BLANK ||
      statement->object->type  == RAPTOR_TERM_TYPE_BLANK) {
-    rdfdiff_blank *parent = NULL;
+    rdfdiff_blank *subject_blank = NULL;
+    rdfdiff_blank *object_blank = NULL;
 
     file->statement_count++;
 
     if(statement->subject->type == RAPTOR_TERM_TYPE_BLANK) {
-      parent = rdfdiff_add_blank_statement(file, statement);
-      if(!parent)
+      subject_blank = rdfdiff_lookup_blank(file,
+                        (char *)statement->subject->value.blank.string);
+      if(!subject_blank) {
+        fprintf(stderr, "%s: Internal Error\n", program);
         rv = 1;
+      }
     }
 
-    if(rv == 0 && statement->object->type == RAPTOR_TERM_TYPE_BLANK)
-      rv = rdfdiff_add_blank_statement_owner(file, statement, parent);
+    if(rv == 0 && statement->object->type == RAPTOR_TERM_TYPE_BLANK) {
+      object_blank = rdfdiff_lookup_blank(file,
+                       (char *)statement->object->value.blank.string);
+      if(!object_blank) {
+        fprintf(stderr, "%s: Internal Error\n", program);
+        rv = 1;
+      }
+    }
+
+    if(rv == 0 && subject_blank)
+      rv = rdfdiff_add_arc(subject_blank, statement, object_blank, 1);
+
+    if(rv == 0 && object_blank)
+      rv = rdfdiff_add_arc(object_blank, statement, subject_blank, 0);
 
   } else {
     if(rdfdiff_statement_exists(file, statement))
