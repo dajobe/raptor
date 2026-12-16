@@ -23,6 +23,14 @@ IF(RAPTOR_PARSER_NTRIPLES)
 	ADD_TEST(bugs.issue70b raptor_issue70b_test)
 ENDIF(RAPTOR_PARSER_NTRIPLES)
 
+ADD_EXECUTABLE(raptor_issue110_test issue110.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_issue110_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_LINK_LIBRARIES(raptor_issue110_test raptor2)
+ADD_TEST(bugs.issue110 raptor_issue110_test)
+
 IF(RAPTOR_PARSER_NTRIPLES)
 	ADD_EXECUTABLE(raptor_issue121_test issue121.c)
 	TARGET_INCLUDE_DIRECTORIES(raptor_issue121_test PRIVATE

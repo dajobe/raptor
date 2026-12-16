@@ -293,13 +293,6 @@ raptor_world_default_generate_bnodeid_handler(void *user_data,
   unsigned int prefix_length;
   size_t id_length;
 
-  if(user_bnodeid)
-    return user_bnodeid;
-
-  id = ++world->default_generate_bnodeid_handler_base;
-
-  id_length = raptor_format_integer(NULL, 0, id, /* base */ 10, -1, '\0');
-
   if(world->default_generate_bnodeid_handler_prefix) {
     prefix = world->default_generate_bnodeid_handler_prefix;
     prefix_length = world->default_generate_bnodeid_handler_prefix_length;
@@ -307,6 +300,39 @@ raptor_world_default_generate_bnodeid_handler(void *user_data,
     prefix = "genid";
     prefix_length = 5; /* strlen("genid") */
   }
+
+  if(user_bnodeid) {
+    const char *label = (const char*)user_bnodeid;
+    const char *suffix;
+    size_t length;
+
+    /* An explicit label can occur before or after an anonymous node.
+     * Reserve prefix + decimal ID for generated nodes in either case.
+     * Escape the entire family genid1, genid1_, genid1__, ... by adding
+     * one underscore, so distinct labels stay distinct without a map. */
+    if(strncmp(label, prefix, prefix_length))
+      return user_bnodeid;
+    suffix = label + prefix_length;
+    if(*suffix < '1' || *suffix > '9')
+      return user_bnodeid;
+    suffix += strspn(suffix, "0123456789");
+    suffix += strspn(suffix, "_");
+    if(*suffix)
+      return user_bnodeid;
+
+    length = (size_t)(suffix - label);
+    buffer = RAPTOR_REALLOC(unsigned char*, user_bnodeid, length + 2);
+    if(!buffer) {
+      RAPTOR_FREE(unsigned char*, user_bnodeid);
+      return NULL;
+    }
+    buffer[length] = '_';
+    buffer[length + 1] = '\0';
+    return buffer;
+  }
+
+  id = ++world->default_generate_bnodeid_handler_base;
+  id_length = raptor_format_integer(NULL, 0, id, /* base */ 10, -1, '\0');
 
   buffer = RAPTOR_MALLOC(unsigned char*, id_length + prefix_length + 1);
   if(!buffer)
@@ -360,6 +386,9 @@ raptor_world_internal_generate_id(raptor_world *world,
  * identifier.   The exact identifier generated is not guaranteed to
  * be a strict concatenation of @prefix and @base but will use both
  * parts. The @prefix parameter is copied to generate an ID.
+ * The default handler appends an underscore to explicit blank node labels
+ * formed from this prefix, a positive decimal ID and zero or more trailing
+ * underscores. This keeps them distinct from generated IDs.
  *
  * For finer control of the generated identifiers, use
  * raptor_world_set_generate_bnodeid_handler().

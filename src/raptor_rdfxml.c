@@ -1787,6 +1787,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
           unsigned char* subject_id;
           subject_id = raptor_world_internal_generate_id(rdf_parser->world,
                                                          (unsigned char*)element->rdf_attr[RDF_NS_nodeID]);
+          element->rdf_attr[RDF_NS_nodeID] = NULL;
           if(!subject_id)
             goto oom;
           
@@ -1794,7 +1795,6 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
                                                         subject_id);
           RAPTOR_FREE(char*, subject_id);
 
-          element->rdf_attr[RDF_NS_nodeID] = NULL;
           if(!element->subject)
             goto oom;
 
@@ -2614,13 +2614,13 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                 unsigned char* resource_id;
                 resource_id = raptor_world_internal_generate_id(rdf_parser->world,
                                                                 (unsigned char*)element->rdf_attr[RDF_NS_nodeID]);
+                element->rdf_attr[RDF_NS_nodeID] = NULL;
                 if(!resource_id)
                   goto oom;
                 
                 element->object = raptor_new_term_from_blank(rdf_parser->world,
                                                              resource_id);
                 RAPTOR_FREE(char*, resource_id);
-                element->rdf_attr[RDF_NS_nodeID] = NULL;
                 if(!element->object)
                   goto oom;
 
