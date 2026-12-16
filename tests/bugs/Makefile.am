@@ -5,6 +5,10 @@ TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT) \
 	raptor_turtle_streaming_test$(EXEEXT)
 
+if RAPTOR_SERIALIZER_RDFXML_ABBREV
+TESTS += raptor_issue116_test$(EXEEXT)
+endif
+
 AM_CPPFLAGS=-I$(top_srcdir)/src
 AM_CFLAGS= -I$(top_builddir)/src @CFLAGS@ $(MEM)
 AM_LDFLAGS=$(MEM_LIBS)
@@ -31,6 +35,8 @@ raptor_issue89_test_SOURCES=issue89.c
 raptor_issue89_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue110_test_SOURCES=issue110.c
 raptor_issue110_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue116_test_SOURCES=issue116.c
+raptor_issue116_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue121_test_SOURCES=issue121.c
 raptor_issue121_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue132_test_SOURCES=issue132.c

@@ -958,6 +958,11 @@ raptor_rdfxmla_serialize_terminate(raptor_serializer* serializer)
     raptor_free_abbrev_node(context->rdf_type);
     context->rdf_type = NULL;
   }
+
+  if(context->single_node) {
+    raptor_free_uri(context->single_node);
+    context->single_node = NULL;
+  }
 }
 
 
@@ -1161,8 +1166,10 @@ raptor_rdfxmla_serialize_start(raptor_serializer* serializer)
     raptor_xml_writer* xml_writer;
     raptor_option option;
 
-    if(context->xml_writer)
+    if(context->xml_writer) {
       raptor_free_xml_writer(context->xml_writer);
+      context->xml_writer = NULL;
+    }
 
     xml_writer = raptor_new_xml_writer(serializer->world, context->nstack,
                                        serializer->iostream);
@@ -1415,6 +1422,7 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
 
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   raptor_xml_writer* xml_writer = context->xml_writer;
+  int declared_namespaces = raptor_sequence_size(context->namespaces);
 
   if(xml_writer) {
     if(!raptor_rdfxmla_ensure_writen_header(serializer, context)) {
@@ -1442,8 +1450,23 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
   if(xml_writer)
     raptor_xml_writer_flush(xml_writer);
 
-  if(context->single_node)
+  /* Emission appends generated namespaces after rdf and user bindings. */
+  while(raptor_sequence_size(context->namespaces) > declared_namespaces) {
+    raptor_namespace* ns;
+    ns = (raptor_namespace*)raptor_sequence_pop(context->namespaces);
+    raptor_free_namespace(ns);
+  }
+  context->namespace_count = 0;
+
+  /* Subjects hold references to nodes in the current document. */
+  raptor_avltree_trim(context->subjects);
+  raptor_avltree_trim(context->blanks);
+  raptor_avltree_trim(context->nodes);
+
+  if(context->single_node) {
     raptor_free_uri(context->single_node);
+    context->single_node = NULL;
+  }
 
   context->written_header = 0;
   

@@ -652,9 +652,7 @@ raptor_new_qname_from_resource(raptor_sequence* namespaces,
 
     ns = raptor_new_namespace_from_uri(nstack, prefix, ns_uri, 0);
 
-    /* We'll most likely need this namespace again. Push it on our
-     * stack.  It will be deleted in raptor_rdfxmla_serialize_terminate()
-     */
+    /* Keep the generated namespace until the document ends. */
     if(raptor_sequence_push(namespaces, ns)) {
       /* namespaces sequence has no free handler so we have to free
        * the ns ourselves on error

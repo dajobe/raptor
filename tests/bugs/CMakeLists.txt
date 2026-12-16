@@ -31,6 +31,16 @@ TARGET_INCLUDE_DIRECTORIES(raptor_issue110_test PRIVATE
 TARGET_LINK_LIBRARIES(raptor_issue110_test raptor2)
 ADD_TEST(bugs.issue110 raptor_issue110_test)
 
+IF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
+	ADD_EXECUTABLE(raptor_issue116_test issue116.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue116_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue116_test raptor2)
+	ADD_TEST(bugs.issue116 raptor_issue116_test)
+ENDIF()
+
 IF(RAPTOR_PARSER_NTRIPLES)
 	ADD_EXECUTABLE(raptor_issue121_test issue121.c)
 	TARGET_INCLUDE_DIRECTORIES(raptor_issue121_test PRIVATE
