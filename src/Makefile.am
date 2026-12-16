@@ -268,7 +268,9 @@ turtle_parser_test: $(srcdir)/turtle_parser.c libraptor2_impl.la
 	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/turtle_parser.c $(RAPTOR_STANDALONE_LIBS)
 
 raptor_parse_test: $(srcdir)/raptor_parse.c libraptor2_impl.la
-	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/raptor_parse.c $(RAPTOR_STANDALONE_LIBS)
+	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE \
+	  -DRAPTOR_TEST_DIR='"$(abs_top_srcdir)/tests"' \
+	  $(srcdir)/raptor_parse.c $(RAPTOR_STANDALONE_LIBS)
 
 raptor_rfc2396_test: $(srcdir)/raptor_rfc2396.c libraptor2_impl.la
 	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/raptor_rfc2396.c $(RAPTOR_STANDALONE_LIBS)

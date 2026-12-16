@@ -526,13 +526,16 @@ raptor_free_parser(raptor_parser* rdf_parser)
  * @rdf_parser: parser
  * @stream: FILE* of RDF content
  * @filename: filename of content or NULL if it has no name
- * @base_uri: the base URI to use
+ * @base_uri: the base URI to use (or NULL)
  *
  * Parse RDF content from a FILE*.
  *
+ * If the parser requires a base URI and @base_uri is NULL, an error
+ * is reported before any content is read.
+ *
  * After draining the FILE* stream (EOF), fclose is not called on it.
  *
- * Return value: non 0 on failure
+ * Return value: non 0 on failure, <0 if a required base URI was missing
  **/
 int
 raptor_parser_parse_file_stream(raptor_parser* rdf_parser,
@@ -542,14 +545,15 @@ raptor_parser_parse_file_stream(raptor_parser* rdf_parser,
   int rc = 0;
   raptor_locator *locator = &rdf_parser->locator;
 
-  if(!stream || !base_uri)
+  if(!stream)
     return 1;
 
   locator->line= locator->column = -1;
   locator->file= filename;
 
-  if(raptor_parser_parse_start(rdf_parser, base_uri))
-    return 1;
+  rc = raptor_parser_parse_start(rdf_parser, base_uri);
+  if(rc)
+    return rc;
   
   while(!feof(stream)) {
     size_t len = fread(rdf_parser->buffer, 1, RAPTOR_READ_BUFFER_SIZE, stream);
@@ -1842,6 +1846,82 @@ raptor_parse_test_silent_log_handler(void *user_data,
 
 
 static void
+raptor_parse_test_count_statement(void *user_data, raptor_statement *statement)
+{
+  (void)statement;
+  (*(int*)user_data)++;
+}
+
+
+/* Issue #128: only parsers requiring a base URI should reject NULL. */
+static int
+raptor_parse_test_null_base(raptor_world *world, const char *name,
+                            int needs_base, int use_iostream)
+{
+  const char *path = RAPTOR_TEST_DIR "/ntriples-2013/LITERAL.nt";
+  char doc[128];
+  raptor_parser *parser;
+  raptor_iostream *iostr = NULL;
+  FILE *stream;
+  int statements = 0;
+  int messages = 0;
+  int rc;
+  int failed = 1;
+  int unread;
+
+  if(!raptor_world_is_parser_name(world, name))
+    return 0;
+
+  parser = raptor_new_parser(world, name);
+  if(!parser)
+    return 1;
+  stream = fopen(path, "rb");
+  if(!stream) {
+    perror(path);
+    goto cleanup;
+  }
+  if(use_iostream) {
+    size_t len = fread(doc, 1, sizeof(doc), stream);
+    if(ferror(stream) || !feof(stream) || !len) {
+      fprintf(stderr, "Failed to read complete test input from %s\n", path);
+      goto cleanup;
+    }
+    iostr = raptor_new_iostream_from_string(world, doc, len);
+    if(!iostr)
+      goto cleanup;
+  }
+
+  raptor_world_set_log_handler(world, &messages,
+                               raptor_parse_test_silent_log_handler);
+  raptor_parser_set_statement_handler(parser, &statements,
+                                      raptor_parse_test_count_statement);
+  if(use_iostream) {
+    rc = raptor_parser_parse_iostream(parser, iostr, NULL);
+    unread = raptor_iostream_tell(iostr) == 0;
+  } else {
+    rc = raptor_parser_parse_file_stream(parser, stream, NULL, NULL);
+    unread = ftell(stream) == 0;
+  }
+  if(needs_base)
+    failed = rc >= 0 || messages != 1 || statements || !unread;
+  else
+    failed = rc || messages || statements != 1;
+  if(failed)
+    fprintf(stderr, "%s %s: NULL base returned %d, %d statements, %d diagnostics\n",
+            name, use_iostream ? "iostream" : "FILE*", rc, statements, messages);
+
+  raptor_world_set_log_handler(world, NULL, raptor_parse_test_silent_log_handler);
+  cleanup:
+  if(iostr)
+    raptor_free_iostream(iostr);
+  if(stream)
+    fclose(stream);
+  raptor_free_parser(parser);
+  return failed;
+}
+
+
+static void
 raptor_parse_test_ordinal_statement(void *user_data, raptor_statement *statement)
 {
   if(!strcmp((const char*)raptor_uri_as_string(statement->predicate->value.uri),
@@ -2009,8 +2089,13 @@ main(int argc, char *argv[])
     raptor_free_parser(parser);
   }
 
+  i = raptor_parse_test_null_base(world, "ntriples", 0, 0);
+  i += raptor_parse_test_null_base(world, "ntriples", 0, 1);
+  i += raptor_parse_test_null_base(world, "turtle", 1, 0);
+  i += raptor_parse_test_null_base(world, "turtle", 1, 1);
+
   /* rdf:_0 is an ordinary IRI, not a container membership property. */
-  i = raptor_parse_test_ordinal(world, "ntriples");
+  i += raptor_parse_test_ordinal(world, "ntriples");
   i += raptor_parse_test_ordinal(world, "nquads");
   i += raptor_parse_test_ordinal(world, "turtle");
   i += raptor_parse_test_ordinal(world, "trig");

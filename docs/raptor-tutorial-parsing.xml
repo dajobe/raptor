@@ -330,12 +330,12 @@ The <emphasis>base_uri</emphasis> is optional (can be
   raptor_parser_parse_file_stream(rdf_parser, stream, filename, base_uri);
   fclose(stream);
 </programlisting>
-This function can use take an optional <emphasis>filename</emphasis> which
-is used in locator error messages.
-The <emphasis>base_uri</emphasis> may be required by some parsers
-and if <literal>NULL</literal> will cause the parsing to fail.
-This requirement can be checked by looking at the flags in
-the parser description using
+The optional <emphasis>filename</emphasis> is used in locator error messages.
+The <emphasis>base_uri</emphasis> may be <literal>NULL</literal> unless
+the parser requires a base URI. In that case, passing <literal>NULL</literal>
+reports an error and returns a negative value before reading the stream.
+To check this requirement, look for <literal>RAPTOR_SYNTAX_NEED_BASE_URI</literal>
+in the flags of the parser description returned by
 <link linkend="raptor-world-get-parser-description"><function>raptor_world_get_parser_description()</function></link>.
 </para>
 </section>
