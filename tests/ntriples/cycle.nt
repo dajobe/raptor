@@ -1,0 +1,6 @@
+_:c <http://example.org/branch> _:leaf .
+_:a <http://example.org/p> _:b .
+_:b <http://example.org/p> _:a .
+_:c <http://example.org/p> _:c .
+_:d <http://example.org/p1> _:e .
+_:d <http://example.org/p2> _:e .

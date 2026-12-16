@@ -4,6 +4,13 @@
 # This file is in the public domain.
 #
 
+ADD_TEST(NAME rdfdiff.cycle COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/cycle.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/cycle-renamed.nt)
+ADD_TEST(NAME rdfdiff.cycle-different COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff> -P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+SET_TESTS_PROPERTIES(rdfdiff.cycle rdfdiff.cycle-different PROPERTIES TIMEOUT 10)
+
 RAPPER_TEST(ntriples.test
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/test.nt http://librdf.org/raptor/tests/test.nt"
 	test.res

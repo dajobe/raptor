@@ -62,6 +62,8 @@ BASE_URI=http://librdf.org/raptor/tests/
 
 EXTRA_DIST = \
 	CMakeLists.txt \
+	check-rdfdiff.cmake \
+	cycle.nt cycle-renamed.nt cycle-different.nt \
 	$(NT_TEST_FILES) \
 	$(NT_OUT_FILES) \
 	$(NT_BAD_TEST_FILES) \
@@ -71,12 +73,24 @@ EXTRA_DIST = \
 CLEANFILES = CMakeTests.txt CMakeTmp.txt
 
 RAPPER = $(top_builddir)/utils/rapper
+RDFDIFF = $(top_builddir)/utils/rdfdiff
 
 build-rapper:
 	@(cd $(top_builddir)/utils ; $(MAKE) rapper$(EXEEXT))
 
+build-rdfdiff:
+	@(cd $(top_builddir)/utils && $(MAKE) rdfdiff$(EXEEXT))
+
 check-local: build-rapper \
-check-nt check-bad-nt check-nq
+check-nt check-bad-nt check-nq check-rdfdiff-cycles
+
+check-rdfdiff-cycles: build-rdfdiff
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/cycle.nt $(srcdir)/cycle-renamed.nt
+	@status=0; message=`$(RDFDIFF) -b -f ntriples -t ntriples \
+	  $(srcdir)/cycle.nt $(srcdir)/cycle-different.nt 2>&1` || status=$$?; \
+	  test $$status -eq 1 && test "$$message" = "Files differ" || \
+	  { echo "Unexpected rdfdiff status $$status and output: $$message"; exit 1; }
 
 if MAINTAINER_MODE
 check_nt_deps = $(NT_TEST_FILES)

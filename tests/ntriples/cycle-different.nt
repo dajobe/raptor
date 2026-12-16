@@ -1,0 +1,6 @@
+_:x <http://example.org/p> _:x .
+_:y <http://example.org/p> _:y .
+_:z <http://example.org/p> _:z .
+_:u <http://example.org/p1> _:v .
+_:u <http://example.org/p2> _:v .
+_:x <http://example.org/branch> _:tip .
