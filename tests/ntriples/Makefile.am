@@ -65,6 +65,8 @@ EXTRA_DIST = \
 	check-rdfdiff.cmake \
 	cycle.nt cycle-renamed.nt cycle-different.nt \
 	rdfdiff-empty.nt \
+	rdfdiff-ground-from.nt rdfdiff-ground-lang.nt \
+	rdfdiff-nul-a.nt rdfdiff-nul-b.nt \
 	$(NT_TEST_FILES) \
 	$(NT_OUT_FILES) \
 	$(NT_BAD_TEST_FILES) \
@@ -94,6 +96,16 @@ check-rdfdiff-cycles: build-rdfdiff
 	  { echo "Unexpected rdfdiff status $$status and output: $$message"; exit 1; }
 
 check-rdfdiff-regressions: build-rdfdiff
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-ground-from.nt $(srcdir)/rdfdiff-ground-lang.nt
+	@for pair in \
+	  "rdfdiff-nul-a.nt:rdfdiff-nul-b.nt"; do \
+	  from=$${pair%%:*}; to=$${pair#*:}; \
+	  status=0; message=`$(RDFDIFF) -b -f ntriples -t ntriples \
+	    $(srcdir)/$$from $(srcdir)/$$to 2>&1` || status=$$?; \
+	  test $$status -eq 1 && test "$$message" = "Files differ" || \
+	  { echo "Unexpected rdfdiff status $$status for $$from vs $$to: $$message"; exit 1; }; \
+	done
 	@for pair in \
 	  "bad-00.nt:rdfdiff-empty.nt" \
 	  "rdfdiff-empty.nt:bad-00.nt"; do \

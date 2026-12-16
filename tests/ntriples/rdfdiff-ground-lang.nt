@@ -1,0 +1,2 @@
+<http://example.org/s2> <http://example.org/p> "hello"@EN-us .
+<http://example.org/s1> <http://example.org/p> "only-in-from" .

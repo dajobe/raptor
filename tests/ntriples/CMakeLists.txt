@@ -9,6 +9,9 @@ ADD_TEST(NAME rdfdiff.cycle COMMAND rdfdiff -f ntriples -t ntriples
 	${CMAKE_CURRENT_SOURCE_DIR}/cycle-renamed.nt)
 ADD_TEST(NAME rdfdiff.cycle-different COMMAND ${CMAKE_COMMAND}
 	-DRDFDIFF=$<TARGET_FILE:rdfdiff> -P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.ground-lang COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-from.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ground-lang.nt)
 ADD_TEST(NAME rdfdiff.bad-from COMMAND ${CMAKE_COMMAND}
 	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
 	-DBRIEF=0
@@ -36,9 +39,16 @@ ADD_TEST(NAME rdfdiff.bad-to-uri COMMAND ${CMAKE_COMMAND}
 	-DEXPECT_SUBSTR=Failed\ to\ create\ URI
 	-DFORBID_SUBSTR=cycle.nt
 	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.ground-nul COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-nul-a.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-nul-b.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
 SET_TESTS_PROPERTIES(
 	rdfdiff.cycle rdfdiff.cycle-different
+	rdfdiff.ground-lang
 	rdfdiff.bad-from rdfdiff.bad-to rdfdiff.bad-to-uri
+	rdfdiff.ground-nul
 	PROPERTIES TIMEOUT 10)
 
 RAPPER_TEST(ntriples.test

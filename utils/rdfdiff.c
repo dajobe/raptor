@@ -211,23 +211,6 @@ static void rdfdiff_collect_statements(void *user_data, raptor_statement *statem
 int main(int argc, char *argv[]);
 
 
-/* Compare optional literal strings, sorting NULL before any string. */
-static int
-safe_strcmp(const char *s1, const char *s2)
-{
-  if(s1 == NULL && s2 == NULL) {
-    return 0;
-  } else if(s1 == NULL && s2 != NULL) {
-    return -1;
-  } else if(s1 != NULL && s2 == NULL) {
-    return 1;
-  } else {
-    return strcmp(s1, s2);
-  }
-  
-}
-
-
 /* Copy the input name and create its parser on the shared world.
  * Return NULL if setup fails. The caller installs the log handler
  * before parsing each input. */
@@ -341,9 +324,9 @@ rdfdiff_free_blank(rdfdiff_blank *blank)
 
 
 /* Return 1 for matching triples, 0 for a mismatch or a NULL statement.
- * Ignore graph names. Two blanks in the same position match regardless
- * of label. In particular, comparing blank objects does not follow
- * their outgoing arcs. */
+ * Ignore graph names and compare non-blank terms with raptor_term_equals()
+ * (including case-insensitive literal language tags). Two blanks in the
+ * same position match regardless of label. */
 static int
 rdfdiff_statement_equals(raptor_world *world, const raptor_statement *s1, const raptor_statement *s2)
 {
@@ -364,23 +347,13 @@ rdfdiff_statement_equals(raptor_world *world, const raptor_statement *s1, const 
     goto done;
   }
 
-  if(s1->subject->type == RAPTOR_TERM_TYPE_BLANK) {
-    /* Both subjects are blank. Compare the predicates next. */
-  } else {
-    if(!raptor_uri_equals(s1->subject->value.uri,
-                          s2->subject->value.uri)) {
-      rv = 0;
-      goto done;
-    }
-  }
-
-  if(s1->predicate->type != s2->predicate->type) {
+  if(s1->subject->type != RAPTOR_TERM_TYPE_BLANK &&
+     !raptor_term_equals(s1->subject, s2->subject)) {
     rv = 0;
     goto done;
   }
-  
-  if(!raptor_uri_equals(s1->predicate->value.uri,
-                        s2->predicate->value.uri)) {
+
+  if(!raptor_term_equals(s1->predicate, s2->predicate)) {
     rv = 0;
     goto done;
   }
@@ -390,36 +363,10 @@ rdfdiff_statement_equals(raptor_world *world, const raptor_statement *s1, const 
     goto done;
   }
   
-  if(s1->object->type == RAPTOR_TERM_TYPE_LITERAL) {
-    int equal;
-    
-    equal= !safe_strcmp((char *)s1->object->value.literal.string,
-                        (char *)s2->object->value.literal.string);
-
-    if(equal) {
-      if(s1->object->value.literal.language && s2->object->value.literal.language)
-        equal = !strcmp((char *)s1->object->value.literal.language,
-                        (char *)s2->object->value.literal.language);
-      else if(s1->object->value.literal.language || s2->object->value.literal.language)
-        equal = 0;
-      else
-        equal = 1;
-
-      if(equal)
-        equal = raptor_uri_equals(s1->object->value.literal.datatype, 
-                                  s2->object->value.literal.datatype);
-    }
-
-    rv = equal;
+  if(s1->object->type != RAPTOR_TERM_TYPE_BLANK &&
+     !raptor_term_equals(s1->object, s2->object)) {
+    rv = 0;
     goto done;
-  } else if(s1->object->type == RAPTOR_TERM_TYPE_BLANK) {
-    /* Both objects are blank. Their labels are local to each file. */
-  } else {
-    if(!raptor_uri_equals(s1->object->value.uri,
-                          s2->object->value.uri)) {
-      rv = 0;
-      goto done;
-    }
   }
 
   rv = 1;
