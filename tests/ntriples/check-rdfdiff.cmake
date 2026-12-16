@@ -1,13 +1,54 @@
-EXECUTE_PROCESS(
-	COMMAND "${RDFDIFF}" -b -f ntriples -t ntriples
-		"${CMAKE_CURRENT_LIST_DIR}/cycle.nt"
-		"${CMAKE_CURRENT_LIST_DIR}/cycle-different.nt"
-	RESULT_VARIABLE status
-	OUTPUT_VARIABLE message
-	ERROR_VARIABLE message
-	OUTPUT_STRIP_TRAILING_WHITESPACE
-	ERROR_STRIP_TRAILING_WHITESPACE
-)
-IF(NOT "${status}" STREQUAL "1" OR NOT "${message}" STREQUAL "Files differ")
-	MESSAGE(FATAL_ERROR "Unexpected rdfdiff status ${status} and output: ${message}")
+IF(NOT DEFINED FROM_FILE)
+	SET(FROM_FILE "${CMAKE_CURRENT_LIST_DIR}/cycle.nt")
+ENDIF()
+IF(NOT DEFINED TO_FILE)
+	SET(TO_FILE "${CMAKE_CURRENT_LIST_DIR}/cycle-different.nt")
+ENDIF()
+IF(NOT DEFINED BRIEF)
+	SET(BRIEF 1)
+ENDIF()
+IF(NOT DEFINED EXPECT_STATUS)
+	SET(EXPECT_STATUS "1")
+ENDIF()
+IF(NOT DEFINED EXPECT_OUTPUT AND NOT DEFINED EXPECT_SUBSTR)
+	SET(EXPECT_OUTPUT "Files differ")
+ENDIF()
+
+IF(BRIEF)
+	EXECUTE_PROCESS(
+		COMMAND "${RDFDIFF}" -b -f ntriples -t ntriples "${FROM_FILE}" "${TO_FILE}"
+		RESULT_VARIABLE status
+		OUTPUT_VARIABLE message
+		ERROR_VARIABLE message
+		OUTPUT_STRIP_TRAILING_WHITESPACE
+		ERROR_STRIP_TRAILING_WHITESPACE
+	)
+ELSE()
+	EXECUTE_PROCESS(
+		COMMAND "${RDFDIFF}" -f ntriples -t ntriples "${FROM_FILE}" "${TO_FILE}"
+		RESULT_VARIABLE status
+		OUTPUT_VARIABLE message
+		ERROR_VARIABLE message
+		OUTPUT_STRIP_TRAILING_WHITESPACE
+		ERROR_STRIP_TRAILING_WHITESPACE
+	)
+ENDIF()
+
+IF(NOT "${status}" STREQUAL "${EXPECT_STATUS}")
+	MESSAGE(FATAL_ERROR "Unexpected rdfdiff status ${status} (expected ${EXPECT_STATUS}) and output: ${message}")
+ENDIF()
+IF(DEFINED EXPECT_OUTPUT AND NOT "${message}" STREQUAL "${EXPECT_OUTPUT}")
+	MESSAGE(FATAL_ERROR "Unexpected rdfdiff output: ${message} (expected: ${EXPECT_OUTPUT})")
+ENDIF()
+IF(DEFINED EXPECT_SUBSTR)
+	STRING(FIND "${message}" "${EXPECT_SUBSTR}" found_pos)
+	IF(found_pos EQUAL -1)
+		MESSAGE(FATAL_ERROR "Unexpected rdfdiff output: ${message} (missing: ${EXPECT_SUBSTR})")
+	ENDIF()
+ENDIF()
+IF(DEFINED FORBID_SUBSTR)
+	STRING(FIND "${message}" "${FORBID_SUBSTR}" forbid_pos)
+	IF(NOT forbid_pos EQUAL -1)
+		MESSAGE(FATAL_ERROR "Unexpected rdfdiff output: ${message} (unexpectedly contains: ${FORBID_SUBSTR})")
+	ENDIF()
 ENDIF()

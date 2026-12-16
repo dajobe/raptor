@@ -64,6 +64,7 @@ EXTRA_DIST = \
 	CMakeLists.txt \
 	check-rdfdiff.cmake \
 	cycle.nt cycle-renamed.nt cycle-different.nt \
+	rdfdiff-empty.nt \
 	$(NT_TEST_FILES) \
 	$(NT_OUT_FILES) \
 	$(NT_BAD_TEST_FILES) \
@@ -82,7 +83,7 @@ build-rdfdiff:
 	@(cd $(top_builddir)/utils && $(MAKE) rdfdiff$(EXEEXT))
 
 check-local: build-rapper \
-check-nt check-bad-nt check-nq check-rdfdiff-cycles
+check-nt check-bad-nt check-nq check-rdfdiff-cycles check-rdfdiff-regressions
 
 check-rdfdiff-cycles: build-rdfdiff
 	$(RDFDIFF) -f ntriples -t ntriples \
@@ -91,6 +92,25 @@ check-rdfdiff-cycles: build-rdfdiff
 	  $(srcdir)/cycle.nt $(srcdir)/cycle-different.nt 2>&1` || status=$$?; \
 	  test $$status -eq 1 && test "$$message" = "Files differ" || \
 	  { echo "Unexpected rdfdiff status $$status and output: $$message"; exit 1; }
+
+check-rdfdiff-regressions: build-rdfdiff
+	@for pair in \
+	  "bad-00.nt:rdfdiff-empty.nt" \
+	  "rdfdiff-empty.nt:bad-00.nt"; do \
+	  from=$${pair%%:*}; to=$${pair#*:}; \
+	  status=0; message=`$(RDFDIFF) -f ntriples -t ntriples \
+	    $(srcdir)/$$from $(srcdir)/$$to 2>&1` || status=$$?; \
+	  case "$$message" in *"Failed to parse URI"*) ok=1 ;; *) ok=0 ;; esac; \
+	  case "$$message" in *"rdfdiff-empty.nt"*) ok=0 ;; esac; \
+	  test $$status -eq 1 && test $$ok -eq 1 || \
+	  { echo "Unexpected rdfdiff status $$status for $$from vs $$to: $$message"; exit 1; }; \
+	done
+	@status=0; message=`$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/cycle.nt "" 2>&1` || status=$$?; \
+	  case "$$message" in *"Failed to create URI"*) ok=1 ;; *) ok=0 ;; esac; \
+	  case "$$message" in *"cycle.nt"*) ok=0 ;; esac; \
+	  test $$status -eq 2 && test $$ok -eq 1 || \
+	  { echo "Unexpected rdfdiff status $$status for bad to_uri: $$message"; exit 1; }
 
 if MAINTAINER_MODE
 check_nt_deps = $(NT_TEST_FILES)

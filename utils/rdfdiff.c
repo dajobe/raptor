@@ -172,12 +172,14 @@ typedef struct {
   raptor_world *world;
   char *name;
   raptor_parser *parser;
+  raptor_uri *source_uri;       /* borrowed input URI for diagnostics */
+  raptor_uri *base_uri;         /* borrowed base for relative references */
   rdfdiff_link *first;          /* ground triples still in the list */
   rdfdiff_link *last;           /* append position during parsing only */
   rdfdiff_blank *first_blank;   /* blank nodes in order of discovery */
   rdfdiff_blank *last_blank;    /* tail for appending new labels */
   int statement_count;
-  int error_count;
+  int error_count;              /* parser and storage errors */
   int warning_count;
   int difference_count;
 } rdfdiff_file;
@@ -226,8 +228,9 @@ safe_strcmp(const char *s1, const char *s2)
 }
 
 
-/* Copy the input name, create its parser and register the log handler
- * on the shared world. Return NULL if setup fails. */
+/* Copy the input name and create its parser on the shared world.
+ * Return NULL if setup fails. The caller installs the log handler
+ * before parsing each input. */
 static rdfdiff_file*
 rdfdiff_new_file(raptor_world *world, const unsigned char *name, const char *syntax)
 {
@@ -243,9 +246,7 @@ rdfdiff_new_file(raptor_world *world, const unsigned char *name, const char *syn
     memcpy(file->name, name, name_len + 1);
     
     file->parser = raptor_new_parser(world, syntax);
-    if(file->parser) {
-      raptor_world_set_log_handler(world, file, rdfdiff_log_handler);
-    } else {      
+    if(!file->parser) {
       fprintf(stderr, "%s: Failed to create raptor parser type %s for %s\n",
               program, syntax, name);
       rdfdiff_free_file(file);
@@ -506,13 +507,24 @@ static void
 rdfdiff_log_handler(void *data, raptor_log_message *message)
 {
   rdfdiff_file* file = (rdfdiff_file*)data;
-  
-   switch(message->level) {
+  raptor_locator *locator = message->locator;
+  raptor_locator source;
+
+  /* The parser uses the base URI in its locator. Show the actual input
+   * without changing the parser's base or locations in other resources. */
+  if(locator && locator->uri && file->base_uri &&
+     raptor_uri_equals(locator->uri, file->base_uri)) {
+    source = *locator;
+    source.uri = file->source_uri;
+    locator = &source;
+  }
+
+  switch(message->level) {
     case RAPTOR_LOG_LEVEL_FATAL:
     case RAPTOR_LOG_LEVEL_ERROR:
       if(!ignore_errors) {
         fprintf(stderr, "%s: Error - ", program);
-        raptor_locator_print(message->locator, stderr);
+        raptor_locator_print(locator, stderr);
         fprintf(stderr, " - %s\n", message->text);
         
         raptor_parser_parse_abort(file->parser);
@@ -524,7 +536,7 @@ rdfdiff_log_handler(void *data, raptor_log_message *message)
     case RAPTOR_LOG_LEVEL_WARN:
       if(!ignore_warnings) {
         fprintf(stderr, "%s: Warning - ", program);
-        raptor_locator_print(message->locator, stderr);
+        raptor_locator_print(locator, stderr);
         fprintf(stderr, " - %s\n", message->text);
       }
       
@@ -538,7 +550,7 @@ rdfdiff_log_handler(void *data, raptor_log_message *message)
 
       fprintf(stderr, "%s: Unexpected %s message - ", program,
               raptor_log_level_get_label(message->level));
-      raptor_locator_print(message->locator, stderr);
+      raptor_locator_print(locator, stderr);
       fprintf(stderr, " - %s\n", message->text);
       break;
   }
@@ -754,7 +766,8 @@ rdfdiff_statement_exists(rdfdiff_file* file, const raptor_statement *statement)
  * For a blank subject, append the triple to its outgoing list. For a
  * blank object, consider the triple as its owner, with a NULL parent
  * for a named subject. Apply both rules if both ends are blank.
- * Abort parsing if storage fails. */
+ * If storage fails, count an error so that main() rejects the incomplete
+ * input, and abort the parser. */
 static void
 rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
 {
@@ -784,6 +797,7 @@ rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
   }
 
   if(rv != 0) {
+    file->error_count++;
     raptor_parser_parse_abort(file->parser);
   }
   
@@ -940,7 +954,7 @@ main(int argc, char *argv[])
   
   to_uri = raptor_new_uri(world, to_string);
   if(!to_uri) {
-    fprintf(stderr, "%s: Failed to create URI for %s\n", program, from_string);
+    fprintf(stderr, "%s: Failed to create URI for %s\n", program, to_string);
     rv = 2;
     goto exit;
   }
@@ -959,11 +973,15 @@ main(int argc, char *argv[])
     goto exit;
   }
 
-  /* parse the files */
+  /* parse the files, binding the shared world log handler to each parser */
+  from_file->source_uri = from_uri;
+  from_file->base_uri = base_uri;
+  raptor_world_set_log_handler(world, from_file, rdfdiff_log_handler);
   raptor_parser_set_statement_handler(from_file->parser, from_file,
                                rdfdiff_collect_statements);
   
-  if(raptor_parser_parse_uri(from_file->parser, from_uri, base_uri)) {
+  if(raptor_parser_parse_uri(from_file->parser, from_uri, base_uri) ||
+     from_file->error_count > 0) {
     fprintf(stderr, "%s: Failed to parse URI %s as %s content\n", program, 
             from_string, from_syntax);
     rv = 1;
@@ -971,9 +989,13 @@ main(int argc, char *argv[])
   } else {
 
     /* Note intentional from_uri as base_uri */
+    to_file->source_uri = to_uri;
+    to_file->base_uri = base_uri ? base_uri : from_uri;
+    raptor_world_set_log_handler(world, to_file, rdfdiff_log_handler);
     raptor_parser_set_statement_handler(to_file->parser, to_file,
                                  rdfdiff_collect_statements);
-    if(raptor_parser_parse_uri(to_file->parser, to_uri, base_uri ? base_uri: from_uri)) {
+    if(raptor_parser_parse_uri(to_file->parser, to_uri, to_file->base_uri) ||
+       to_file->error_count > 0) {
       fprintf(stderr, "%s: Failed to parse URI %s as %s content\n", program, 
               to_string, to_syntax);
       rv = 1;
@@ -1120,6 +1142,8 @@ main(int argc, char *argv[])
   }
 
 exit:
+
+  raptor_world_set_log_handler(world, NULL, NULL);
 
   if(base_uri)
     raptor_free_uri(base_uri);

@@ -9,7 +9,37 @@ ADD_TEST(NAME rdfdiff.cycle COMMAND rdfdiff -f ntriples -t ntriples
 	${CMAKE_CURRENT_SOURCE_DIR}/cycle-renamed.nt)
 ADD_TEST(NAME rdfdiff.cycle-different COMMAND ${CMAKE_COMMAND}
 	-DRDFDIFF=$<TARGET_FILE:rdfdiff> -P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
-SET_TESTS_PROPERTIES(rdfdiff.cycle rdfdiff.cycle-different PROPERTIES TIMEOUT 10)
+ADD_TEST(NAME rdfdiff.bad-from COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DBRIEF=0
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/bad-00.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-empty.nt
+	-DEXPECT_STATUS=1
+	-DEXPECT_SUBSTR=Failed\ to\ parse\ URI
+	-DFORBID_SUBSTR=rdfdiff-empty.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.bad-to COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DBRIEF=0
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-empty.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/bad-00.nt
+	-DEXPECT_STATUS=1
+	-DEXPECT_SUBSTR=Failed\ to\ parse\ URI
+	-DFORBID_SUBSTR=rdfdiff-empty.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.bad-to-uri COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DBRIEF=0
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cycle.nt
+	-DTO_FILE=
+	-DEXPECT_STATUS=2
+	-DEXPECT_SUBSTR=Failed\ to\ create\ URI
+	-DFORBID_SUBSTR=cycle.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+SET_TESTS_PROPERTIES(
+	rdfdiff.cycle rdfdiff.cycle-different
+	rdfdiff.bad-from rdfdiff.bad-to rdfdiff.bad-to-uri
+	PROPERTIES TIMEOUT 10)
 
 RAPPER_TEST(ntriples.test
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/test.nt http://librdf.org/raptor/tests/test.nt"
