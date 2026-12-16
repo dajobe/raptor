@@ -27,46 +27,75 @@
 /*
  * How rdfdiff compares two RDF graphs
  *
- * A blank node label identifies a node only within one input. For example,
- * _:a in one file might correspond to _:x in the other. Each parser builds
- * a list of distinct ground triples (no blank nodes) and a list of blank
- * nodes. For each ground triple in "to", remove its match, if any, from
- * "from". Unmatched ground triples on either side are differences.
+ * Two graphs are equal if they are isomorphic: the blank nodes of one can
+ * be renamed, one to one, so that both have exactly the same triples. The
+ * test is exact. Graph names are ignored, and duplicate triples count once.
  *
- * Each blank node keeps both incoming and outgoing arcs. The comparison
- * uses all outgoing arcs and selects one incoming arc as its owner.
- * Between two owners with blank subjects prefer the smaller predicate
- * URI. On a tie, or if either subject is named, keep the later triple.
+ * Triples with no blank nodes (ground triples) are compared directly. For
+ * each distinct one in "to", remove its match, if any, from "from". What is
+ * left on either side is a difference.
  *
- * For each blank node in "to", try unused nodes in "from" until one
- * matches. At each pair, compare the outgoing triples in both directions,
- * ignoring blank labels. Then compare one incoming triple per node (the
- * owner). If both owners have blank subjects, follow those subjects (the
- * parents) and repeat. Two paths can end together at nodes with no owner
- * or at matching owners with named subjects.
+ * A triple with a blank node is an arc of its blank subject, its blank
+ * object or both. Every arc gets an integer label that stands for all of it
+ * except the blank node at the other end. The blank nodes of both graphs
+ * are then divided into cells, such that nodes in different cells cannot
+ * correspond:
  *
- * A path can also loop. Record each pair as mutual peers before moving
- * to the parents. For example, (a,x) -> (b,y) -> (a,x) closes the same
- * cycle in both inputs. In (a,x) -> (b,x), only x has repeated, so a
- * two-node cycle cannot match a self-loop. Walking iteratively takes
- * constant stack space. Clear the peers after every attempt. Only the
- * starting pair of a successful attempt is marked as matched.
+ * 1. Start with a cell for each distinct list of arc labels.
+ *
+ * 2. Refine. For a cell W, count the arcs with each label from each node to
+ *    nodes in W. Nodes of one cell with different counts cannot correspond,
+ *    so split them up. Repeat with the new cells until nothing changes. If
+ *    a cell has more nodes from one graph than from the other, the graphs
+ *    differ.
+ *
+ * 3. Search. When a cell holds just one node from each graph, the two are
+ *    paired. If larger cells remain, take a "to" node from one and suppose
+ *    that it is paired with a "from" node of the same cell. Put the two in
+ *    a cell of their own, refine, and carry on until every cell is a pair.
+ *    If some cell becomes unbalanced, undo the splits and try the next
+ *    "from" node.
+ *
+ * When every cell is a pair and refining changes nothing, both nodes of
+ * each pair have the same arcs to both nodes of every other pair. The pairs
+ * are then the renaming required. Every "from" node that could be right is
+ * tried, so if there is a renaming, one is found.
+ *
+ * For example, a ring of six nodes and two rings of three, with the same
+ * arcs both ways round, each have one cell of six nodes that all look
+ * alike. Pairing any two nodes splits their neighbors from the rest. The
+ * neighbors are joined to each other in a ring of three but not in a ring
+ * of six, so every attempt fails and the graphs differ.
+ *
+ * Regions keep the search from repeating work. Once nodes are paired, all
+ * nodes of a cell have the same arcs to them, so paired nodes no longer
+ * matter. The unpaired "to" nodes fall into regions not joined to each
+ * other, such as separate parts of the graph or the spokes of a hub. When a
+ * whole region has been paired, the choices made in it are final: another
+ * choice would only swap it for an identical region. Failing to pair one
+ * region never means retrying another that was already finished.
+ *
+ * Differences in blank nodes
+ *
+ * Any set of nodes to report is a choice, since one changed triple can
+ * affect how every node looks. If cells become unbalanced in steps 1 or 2,
+ * stop and report the surplus nodes. These are the nodes where the first
+ * difference shows, and fixing it may reveal others. If a region cannot be
+ * paired in step 3, report all its nodes and the "from" nodes left over.
  *
  * Limitations
  *
- * This heuristic ignores graph names. Reordering triples can change the
- * selected owner and make isomorphic graphs appear different. Other
- * incoming arcs are stored but ignored when comparing the object.
+ * No method is known that is fast for every graph. The search can take time
+ * exponential in the size of a region, but only for highly symmetric graphs
+ * built so that refining cannot tell nodes apart. Most graphs need little
+ * or no search. With A arcs, sorting takes O(A log A) term comparisons and
+ * refining without search is close to that. Stack use does not depend on
+ * the graphs. Memory for a search is at worst quadratic in the number of
+ * blank nodes.
  *
- * Outgoing triples are compared as sets. Several arcs to different blank
- * objects can match the same triple, since only the object type is checked
- * for blanks. Peer assignments apply to one path at a time. The search
- * never checks that one mapping preserves every edge, so it can miss
- * differences in how nodes are connected.
- *
- * Ground triple searches can take quadratic time. For B blank nodes,
- * up to B * B candidate pairs can each require a walk of B nodes, plus
- * the cost of comparing outgoing lists at each step.
+ * Ground triple deduplication and matching take quadratic time in the
+ * number of ground triples. Blank node lookup during parsing is linear in
+ * the number of blank nodes for each triple.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -160,22 +189,77 @@ typedef struct {
   raptor_statement *statement;
   rdfdiff_blank *blank;         /* blank node at the other end, or NULL */
   int outgoing;                 /* non-zero if this node is the subject */
+  int label;                    /* same for arcs that are equal apart from
+                                 * blank; set by rdfdiff_label_arcs() */
 } rdfdiff_arc;
 
-/* Each file owns its blank nodes. The owner statement is borrowed from
- * an incoming arc. Neither parent nor peer owns the node it points to. */
+/* One entry per blank label in a file. Each file owns its blank nodes and
+ * they own their labels and arcs. Fields from index onwards are used only
+ * when matching. */
 struct rdfdiff_blank_s {
   struct rdfdiff_blank_s *next;
-  raptor_world *world;
   char *blank_id;
   rdfdiff_arc *arcs;            /* array */
   int arc_count;                /* arcs in use */
   int arc_size;                 /* arcs allocated */
-  raptor_statement *owner;       /* selected incoming triple, or NULL */
-  struct rdfdiff_blank_s *parent; /* blank subject of owner, if any */
-  struct rdfdiff_blank_s *peer;   /* temporary pairing on the current path */
+  int index;                    /* unique number across both files */
+  int is_to;                    /* non-zero if from the "to" file */
+  int position;                 /* where this is in rdfdiff_matcher nodes */
+  int cell;                     /* index of the cell holding this node */
+  int visit;                    /* temporary mark during region discovery */
+  int failed;                   /* "to" node in a region with no match */
   int matched;                  /* result: not part of a difference */
 };
+
+/* A set of nodes from both files that may correspond. Its nodes are next to
+ * each other in rdfdiff_matcher nodes, in no particular order. A cell is
+ * split by moving nodes from its end to a new cell. Undoing the splits
+ * newest first therefore only has to move the boundaries back. */
+typedef struct {
+  int start;                    /* position of the first node */
+  int size;                     /* number of nodes */
+  int to_count;                 /* number of these from the "to" file */
+  int parent;                   /* cell that this was split from */
+  int queued;                   /* non-zero if waiting to be refined with */
+} rdfdiff_cell;
+
+/* The arcs with one label from a node to the cell being refined with. */
+typedef struct {
+  int label;
+  rdfdiff_blank *blank;
+  int count;
+} rdfdiff_touch;
+
+/* One choice in the search: the "to" node being paired, its region and the
+ * "from" nodes to try. Both lists are kept in rdfdiff_matcher stack. */
+typedef struct {
+  rdfdiff_blank *blank;         /* "to" node to pair */
+  int cell_count;               /* number of cells before the choice */
+  int region;                   /* stack index of the region, up to... */
+  int candidates;               /* ...the "from" nodes to try, up to... */
+  int end;                      /* ...here */
+  int next_candidate;           /* stack index of the next one to try */
+  int next_region;              /* stack index of region nodes to check */
+} rdfdiff_frame;
+
+/* Working state for matching the blank nodes of two files. It owns the
+ * arrays and borrows the nodes. */
+typedef struct {
+  rdfdiff_blank **nodes;        /* all nodes of both files, grouped by cell */
+  int node_count;
+  rdfdiff_cell *cells;          /* room for one per node */
+  int cell_count;
+  int unbalanced;               /* non-zero if a cell has unequal sides */
+  int *queue;                   /* circular; cells to refine with */
+  int queue_first;
+  int queue_count;
+  rdfdiff_touch *touches;       /* room for every arc between blanks */
+  rdfdiff_frame *frames;        /* choices made; room for one per node */
+  int frame_count;
+  rdfdiff_blank **stack;        /* lists for the frames */
+  int stack_count;
+  int stack_size;
+} rdfdiff_matcher;
 
 /* Each input owns its name, parser and lists. Both borrow the same world. */
 typedef struct {
@@ -188,6 +272,7 @@ typedef struct {
   rdfdiff_link *last;           /* append position during parsing only */
   rdfdiff_blank *first_blank;   /* blank nodes in order of discovery */
   rdfdiff_blank *last_blank;    /* tail for appending new labels */
+  int blank_count;              /* number of blank nodes */
   int statement_count;
   int error_count;              /* parser and storage errors */
   int warning_count;
@@ -209,10 +294,8 @@ static rdfdiff_file* rdfdiff_new_file(raptor_world* world, const unsigned char *
 static void rdfdiff_free_file(rdfdiff_file* file);
 
 static rdfdiff_blank *rdfdiff_find_blank(rdfdiff_blank *first, char *blank_id);
-static rdfdiff_blank *rdfdiff_new_blank(raptor_world *world, char *blank_id);
+static rdfdiff_blank *rdfdiff_new_blank(char *blank_id);
 static void rdfdiff_free_blank(rdfdiff_blank *blank);
-
-static int rdfdiff_blank_equals(rdfdiff_blank *b1, rdfdiff_blank *b2);
 
 static void rdfdiff_log_handler(void *data, raptor_log_message *message);
 
@@ -288,13 +371,12 @@ rdfdiff_free_file(rdfdiff_file* file)
 /* Allocate an unlinked blank node with a private copy of its local ID.
  * Return NULL on allocation failure. */
 static rdfdiff_blank *
-rdfdiff_new_blank(raptor_world* world, char *blank_id) 
+rdfdiff_new_blank(char *blank_id)
 {
   rdfdiff_blank *blank = RAPTOR_CALLOC(rdfdiff_blank*, 1, sizeof(*blank));
 
   if(blank) {
     size_t blank_id_len = strlen(blank_id);
-    blank->world = world;
     blank->blank_id = RAPTOR_MALLOC(char*, blank_id_len + 1);
     if(!blank->blank_id) {
       rdfdiff_free_blank(blank);
@@ -328,130 +410,646 @@ rdfdiff_free_blank(rdfdiff_blank *blank)
 }
 
 
-/* Return 1 for matching triples, 0 for a mismatch or a NULL statement.
- * Ignore graph names and compare non-blank terms with raptor_term_equals()
- * (including case-insensitive literal language tags). Two blanks in the
- * same position match regardless of label. */
+/* qsort() callback for an array of arc pointers. Order arcs by everything
+ * except any blank node at the other end. */
 static int
-rdfdiff_statement_equals(raptor_world *world, const raptor_statement *s1, const raptor_statement *s2)
+rdfdiff_arc_compare(const void *p1, const void *p2)
 {
-  int rv = 0;
-  
-  if(!s1 || !s2)
-    return 0;
+  const rdfdiff_arc *a1 = *(rdfdiff_arc* const*)p1;
+  const rdfdiff_arc *a2 = *(rdfdiff_arc* const*)p2;
+  int d;
 
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-  fprintf(stderr, "(rdfdiff_statement_equals) Comparing ");
-  raptor_statement_print_as_ntriples(s1, stderr);
-  fprintf(stderr, " to ");
-  raptor_statement_print_as_ntriples(s2, stderr);
-#endif
+  if(a1->outgoing != a2->outgoing)
+    return a1->outgoing - a2->outgoing;
 
-  if(s1->subject->type != s2->subject->type) {
-    rv = 0;
-    goto done;
-  }
+  if(!a1->blank != !a2->blank)
+    return a1->blank ? -1 : 1;
 
-  if(s1->subject->type != RAPTOR_TERM_TYPE_BLANK &&
-     !raptor_term_equals(s1->subject, s2->subject)) {
-    rv = 0;
-    goto done;
-  }
+  d = raptor_term_compare(a1->statement->predicate, a2->statement->predicate);
+  if(d || a1->blank)
+    return d;
 
-  if(!raptor_term_equals(s1->predicate, s2->predicate)) {
-    rv = 0;
-    goto done;
-  }
-  
-  if(s1->object->type != s2->object->type) {
-    rv = 0;
-    goto done;
-  }
-  
-  if(s1->object->type != RAPTOR_TERM_TYPE_BLANK &&
-     !raptor_term_equals(s1->object, s2->object)) {
-    rv = 0;
-    goto done;
-  }
-
-  rv = 1;
-  done:
-
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-  fprintf(stderr, " : %s\n", (rv ? "equal" : "not equal"));
-#endif
-  return rv;
+  if(a1->outgoing)
+    return raptor_term_compare(a1->statement->object, a2->statement->object);
+  return raptor_term_compare(a1->statement->subject, a2->statement->subject);
 }
 
 
-/* Return true if every outgoing triple of b1 has a match in b2. Matches
- * are reusable. Check the reverse direction separately to catch extra
- * properties on b2. */
+/* qsort() callback for the labelled arcs of one node. Return 0 only for
+ * duplicate triples. */
 static int
-rdfdiff_blank_contents_subset(const rdfdiff_blank *b1, const rdfdiff_blank *b2)
+rdfdiff_arc_label_compare(const void *p1, const void *p2)
+{
+  const rdfdiff_arc *a1 = (const rdfdiff_arc*)p1;
+  const rdfdiff_arc *a2 = (const rdfdiff_arc*)p2;
+
+  if(a1->label != a2->label)
+    return a1->label - a2->label;
+
+  return a1->blank ? a1->blank->index - a2->blank->index : 0;
+}
+
+
+/* qsort() callback for an array of node pointers. Return 0 if the nodes
+ * have the same list of arc labels. */
+static int
+rdfdiff_blank_compare(const void *p1, const void *p2)
+{
+  const rdfdiff_blank *b1 = *(rdfdiff_blank* const*)p1;
+  const rdfdiff_blank *b2 = *(rdfdiff_blank* const*)p2;
+  int i;
+
+  if(b1->arc_count != b2->arc_count)
+    return b1->arc_count - b2->arc_count;
+
+  for(i = 0; i < b1->arc_count; i++)
+    if(b1->arcs[i].label != b2->arcs[i].label)
+      return b1->arcs[i].label - b2->arcs[i].label;
+
+  return 0;
+}
+
+
+/* qsort() callback to bring together touches for the same label and node. */
+static int
+rdfdiff_touch_label_compare(const void *p1, const void *p2)
+{
+  const rdfdiff_touch *t1 = (const rdfdiff_touch*)p1;
+  const rdfdiff_touch *t2 = (const rdfdiff_touch*)p2;
+
+  if(t1->label != t2->label)
+    return t1->label - t2->label;
+
+  return t1->blank->index - t2->blank->index;
+}
+
+
+/* qsort() callback to order touches by cell and then by count. */
+static int
+rdfdiff_touch_count_compare(const void *p1, const void *p2)
+{
+  const rdfdiff_touch *t1 = (const rdfdiff_touch*)p1;
+  const rdfdiff_touch *t2 = (const rdfdiff_touch*)p2;
+
+  if(t1->blank->cell != t2->blank->cell)
+    return t1->blank->cell - t2->blank->cell;
+
+  return t1->count - t2->count;
+}
+
+
+/* Label the arcs of all nodes, then sort the arcs of each node and remove
+ * duplicate triples. Return 0 on success. */
+static int
+rdfdiff_label_arcs(rdfdiff_matcher *m)
+{
+  rdfdiff_arc **arcs;
+  size_t count = 0;
+  size_t n = 0;
+  int label = 0;
+  int i, j;
+
+  for(i = 0; i < m->node_count; i++)
+    count += m->nodes[i]->arc_count;
+
+  arcs = RAPTOR_CALLOC(rdfdiff_arc**, count, sizeof(*arcs));
+  if(!arcs)
+    return 1;
+
+  for(i = 0; i < m->node_count; i++)
+    for(j = 0; j < m->nodes[i]->arc_count; j++)
+      arcs[n++] = &m->nodes[i]->arcs[j];
+
+  qsort(arcs, count, sizeof(*arcs), rdfdiff_arc_compare);
+  for(n = 0; n < count; n++) {
+    if(n && rdfdiff_arc_compare(&arcs[n - 1], &arcs[n]))
+      label++;
+    arcs[n]->label = label;
+  }
+  RAPTOR_FREE(rdfdiff_arc**, arcs);
+
+  for(i = 0; i < m->node_count; i++) {
+    rdfdiff_blank *blank = m->nodes[i];
+    int kept = 0;
+
+    qsort(blank->arcs, blank->arc_count, sizeof(*blank->arcs),
+          rdfdiff_arc_label_compare);
+    for(j = 0; j < blank->arc_count; j++) {
+      if(kept &&
+         !rdfdiff_arc_label_compare(&blank->arcs[kept - 1], &blank->arcs[j]))
+        raptor_free_statement(blank->arcs[j].statement);
+      else
+        blank->arcs[kept++] = blank->arcs[j];
+    }
+    blank->arc_count = kept;
+  }
+
+  return 0;
+}
+
+
+/* Add a cell to the queue of cells to refine with, if not already there. */
+static void
+rdfdiff_queue_cell(rdfdiff_matcher *m, int cell)
+{
+  if(m->cells[cell].queued)
+    return;
+
+  m->cells[cell].queued = 1;
+  m->queue[(m->queue_first + m->queue_count++) % m->node_count] = cell;
+}
+
+
+/* Remove and return the oldest cell in the queue, which must not be empty. */
+static int
+rdfdiff_unqueue_cell(rdfdiff_matcher *m)
+{
+  int cell = m->queue[m->queue_first];
+
+  m->queue_first = (m->queue_first + 1) % m->node_count;
+  m->queue_count--;
+  m->cells[cell].queued = 0;
+  return cell;
+}
+
+
+/* Make a new cell from a range of the node array. Return its index. */
+static int
+rdfdiff_new_cell(rdfdiff_matcher *m, int start, int size, int parent)
+{
+  int index = m->cell_count++;
+  rdfdiff_cell *cell = &m->cells[index];
+  int i;
+
+  cell->start = start;
+  cell->size = size;
+  cell->to_count = 0;
+  cell->parent = parent;
+  cell->queued = 0;
+
+  for(i = start; i < start + size; i++) {
+    m->nodes[i]->position = i;
+    m->nodes[i]->cell = index;
+    cell->to_count += m->nodes[i]->is_to;
+  }
+
+  if(cell->to_count * 2 != size)
+    m->unbalanced = 1;
+
+  return index;
+}
+
+
+/* Split the last nodes of a cell into a new cell. Return its index. */
+static int
+rdfdiff_split_cell(rdfdiff_matcher *m, int parent, int size)
+{
+  rdfdiff_cell *cell = &m->cells[parent];
+  int index;
+
+  cell->size -= size;
+  index = rdfdiff_new_cell(m, cell->start + cell->size, size, parent);
+  cell->to_count -= m->cells[index].to_count;
+  return index;
+}
+
+
+/* Undo the newest splits until cell_count cells are left. Those cells must
+ * have been balanced and fully refined, so the queue can be dropped. */
+static void
+rdfdiff_undo_splits(rdfdiff_matcher *m, int cell_count)
+{
+  while(m->queue_count)
+    rdfdiff_unqueue_cell(m);
+
+  while(m->cell_count > cell_count) {
+    rdfdiff_cell *cell = &m->cells[--m->cell_count];
+    int i;
+
+    for(i = cell->start; i < cell->start + cell->size; i++)
+      m->nodes[i]->cell = cell->parent;
+    m->cells[cell->parent].size += cell->size;
+    m->cells[cell->parent].to_count += cell->to_count;
+  }
+
+  m->unbalanced = 0;
+}
+
+
+/* Move a node to another position in its cell. */
+static void
+rdfdiff_move_node(rdfdiff_matcher *m, rdfdiff_blank *blank, int position)
+{
+  rdfdiff_blank *other = m->nodes[position];
+
+  m->nodes[blank->position] = other;
+  other->position = blank->position;
+  m->nodes[position] = blank;
+  blank->position = position;
+}
+
+
+/* Split one cell by the counts in touches, which are for different nodes of
+ * that cell in increasing order of count. Other nodes have a count of 0.
+ * Queue the new cells. If the cell was not already queued, the largest part
+ * can be left out: counts for the whole cell are known to agree, so the
+ * other parts determine it. This is what keeps refining fast. */
+static void
+rdfdiff_split_by_count(rdfdiff_matcher *m, const rdfdiff_touch *touches,
+                       int count)
+{
+  int parent = touches[0].blank->cell;
+  int end = m->cells[parent].start + m->cells[parent].size;
+  int first_new = m->cell_count;
+  int largest = parent;
+  int i;
+
+  for(i = count - 1; i >= 0; i--)
+    rdfdiff_move_node(m, touches[i].blank, --end);
+
+  /* Split from the end, leaving the nodes with the lowest count. */
+  while(count) {
+    int size = 1;
+
+    while(size < count &&
+          touches[count - 1 - size].count == touches[count - 1].count)
+      size++;
+    if(size == m->cells[parent].size)
+      break;
+    rdfdiff_split_cell(m, parent, size);
+    count -= size;
+  }
+
+  if(m->cells[parent].queued)
+    largest = -1;
+  else {
+    for(i = first_new; i < m->cell_count; i++)
+      if(m->cells[i].size > m->cells[largest].size)
+        largest = i;
+    if(largest != parent)
+      rdfdiff_queue_cell(m, parent);
+  }
+  for(i = first_new; i < m->cell_count; i++)
+    if(i != largest)
+      rdfdiff_queue_cell(m, i);
+}
+
+
+/* Split cells until all nodes in each cell have the same number of arcs
+ * with each label to every cell. Stop early, leaving m->unbalanced set, if
+ * some cell gets more nodes from one file than from the other. */
+static void
+rdfdiff_refine(rdfdiff_matcher *m)
+{
+  while(m->queue_count && !m->unbalanced) {
+    const rdfdiff_cell *cell = &m->cells[rdfdiff_unqueue_cell(m)];
+    rdfdiff_touch *touches = m->touches;
+    int touch_count = 0;
+    int count = 0;
+    int i, j;
+
+    /* Collect the nodes at the other ends of the arcs of this cell. */
+    for(i = cell->start; i < cell->start + cell->size; i++) {
+      const rdfdiff_blank *blank = m->nodes[i];
+
+      for(j = 0; j < blank->arc_count; j++) {
+        if(!blank->arcs[j].blank)
+          continue;
+        touches[touch_count].label = blank->arcs[j].label;
+        touches[touch_count].blank = blank->arcs[j].blank;
+        touches[touch_count].count = 1;
+        touch_count++;
+      }
+    }
+
+    /* Merge those for the same label and node by adding the counts. */
+    qsort(touches, touch_count, sizeof(*touches), rdfdiff_touch_label_compare);
+    for(i = 0; i < touch_count; i++) {
+      if(count &&
+         !rdfdiff_touch_label_compare(&touches[count - 1], &touches[i]))
+        touches[count - 1].count++;
+      else
+        touches[count++] = touches[i];
+    }
+
+    /* For each label, split each cell that was reached. */
+    for(i = 0; i < count && !m->unbalanced; i = j) {
+      int first, last;
+
+      for(j = i + 1; j < count && touches[j].label == touches[i].label; j++)
+        ;
+      qsort(&touches[i], j - i, sizeof(*touches), rdfdiff_touch_count_compare);
+
+      for(first = i; first < j; first = last) {
+        int reached = touches[first].blank->cell;
+
+        for(last = first + 1;
+            last < j && touches[last].blank->cell == reached;
+            last++)
+          ;
+        rdfdiff_split_by_count(m, &touches[first], last - first);
+      }
+    }
+  }
+}
+
+
+/* Return 1 if a node is in a cell with one node from each file. */
+static int
+rdfdiff_is_paired(const rdfdiff_matcher *m, const rdfdiff_blank *blank)
+{
+  return m->cells[blank->cell].size == 2;
+}
+
+
+/* Add a node to the lists for the newest frame. Return 0 on success. */
+static int
+rdfdiff_push_node(rdfdiff_matcher *m, rdfdiff_blank *blank)
+{
+  if(m->stack_count == m->stack_size) {
+    int size = m->stack_size * 2;
+    rdfdiff_blank **stack = RAPTOR_REALLOC(rdfdiff_blank**, m->stack,
+                                           size * sizeof(*stack));
+    if(!stack)
+      return 1;
+
+    m->stack = stack;
+    m->stack_size = size;
+  }
+
+  m->stack[m->stack_count++] = blank;
+  return 0;
+}
+
+
+/* Start a choice for an unpaired "to" node. Its region is every "to" node
+ * that can be reached from it through unpaired nodes. Choose a node in the
+ * region from the smallest cell to minimize branching; the candidates are
+ * the "from" nodes in that cell. Return 0 on success. */
+static int
+rdfdiff_push_frame(rdfdiff_matcher *m, rdfdiff_blank *blank)
+{
+  rdfdiff_frame *frame = &m->frames[m->frame_count++];
+  const rdfdiff_cell *cell;
+  rdfdiff_blank *best = blank;
+  int i, j;
+
+  frame->cell_count = m->cell_count;
+  frame->region = m->stack_count;
+
+  if(rdfdiff_push_node(m, blank))
+    return 1;
+  blank->visit = 1;
+  for(i = frame->region; i < m->stack_count; i++) {
+    const rdfdiff_blank *reached = m->stack[i];
+
+    for(j = 0; j < reached->arc_count; j++) {
+      rdfdiff_blank *other = reached->arcs[j].blank;
+
+      if(!other || other->visit || rdfdiff_is_paired(m, other))
+        continue;
+      if(rdfdiff_push_node(m, other)) {
+        for(i = frame->region; i < m->stack_count; i++)
+          m->stack[i]->visit = 0;
+        return 1;
+      }
+      other->visit = 1;
+    }
+  }
+
+  for(i = frame->region; i < m->stack_count; i++) {
+    rdfdiff_blank *node = m->stack[i];
+
+    node->visit = 0;
+    if(m->cells[node->cell].size < m->cells[best->cell].size)
+      best = node;
+  }
+
+  frame->blank = best;
+  cell = &m->cells[best->cell];
+  frame->candidates = m->stack_count;
+  for(i = cell->start; i < cell->start + cell->size; i++)
+    if(!m->nodes[i]->is_to && rdfdiff_push_node(m, m->nodes[i]))
+      return 1;
+
+  frame->end = m->stack_count;
+  frame->next_candidate = frame->candidates;
+  frame->next_region = frame->region;
+  return 0;
+}
+
+
+/* Put two nodes of the same larger cell in a cell of their own and refine. */
+static void
+rdfdiff_pair_nodes(rdfdiff_matcher *m, rdfdiff_blank *b1, rdfdiff_blank *b2)
+{
+  int parent = b1->cell;
+  int end = m->cells[parent].start + m->cells[parent].size;
+
+  rdfdiff_move_node(m, b1, end - 1);
+  rdfdiff_move_node(m, b2, end - 2);
+  rdfdiff_queue_cell(m, rdfdiff_split_cell(m, parent, 2));
+  rdfdiff_refine(m);
+}
+
+
+/* Search for a way to pair all the nodes in the region of an unpaired "to"
+ * node. On success the region is left paired. If there is no way, undo
+ * everything and mark the nodes of the region as failed. Frames stand in
+ * for recursion. Return 0 unless out of memory. */
+static int
+rdfdiff_match_region(rdfdiff_matcher *m, rdfdiff_blank *blank)
+{
+  int try_next = 1;             /* newest frame needs another candidate */
+  int i;
+
+  if(rdfdiff_push_frame(m, blank))
+    return 1;
+
+  while(m->frame_count) {
+    rdfdiff_frame *frame = &m->frames[m->frame_count - 1];
+
+    if(try_next) {
+      rdfdiff_undo_splits(m, frame->cell_count);
+
+      if(frame->next_candidate < frame->end) {
+        rdfdiff_pair_nodes(m, frame->blank, m->stack[frame->next_candidate++]);
+        frame->next_region = frame->region;
+        try_next = m->unbalanced;
+        continue;
+      }
+
+      /* No candidate works, so the choice before this one was wrong. */
+      if(m->frame_count == 1)
+        for(i = frame->region; i < frame->candidates; i++)
+          m->stack[i]->failed = 1;
+    } else {
+      /* Pair what is left of this region, one smaller region at a time. */
+      while(frame->next_region < frame->candidates &&
+            rdfdiff_is_paired(m, m->stack[frame->next_region]))
+        frame->next_region++;
+
+      if(frame->next_region < frame->candidates) {
+        if(rdfdiff_push_frame(m, m->stack[frame->next_region]))
+          return 1;
+        try_next = 1;
+        continue;
+      }
+    }
+
+    /* This region is finished, with or without success. */
+    m->stack_count = frame->region;
+    m->frame_count--;
+  }
+
+  return 0;
+}
+
+
+/* Mark as many nodes in each cell as matched as there are on both sides,
+ * leaving out "to" nodes in failed regions. The rest are differences. */
+static void
+rdfdiff_mark_matched(rdfdiff_matcher *m)
 {
   int i, j;
 
-  for(i = 0; i < b1->arc_count; i++) {
-    if(!b1->arcs[i].outgoing)
-      continue;
-    for(j = 0; j < b2->arc_count; j++)
-      if(b2->arcs[j].outgoing &&
-         rdfdiff_statement_equals(b1->world, b1->arcs[i].statement,
-                                  b2->arcs[j].statement))
-        break;
-    if(j == b2->arc_count)
-      return 0;
+  for(i = 0; i < m->cell_count; i++) {
+    const rdfdiff_cell *cell = &m->cells[i];
+    int to_left = 0;
+    int from_left = 0;
+
+    for(j = cell->start; j < cell->start + cell->size; j++) {
+      if(!m->nodes[j]->is_to)
+        from_left++;
+      else if(!m->nodes[j]->failed)
+        to_left++;
+    }
+    if(to_left > from_left)
+      to_left = from_left;
+    else
+      from_left = to_left;
+
+    for(j = cell->start; j < cell->start + cell->size; j++) {
+      rdfdiff_blank *blank = m->nodes[j];
+
+      if(!blank->is_to)
+        blank->matched = (from_left-- > 0);
+      else if(!blank->failed)
+        blank->matched = (to_left-- > 0);
+    }
   }
-  return 1;
 }
 
 
-/* Compare two non-NULL nodes from different files with all peers clear.
- * Return 1 for a match and 0 otherwise. Clear all temporary pairings on
- * either outcome. Only main() reserves a match for the rest of the search. */
+/* Allocate the arrays and make the first cells from the nodes of two files.
+ * There must be at least one node. Return 0 on success. On failure, the
+ * caller still has to call rdfdiff_free_matcher(). */
 static int
-rdfdiff_blank_equals(rdfdiff_blank *b1, rdfdiff_blank *b2)
+rdfdiff_init_matcher(rdfdiff_matcher *m, rdfdiff_file *from, rdfdiff_file *to)
 {
-  rdfdiff_blank *start = b1;
-  int equal = 0;
+  size_t arc_count = 0;
+  rdfdiff_blank *blank;
+  int start = 0;
+  int i;
 
-  while(1) {
-    /* Revisiting either node requires the original pairing on both sides. */
-    if(b1->peer || b2->peer) {
-      equal = (b1->peer == b2 && b2->peer == b1);
-      break;
-    }
-    if(!rdfdiff_blank_contents_subset(b1, b2) ||
-       !rdfdiff_blank_contents_subset(b2, b1))
-      break;
+  memset(m, 0, sizeof(*m));
+  m->node_count = from->blank_count + to->blank_count;
+  m->stack_size = m->node_count;
+  m->nodes = RAPTOR_CALLOC(rdfdiff_blank**, m->node_count, sizeof(*m->nodes));
+  m->cells = RAPTOR_CALLOC(rdfdiff_cell*, m->node_count, sizeof(*m->cells));
+  m->queue = RAPTOR_CALLOC(int*, m->node_count, sizeof(*m->queue));
+  m->frames = RAPTOR_CALLOC(rdfdiff_frame*, m->node_count, sizeof(*m->frames));
+  m->stack = RAPTOR_CALLOC(rdfdiff_blank**, m->stack_size, sizeof(*m->stack));
+  if(!m->nodes || !m->cells || !m->queue || !m->frames || !m->stack)
+    return 1;
 
-    /* A node with no incoming arc can only match another such node. */
-    if(!b1->owner || !b2->owner) {
-      equal = (!b1->owner && !b2->owner);
-      break;
-    }
-    if(!rdfdiff_statement_equals(b1->world, b1->owner, b2->owner))
-      break;
-    /* A named subject ends the path. Its URI was compared above. */
-    if(!b1->parent || !b2->parent) {
-      equal = (!b1->parent && !b2->parent);
-      break;
-    }
+  i = 0;
+  for(blank = from->first_blank; blank; blank = blank->next)
+    m->nodes[i++] = blank;
+  for(blank = to->first_blank; blank; blank = blank->next) {
+    blank->is_to = 1;
+    m->nodes[i++] = blank;
+  }
+  for(i = 0; i < m->node_count; i++)
+    m->nodes[i]->index = i;
 
-    b1->peer = b2;
-    b2->peer = b1;
-    b1 = b1->parent;
-    b2 = b2->parent;
+  if(rdfdiff_label_arcs(m))
+    return 1;
+
+  for(i = 0; i < m->node_count; i++)
+    arc_count += m->nodes[i]->arc_count;
+  m->touches = RAPTOR_CALLOC(rdfdiff_touch*, arc_count, sizeof(*m->touches));
+  if(!m->touches)
+    return 1;
+
+  qsort(m->nodes, m->node_count, sizeof(*m->nodes), rdfdiff_blank_compare);
+  for(i = 1; i <= m->node_count; i++) {
+    if(i == m->node_count ||
+       rdfdiff_blank_compare(&m->nodes[i - 1], &m->nodes[i])) {
+      rdfdiff_queue_cell(m, rdfdiff_new_cell(m, start, i - start, -1));
+      start = i;
+    }
   }
 
-  /* Only paired nodes have to be revisited, and each has a parent.
-   * Clearing each pair as we go also stops this walk on a cycle. */
-  for(b1 = start; b1->peer; b1 = b1->parent) {
-    b1->peer->peer = NULL;
-    b1->peer = NULL;
+  return 0;
+}
+
+
+/* Free the arrays of a matcher but not the nodes. */
+static void
+rdfdiff_free_matcher(rdfdiff_matcher *m)
+{
+  if(m->nodes)
+    RAPTOR_FREE(rdfdiff_blank**, m->nodes);
+  if(m->cells)
+    RAPTOR_FREE(rdfdiff_cell*, m->cells);
+  if(m->queue)
+    RAPTOR_FREE(int*, m->queue);
+  if(m->touches)
+    RAPTOR_FREE(rdfdiff_touch*, m->touches);
+  if(m->frames)
+    RAPTOR_FREE(rdfdiff_frame*, m->frames);
+  if(m->stack)
+    RAPTOR_FREE(rdfdiff_blank**, m->stack);
+}
+
+
+/* Match the blank nodes of two files and set matched on each node. All of
+ * them are matched if and only if the triples with blank nodes are
+ * isomorphic. In brief mode, stop at the first region that has no match.
+ * Return 0 on success or 1 if out of memory. */
+static int
+rdfdiff_match_blanks(rdfdiff_file *from, rdfdiff_file *to)
+{
+  rdfdiff_matcher matcher;
+  rdfdiff_blank *blank;
+  int rv;
+
+  if(!from->blank_count && !to->blank_count)
+    return 0;
+
+  rv = rdfdiff_init_matcher(&matcher, from, to);
+  if(!rv) {
+    rdfdiff_refine(&matcher);
+
+    if(!matcher.unbalanced) {
+      for(blank = to->first_blank; blank && !rv; blank = blank->next) {
+        if(blank->failed || rdfdiff_is_paired(&matcher, blank))
+          continue;
+        rv = rdfdiff_match_region(&matcher, blank);
+        if(brief && blank->failed)
+          break;
+      }
+    }
+
+    rdfdiff_mark_matched(&matcher);
   }
-  return equal;
+  rdfdiff_free_matcher(&matcher);
+
+  if(rv)
+    fprintf(stderr, "%s: Internal Error\n", program);
+
+  return rv;
 }
 
 
@@ -544,8 +1142,9 @@ rdfdiff_lookup_blank(rdfdiff_file* file, char *blank_id)
   rdfdiff_blank *rv_blank = rdfdiff_find_blank(file->first_blank, blank_id);
   
   if(!rv_blank) {
-    rv_blank = rdfdiff_new_blank(file->world, blank_id);
+    rv_blank = rdfdiff_new_blank(blank_id);
     if(rv_blank) {
+      file->blank_count++;
 
       if(!file->first_blank) {
         file->first_blank = rv_blank;
@@ -563,7 +1162,8 @@ rdfdiff_lookup_blank(rdfdiff_file* file, char *blank_id)
 
 
 /* Append a copy of a triple to the arcs of a blank node. other is the
- * blank node at the other end, or NULL. Return 0 on success. */
+ * blank node at the other end, or NULL. Duplicates are removed later by
+ * rdfdiff_label_arcs(). Return 0 on success. */
 static int
 rdfdiff_add_arc(rdfdiff_blank *blank, raptor_statement *statement,
                 rdfdiff_blank *other, int outgoing)
@@ -588,12 +1188,7 @@ rdfdiff_add_arc(rdfdiff_blank *blank, raptor_statement *statement,
 
   arc->blank = other;
   arc->outgoing = outgoing;
-  /* Preserve the owner selection used by the parent walk. */
-  if(!outgoing && (!other || !blank->parent ||
-      raptor_term_compare(blank->owner->predicate, statement->predicate) >= 0)) {
-    blank->owner = arc->statement;
-    blank->parent = other;
-  }
+  arc->label = 0;
   blank->arc_count++;
 
   return 0;
@@ -645,7 +1240,8 @@ rdfdiff_add_statement(rdfdiff_file* file, raptor_statement *statement)
 }
 
 
-/* Find a ground triple or return NULL. On a match, optionally supply
+/* Find a ground triple, ignoring graph names, or return NULL. Literal
+ * language tags match regardless of case. On a match, optionally supply
  * its predecessor so the caller can unlink it without a second search. */
 static rdfdiff_link*
 rdfdiff_statement_find(rdfdiff_file* file, const raptor_statement *statement,
@@ -655,7 +1251,7 @@ rdfdiff_statement_find(rdfdiff_file* file, const raptor_statement *statement,
   rdfdiff_link* cur = file->first;
   
   while(cur) {
-    if(rdfdiff_statement_equals(file->world, cur->statement, statement)) {
+    if(raptor_statement_equals(cur->statement, statement)) {
       if(prev_p)
         *prev_p=prev;
       return cur;
@@ -740,7 +1336,7 @@ rdfdiff_collect_statements(void *user_data, raptor_statement *statement)
 /* Parse both inputs, match ground triples and blank nodes, and report
  * differences. Exit 0 if no difference was detected, 2 for URI or
  * parser setup failure, and 1 for differences, help, usage errors,
- * world initialization failure or parse failure. */
+ * world initialization failure, parse failure or lack of memory. */
 int
 main(int argc, char *argv[]) 
 {
@@ -935,6 +1531,10 @@ main(int argc, char *argv[])
     }
   }
 
+  if(rdfdiff_match_blanks(from_file, to_file)) {
+    rv = 1;
+    goto exit;
+  }
 
   /* Compare triples with no blank nodes */
   cur = to_file->first;
@@ -970,39 +1570,18 @@ main(int argc, char *argv[])
   }
 
   
-  /* Reserve the first unused candidate that matches each blank node.
-   * The peer links from each trial have already been cleared. */
+  /* Report the "to" blank nodes that had no match. */
   b1 = to_file->first_blank;
   while(b1) {
 
-    rdfdiff_blank *b2 = from_file->first_blank;
-
-    while(b2) {
-
-      if(!b2->matched && rdfdiff_blank_equals(b1, b2)) {
-        b1->matched = 1;
-        b2->matched = 1;
-        break;
-      }
-      
-      b2 = b2->next;
-      
-    }
-
-    if(b2 == 0) {
+    if(!b1->matched) {
       if(!brief) {        
-#if 0
-        fprintf(stderr, "<    ");
-        raptor_statement_print_as_ntriples(b1->owner, stderr);
-        fprintf(stderr, "\n");
-#else
         if(emit_from_header) {
           fprintf(stderr, "Statements in %s but not in %s\n",  to_file->name, from_file->name);
           emit_from_header = 0;
         }
 
         fprintf(stderr, "<    anonymous node %s\n", b1->blank_id);
-#endif        
       }
       
       to_file->difference_count++;
@@ -1040,17 +1619,11 @@ main(int argc, char *argv[])
 
       if(!blank->matched) {
         if(!brief) {
-#if 0          
-          fprintf(stderr, ">    ");
-          raptor_statement_print_as_ntriples(blank->owner, stderr);
-          fprintf(stderr, "\n");
-#else
           if(emit_to_header) {
             fprintf(stderr, "Statements in %s but not in %s\n",  from_file->name, to_file->name);
             emit_to_header = 0;
           }
           fprintf(stderr, ">    anonymous node %s\n", blank->blank_id);
-#endif          
         }
         from_file->difference_count++;
       }

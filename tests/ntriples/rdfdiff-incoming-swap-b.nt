@@ -1,0 +1,4 @@
+_:x <http://example.org/p> _:y .
+_:x <http://example.org/q> _:w .
+_:z <http://example.org/p> _:w .
+_:z <http://example.org/q> _:y .

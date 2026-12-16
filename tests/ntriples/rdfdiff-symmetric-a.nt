@@ -1,0 +1,6 @@
+_:b3 <http://example.org/p> _:b2 .
+_:b2 <http://example.org/p> _:b2 .
+_:b2 <http://example.org/p> _:b4 .
+_:b4 <http://example.org/p> _:b5 .
+_:b5 <http://example.org/p> _:b5 .
+_:b5 <http://example.org/p> _:b3 .

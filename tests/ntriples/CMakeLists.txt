@@ -44,16 +44,80 @@ ADD_TEST(NAME rdfdiff.bad-to-uri COMMAND ${CMAKE_COMMAND}
 	-DEXPECT_SUBSTR=Failed\ to\ create\ URI
 	-DFORBID_SUBSTR=cycle.nt
 	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.reordered COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-reordered-a.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-reordered-b.nt)
+ADD_TEST(NAME rdfdiff.reordered-rev COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-reordered-b.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-reordered-a.nt)
+ADD_TEST(NAME rdfdiff.named-subject-missing COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-reordered-a.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-named-subject-missing.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.incoming-swap COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-incoming-swap-a.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-incoming-swap-b.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.anchored-cycle COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-anchored-loops.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-anchored-cycle.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.outgoing-swap COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-outgoing-swap-a.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-outgoing-swap-b.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
 ADD_TEST(NAME rdfdiff.ground-nul COMMAND ${CMAKE_COMMAND}
 	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
 	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-nul-a.nt
 	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-nul-b.nt
 	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.symmetric COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-symmetric-a.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-symmetric-b.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.ring-renamed COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ring.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ring-renamed.nt)
+ADD_TEST(NAME rdfdiff.ring-triangles COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ring.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-triangles.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.ring-triangles-rev COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-triangles.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-ring.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.prism-bipartite COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DFROM_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-prism.nt
+	-DTO_FILE=${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-bipartite.nt
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff.cmake)
+ADD_TEST(NAME rdfdiff.backtrack COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-backtrack-a.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-backtrack-b.nt)
+ADD_TEST(NAME rdfdiff.backtrack-rev COMMAND rdfdiff -f ntriples -t ntriples
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-backtrack-b.nt
+	${CMAKE_CURRENT_SOURCE_DIR}/rdfdiff-backtrack-a.nt)
+ADD_TEST(NAME rdfdiff.hub COMMAND ${CMAKE_COMMAND}
+	-DRDFDIFF=$<TARGET_FILE:rdfdiff>
+	-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
+	-P ${CMAKE_CURRENT_SOURCE_DIR}/check-rdfdiff-hub.cmake)
 SET_TESTS_PROPERTIES(
 	rdfdiff.cycle rdfdiff.cycle-different
 	rdfdiff.ground-lang rdfdiff.brief-from-only
 	rdfdiff.bad-from rdfdiff.bad-to rdfdiff.bad-to-uri
-	rdfdiff.ground-nul
+	rdfdiff.reordered rdfdiff.reordered-rev
+	rdfdiff.named-subject-missing rdfdiff.incoming-swap
+	rdfdiff.anchored-cycle rdfdiff.outgoing-swap
+	rdfdiff.ground-nul rdfdiff.symmetric rdfdiff.hub
+	rdfdiff.ring-renamed rdfdiff.ring-triangles rdfdiff.ring-triangles-rev
+	rdfdiff.prism-bipartite rdfdiff.backtrack rdfdiff.backtrack-rev
 	PROPERTIES TIMEOUT 10)
 
 RAPPER_TEST(ntriples.test

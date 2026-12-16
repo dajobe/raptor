@@ -62,11 +62,20 @@ BASE_URI=http://librdf.org/raptor/tests/
 
 EXTRA_DIST = \
 	CMakeLists.txt \
-	check-rdfdiff.cmake \
+	check-rdfdiff.cmake check-rdfdiff-hub.cmake \
 	cycle.nt cycle-renamed.nt cycle-different.nt \
 	rdfdiff-empty.nt \
 	rdfdiff-ground-from.nt rdfdiff-ground-to.nt rdfdiff-ground-lang.nt \
+	rdfdiff-reordered-a.nt rdfdiff-reordered-b.nt \
+	rdfdiff-named-subject-missing.nt \
+	rdfdiff-incoming-swap-a.nt rdfdiff-incoming-swap-b.nt \
+	rdfdiff-anchored-loops.nt rdfdiff-anchored-cycle.nt \
+	rdfdiff-outgoing-swap-a.nt rdfdiff-outgoing-swap-b.nt \
 	rdfdiff-nul-a.nt rdfdiff-nul-b.nt \
+	rdfdiff-symmetric-a.nt rdfdiff-symmetric-b.nt \
+	rdfdiff-ring.nt rdfdiff-ring-renamed.nt rdfdiff-triangles.nt \
+	rdfdiff-prism.nt rdfdiff-bipartite.nt \
+	rdfdiff-backtrack-a.nt rdfdiff-backtrack-b.nt \
 	$(NT_TEST_FILES) \
 	$(NT_OUT_FILES) \
 	$(NT_BAD_TEST_FILES) \
@@ -98,9 +107,27 @@ check-rdfdiff-cycles: build-rdfdiff
 check-rdfdiff-regressions: build-rdfdiff
 	$(RDFDIFF) -f ntriples -t ntriples \
 	  $(srcdir)/rdfdiff-ground-from.nt $(srcdir)/rdfdiff-ground-lang.nt
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-reordered-a.nt $(srcdir)/rdfdiff-reordered-b.nt
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-reordered-b.nt $(srcdir)/rdfdiff-reordered-a.nt
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-ring.nt $(srcdir)/rdfdiff-ring-renamed.nt
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-backtrack-a.nt $(srcdir)/rdfdiff-backtrack-b.nt
+	$(RDFDIFF) -f ntriples -t ntriples \
+	  $(srcdir)/rdfdiff-backtrack-b.nt $(srcdir)/rdfdiff-backtrack-a.nt
 	@for pair in \
 	  "rdfdiff-ground-from.nt:rdfdiff-ground-to.nt" \
-	  "rdfdiff-nul-a.nt:rdfdiff-nul-b.nt"; do \
+	  "rdfdiff-reordered-a.nt:rdfdiff-named-subject-missing.nt" \
+	  "rdfdiff-incoming-swap-a.nt:rdfdiff-incoming-swap-b.nt" \
+	  "rdfdiff-anchored-loops.nt:rdfdiff-anchored-cycle.nt" \
+	  "rdfdiff-outgoing-swap-a.nt:rdfdiff-outgoing-swap-b.nt" \
+	  "rdfdiff-nul-a.nt:rdfdiff-nul-b.nt" \
+	  "rdfdiff-symmetric-a.nt:rdfdiff-symmetric-b.nt" \
+	  "rdfdiff-ring.nt:rdfdiff-triangles.nt" \
+	  "rdfdiff-triangles.nt:rdfdiff-ring.nt" \
+	  "rdfdiff-prism.nt:rdfdiff-bipartite.nt"; do \
 	  from=$${pair%%:*}; to=$${pair#*:}; \
 	  status=0; message=`$(RDFDIFF) -b -f ntriples -t ntriples \
 	    $(srcdir)/$$from $(srcdir)/$$to 2>&1` || status=$$?; \
@@ -124,6 +151,25 @@ check-rdfdiff-regressions: build-rdfdiff
 	  case "$$message" in *"cycle.nt"*) ok=0 ;; esac; \
 	  test $$status -eq 2 && test $$ok -eq 1 || \
 	  { echo "Unexpected rdfdiff status $$status for bad to_uri: $$message"; exit 1; }
+	@from="rdfdiff-hub-from.nt"; to="rdfdiff-hub-to.nt"; \
+	  trap 'rm -f "$$from" "$$to"' EXIT HUP INT TERM; \
+	  i=1; \
+	  while test $$i -le 800; do \
+	    printf '_:h <http://example.org/m> _:c%d .\n_:c%d <http://example.org/v> "%d" .\n' $$i $$i $$i; \
+	    i=$$((i + 1)); \
+	  done > "$$from"; \
+	  i=800; \
+	  while test $$i -ge 1; do \
+	    printf '_:n%d <http://example.org/v> "%d" .\n_:x <http://example.org/m> _:n%d .\n' $$i $$i $$i; \
+	    i=$$((i - 1)); \
+	  done > "$$to"; \
+	  status=0; message=`$(RDFDIFF) -f ntriples -t ntriples \
+	    "$$from" "$$to" 2>&1` || status=$$?; \
+	  rm -f "$$from" "$$to"; \
+	  if test $$status -ne 0 || test -n "$$message"; then \
+	    echo "Unexpected rdfdiff status $$status for hub test: $$message"; \
+	    exit 1; \
+	  fi
 
 if MAINTAINER_MODE
 check_nt_deps = $(NT_TEST_FILES)

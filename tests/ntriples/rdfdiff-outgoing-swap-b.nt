@@ -1,0 +1,4 @@
+<http://example.org/s1> <http://example.org/own> _:y .
+<http://example.org/s2> <http://example.org/own> _:z .
+_:x <http://example.org/p> _:z .
+_:x <http://example.org/q> _:y .

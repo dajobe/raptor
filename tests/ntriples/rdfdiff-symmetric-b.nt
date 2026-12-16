@@ -1,0 +1,6 @@
+_:z0 <http://example.org/p> _:z1 .
+_:z2 <http://example.org/p> _:z3 .
+_:z1 <http://example.org/p> _:z0 .
+_:z3 <http://example.org/p> _:z2 .
+_:z2 <http://example.org/p> _:z2 .
+_:z0 <http://example.org/p> _:z0 .
