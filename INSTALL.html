@@ -2,14 +2,32 @@
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="https://www.w3.org/1999/xhtml">
 <head>
-  <title>Raptor RDF Syntax Library - Building and Installing from Source</title>
+  <title>Raptor RDF Syntax Library - Installation</title>
 </head>
 <body>
 
-<h1>Raptor RDF Syntax Library - Building and Installing from Source</h1>
-  
+<h1>Raptor RDF Syntax Library - Installation</h1>
 
-<h2>1. Getting the sources</h2>
+<h2>Installing packages on Debian and Ubuntu</h2>
+
+<p><a href="https://packages.debian.org/source/stable/raptor2">Debian</a> and
+<a href="https://launchpad.net/ubuntu/+source/raptor2">Ubuntu</a> provide
+prebuilt Raptor packages. Choose the command that matches what you need.</p>
+
+<ul>
+  <li>The <code>rapper</code> command-line tool for parsing and serializing RDF
+    <pre>sudo apt install raptor2-utils</pre></li>
+  <li>The runtime library for applications that use Raptor
+    <pre>sudo apt install libraptor2-0</pre></li>
+  <li>Development headers and libraries for building applications with Raptor
+    <pre>sudo apt install libraptor2-dev</pre></li>
+</ul>
+
+<p>APT installs the shared library automatically when you install the
+utilities or development package. If APT cannot locate a package, run
+<code>sudo apt update</code> to refresh the package lists and try again.</p>
+
+<h2>1. Getting the sources to build Raptor</h2>
 
 <p>There are several ways to get the sources.  The most stable and
 tested versions are the sources shipped with each release and these
