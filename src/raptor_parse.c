@@ -735,12 +735,10 @@ raptor_parser_parse_uri(raptor_parser* rdf_parser, raptor_uri *uri,
  *
  * Parse RDF content at URI using existing WWW connection.
  * 
- * If @base_uri is not given and during resolution of the URI, a
- * protocol redirection occurs, the final resolved URI will be
- * used as the base URI.  If redirection does not occur, the
- * base URI will be @uri.
- *
- * If @base_uri is given, it overrides the process above.
+ * If @base_uri is NULL, the initial base is the retrieval URI after
+ * any redirects, or @uri if the final URI is unavailable.  HTTP
+ * Content-Location does not change the base.  An explicit @base_uri
+ * takes precedence over the retrieval URI.
  *
  * When @connection is NULL and a MIME Type exists for the parser
  * type, this type is sent in an HTTP Accept: header in the form

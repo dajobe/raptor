@@ -247,9 +247,14 @@ test_content_type(raptor_world* world)
 }
 
 
+/* Issue #123.  Supply the URL that curl would report after redirects.
+ * The requested URI, redirect target and representation URI all differ.
+ */
 static int
 test_response(raptor_world* world, test_case mode)
 {
+  char relative[] = "Content-Location: /other/foaf.ttl\r\n";
+  char absolute[] = "Content-Location: https://example.org/other.ttl\r\n";
   char type[] = "Content-Type: text/turtle\r\n";
   char body[] = "<> <http://example.org/link> <friend> .\n";
   response_test test = { mode, 0, 0, 0 };
@@ -264,7 +269,8 @@ test_response(raptor_world* world, test_case mode)
   if(!www->uri)
     goto cleanup;
   raptor_www_set_final_uri_handler(www, check_final_uri, &test);
-  if(send_header(www, type) ||
+  if(send_header(www, mode == IMPLICIT_BASE ? relative : absolute) ||
+     send_header(www, type) ||
      !www->type || strcmp(www->type, "text/turtle") ||
      www->final_uri || test.callbacks) {
     fprintf(stderr, "Unexpected URI or content type after response headers\n");

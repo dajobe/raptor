@@ -940,10 +940,10 @@ raptor_www_get_final_uri(raptor_www* www)
 /**
  * raptor_www_set_final_uri_handler:
  * @www: WWW object
- * @handler: content type handler function
- * @user_data: content type handler data
+ * @handler: final URI handler function
+ * @user_data: final URI handler data
  * 
- * Set the handler to receive the HTTP Content-Type header value.
+ * Set the handler to receive the retrieval URI after any redirects.
  *
  * This is called if or when the value is discovered during retrieval
  * by the raptor_www implementation.  Not all implementations provide
