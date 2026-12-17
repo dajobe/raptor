@@ -839,7 +839,7 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
   ret = raptor_www_fetch(rdf_parser->www, uri);
   
   if(!rpbc.started && !ret)
-    ret = raptor_parser_parse_start(rdf_parser, base_uri);
+    ret = raptor_parser_parse_uri_start(rdf_parser->www, &rpbc);
 
   if(rpbc.final_uri)
     raptor_free_uri(rpbc.final_uri);

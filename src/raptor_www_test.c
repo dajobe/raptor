@@ -95,6 +95,30 @@ test_fetch(raptor_world* world, const char* uri_string)
 }
 
 
+/* With no body bytes the parser must still start with the retrieval URI. */
+static int
+test_empty_document(raptor_world* world)
+{
+  raptor_uri* uri;
+  raptor_parser* parser;
+  int failed;
+
+  if(!raptor_world_is_parser_name(world, "turtle"))
+    return 0;
+  uri = fixture_uri(world, RAPTOR_TEST_DIR "/turtle-2013/turtle-syntax-file-01.ttl");
+  if(!uri)
+    return 1;
+  parser = raptor_new_parser(world, "turtle");
+  failed = !parser || raptor_parser_parse_uri(parser, uri, NULL);
+  if(failed)
+    fprintf(stderr, "Failed to parse empty Turtle document without explicit base\n");
+  if(parser)
+    raptor_free_parser(parser);
+  raptor_free_uri(uri);
+  return failed;
+}
+
+
 static int
 reject_uri(void* userdata, raptor_uri* uri)
 {
@@ -157,7 +181,7 @@ test_reuse(raptor_www* www)
 #define EFFECTIVE "https://example.org/people/foaf"
 #define EXPLICIT "https://example.org/explicit/base"
 
-typedef enum { IMPLICIT_BASE, EXPLICIT_BASE, ABORT_FETCH } test_case;
+typedef enum { IMPLICIT_BASE, EXPLICIT_BASE, EMPTY_BODY, ABORT_FETCH } test_case;
 
 typedef struct {
   test_case mode;
@@ -247,7 +271,7 @@ test_response(raptor_world* world, test_case mode)
     goto cleanup;
   }
 
-  {
+  if(mode != EMPTY_BODY) {
     size_t written;
     if(raptor_world_is_parser_name(world, "turtle")) {
       ctx.rdf_parser = raptor_new_parser(world, "turtle");
@@ -273,6 +297,8 @@ test_response(raptor_world* world, test_case mode)
       goto cleanup;
   }
 
+  /* Completion reports the URI for an empty response, once per fetch. */
+  raptor_www_curl_receive(www, EFFECTIVE, NULL, 0, 0);
   final_uri = raptor_www_get_final_uri(www);
   if(!final_uri || strcmp((const char*)raptor_uri_as_string(final_uri), EFFECTIVE) ||
      test.failed || test.callbacks != 1)
@@ -317,6 +343,7 @@ main(int argc, char* argv[])
       failed |= test_content_type(world);
       failed |= test_response(world, IMPLICIT_BASE);
       failed |= test_response(world, EXPLICIT_BASE);
+      failed |= test_response(world, EMPTY_BODY);
       failed |= test_response(world, ABORT_FETCH);
 #else
       if(www) {
@@ -325,6 +352,7 @@ main(int argc, char* argv[])
       } else
         failed = 1;
 #endif
+      failed |= test_empty_document(world);
     }
   }
   raptor_free_world(world);

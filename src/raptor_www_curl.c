@@ -348,6 +348,8 @@ raptor_www_curl_fetch(raptor_www *www)
       /* CURL status code will always fit in an int */
       www->status_code = RAPTOR_GOOD_CAST(int, lstatus);
 
+    /* An empty response may never invoke the write callback. */
+    raptor_www_curl_receive(www, raptor_www_curl_effective_uri(www), NULL, 0, 0);
   }
 
   if(slist)
