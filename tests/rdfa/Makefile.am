@@ -66,7 +66,7 @@ TEST_FILES= \
 0131.xml 0134.xml 0140.xml 0147.xml 0172.xml 0173.xml 0174.xml \
 0181.xml 0197.xml 0201.xml 0202.xml 0203.xml 0207.xml 0209.xml \
 0210.xml 0211.xml 0212.xml 0215.xml 0258.xml 0262.xml 0291.xml \
-0294.xml 0304.xml xml-literal.xml html-literal.xml
+0294.xml xml-literal.xml html-literal.xml
 
 TEST_OUT_FILES = \
 0001.out 0006.out 0007.out 0008.out 0009.out 0010.out 0012.out \
@@ -88,17 +88,23 @@ TEST_OUT_FILES = \
 0210.out 0211.out 0212.out 0215.out 0258.out 0262.out 0291.out \
 0294.out 0304.out xml-literal.out html-literal.out
 
+if RAPTOR_PARSER_RDFXML
+TEST_FILES += 0304.xml
+endif
+
 ALL_TEST_FILES= \
 	$(TEST_FILES) \
 	$(TEST_OUT_FILES)
 
 # Expected test failures:
 #  0294.xml - property="xml:" generates a triple but shouldn't
-#  0304.xml - embedded rdf/xml in SVG
 # (Add a space to the start of this string)
-EXPECTED_FAILURES=" 0294.xml 0304.xml"
+EXPECTED_FAILURES=" 0294.xml"
 
 EXTRA_DIST = CMakeLists.txt $(ALL_TEST_FILES)
+if !RAPTOR_PARSER_RDFXML
+EXTRA_DIST += 0304.xml
+endif
 
 RAPPER  = $(top_builddir)/utils/rapper
 RDFDIFF = $(top_builddir)/utils/rdfdiff

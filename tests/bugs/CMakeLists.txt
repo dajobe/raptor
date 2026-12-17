@@ -12,6 +12,16 @@ TARGET_COMPILE_DEFINITIONS(raptor_issue70a_test PRIVATE RAPTOR_INTERNAL=1)
 TARGET_LINK_LIBRARIES(raptor_issue70a_test raptor2_impl)
 ADD_TEST(bugs.issue70a raptor_issue70a_test)
 
+IF(RAPTOR_PARSER_RDFA)
+	ADD_EXECUTABLE(raptor_issue113_test issue113.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue113_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue113_test raptor2)
+	ADD_TEST(bugs.issue113 raptor_issue113_test)
+ENDIF()
+
 IF(RAPTOR_PARSER_NTRIPLES)
 	ADD_EXECUTABLE(raptor_issue70b_test issue70b.c)
 	TARGET_INCLUDE_DIRECTORIES(raptor_issue70b_test PRIVATE

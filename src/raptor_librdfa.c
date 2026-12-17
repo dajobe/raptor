@@ -27,6 +27,7 @@
 #endif
 
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -54,8 +55,9 @@ struct raptor_librdfa_parser_context_s {
   /* librdfa object */
   rdfacontext* context;
   
-  /* static statement for use in passing to user code */
-  raptor_statement statement;
+  /* One RDF/XML grammar per document, with separate blank node scopes. */
+  raptor_parser* rdfxml;
+  unsigned int block;
 
   /* 10 for 1.0  11 for 1.1 or otherwise is default (== 1.1) */
   int rdfa_version;
@@ -93,11 +95,168 @@ raptor_librdfa_parse_terminate(raptor_parser* rdf_parser)
 
   librdfa_parser = (raptor_librdfa_parser_context*)rdf_parser->context;
 
+  if(librdfa_parser->rdfxml) {
+    raptor_free_parser(librdfa_parser->rdfxml);
+    librdfa_parser->rdfxml = NULL;
+  }
+  librdfa_parser->block = 0;
   if(librdfa_parser->context) {
     rdfa_parse_end(librdfa_parser->context);
     rdfa_free_context(librdfa_parser->context);
     librdfa_parser->context = NULL;
   }
+}
+
+
+/* Reserve rxmlN_ for block N. Escape RDFa labels in this range using
+ * block zero so even an explicitly chosen label cannot join two graphs. */
+static raptor_term*
+raptor_librdfa_blank(raptor_world* world, unsigned int block,
+                     const unsigned char* label)
+{
+  char* scoped;
+  raptor_term* term;
+  size_t len = strlen((const char*)label);
+
+  if(!block && strncmp((const char*)label, "rxml", 4))
+    return raptor_new_term_from_blank(world, label);
+
+  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(len, 32))
+    return NULL;
+  scoped = RAPTOR_MALLOC(char*, len + 32);
+  if(!scoped)
+    return NULL;
+  raptor_snprintf(scoped, len + 32, "rxml%u_%s", block, (const char*)label);
+  term = raptor_new_term_from_blank(world, (const unsigned char*)scoped);
+  RAPTOR_FREE(char*, scoped);
+  return term;
+}
+
+
+/* Both grammars contribute to a single default graph. */
+static int
+raptor_librdfa_start_graph(raptor_parser* parser)
+{
+  if(!parser->failed && !parser->emitted_default_graph) {
+    raptor_parser_start_graph(parser, NULL, 0);
+    parser->emitted_default_graph++;
+  }
+  return !parser->failed && parser->statement_handler;
+}
+
+
+/* Report failures before RDFa resumes, even when the next host statement
+ * is in this chunk. Also run at chunk boundaries for incomplete subtrees. */
+static void
+raptor_librdfa_sync_embedded(void* data)
+{
+  raptor_parser* parser = (raptor_parser*)data;
+  raptor_librdfa_parser_context* context =
+    (raptor_librdfa_parser_context*)parser->context;
+  raptor_parser* child = context->rdfxml;
+
+  if(!child)
+    return;
+  parser->error_count += child->error_count;
+  parser->warning_count += child->warning_count;
+  child->error_count = child->warning_count = 0;
+  if(child->failed)
+    parser->failed = 1;
+}
+
+
+#ifdef RAPTOR_PARSER_RDFXML
+static void
+raptor_librdfa_embedded_statement(void* data, raptor_statement* statement)
+{
+  raptor_parser* parser = (raptor_parser*)data;
+  raptor_librdfa_parser_context* context =
+    (raptor_librdfa_parser_context*)parser->context;
+  raptor_statement s = *statement;
+
+  /* Graph and statement callbacks can query the host parser directly. */
+  raptor_librdfa_sync_embedded(parser);
+  raptor_sax2_update_document_locator(context->context->sax2, &parser->locator);
+
+  if(!raptor_librdfa_start_graph(parser))
+    goto done;
+
+  if(s.subject->type == RAPTOR_TERM_TYPE_BLANK)
+    s.subject = raptor_librdfa_blank(parser->world, context->block,
+                                    s.subject->value.blank.string);
+  if(s.object->type == RAPTOR_TERM_TYPE_BLANK)
+    s.object = raptor_librdfa_blank(parser->world, context->block,
+                                   s.object->value.blank.string);
+  if(s.subject && s.object)
+    parser->statement_handler(parser->user_data, &s);
+  else
+    parser->failed = 1;
+  if(s.subject != statement->subject)
+    raptor_free_term(s.subject);
+  if(s.object != statement->object)
+    raptor_free_term(s.object);
+
+  done:
+  if(parser->failed)
+    context->rdfxml->failed = 1;
+}
+#endif
+
+
+static int
+raptor_librdfa_start_embedded(void* data, raptor_xml_element* element,
+                              raptor_sax2** handlers)
+{
+  raptor_qname* name = element->name;
+  raptor_xml_element* parent = element->parent;
+
+  if(!name->nspace || !name->nspace->is_rdf_ms ||
+     strcmp((const char*)name->local_name, "RDF") || !parent)
+    return 0;
+  name = parent->name;
+  if(!name->nspace || !name->nspace->uri ||
+     strcmp((const char*)name->local_name, "metadata") ||
+     strcmp((const char*)raptor_uri_as_string(name->nspace->uri),
+            "http://www.w3.org/2000/svg"))
+    return 0;
+
+  /* Never reinterpret RDF/XML attributes as RDFa, even in a build
+   * without the RDF/XML parser. */
+#ifdef RAPTOR_PARSER_RDFXML
+  {
+    raptor_parser* parser = (raptor_parser*)data;
+    raptor_librdfa_parser_context* context =
+      (raptor_librdfa_parser_context*)parser->context;
+    if(parser->failed || (context->rdfxml && context->rdfxml->failed) ||
+       context->block == UINT_MAX) {
+      parser->failed = 1;
+      return 1;
+    }
+    if(!context->rdfxml) {
+      raptor_parser* child = raptor_new_parser(parser->world, "rdfxml");
+      context->rdfxml = child;
+      if(!child || raptor_parser_copy_user_state(child, parser) ||
+         raptor_parser_parse_start(child, parser->base_uri)) {
+        raptor_parser_error(parser, "Failed to start embedded RDF/XML parser");
+        parser->failed = 1;
+        return 1;
+      }
+      child->emit_graph_marks = 0;
+      raptor_parser_set_statement_handler(child, parser,
+                                           raptor_librdfa_embedded_statement);
+    }
+    /* Borrow the host's source identity for diagnostics. The child owns
+     * its base URI separately and SAX2 updates the position per event. */
+    context->rdfxml->locator = parser->locator;
+    context->block++;
+    *handlers = raptor_rdfxml_set_sax2_event_source(context->rdfxml,
+                                                    context->context->sax2);
+  }
+#else
+  (void)data;
+  (void)handlers;
+#endif
+  return 1;
 }
 
 
@@ -111,12 +270,7 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
   raptor_uri *predicate_uri = NULL;
   raptor_term *object_term = NULL;
 
-  if(!parser->emitted_default_graph) {
-    raptor_parser_start_graph(parser, NULL, 0);
-    parser->emitted_default_graph++;
-  }
-
-  if(!parser->statement_handler)
+  if(!raptor_librdfa_start_graph(parser))
     goto cleanup;
 
   if(!triple->subject || !triple->predicate || !triple->object) {
@@ -146,8 +300,8 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
   }
   
   if((triple->subject[0] == '_') && (triple->subject[1] == ':')) {
-    subject_term = raptor_new_term_from_blank(parser->world,
-                                              (const unsigned char*)triple->subject + 2);
+    subject_term = raptor_librdfa_blank(parser->world, 0,
+                                        (const unsigned char*)triple->subject + 2);
   } else {
     raptor_uri* subject_uri;
     
@@ -173,8 +327,8 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
 
   if(triple->object_type == RDF_TYPE_IRI) {
     if((triple->object[0] == '_') && (triple->object[1] == ':')) {
-      object_term = raptor_new_term_from_blank(parser->world,
-                                               (const unsigned char*)triple->object + 2);
+      object_term = raptor_librdfa_blank(parser->world, 0,
+                                         (const unsigned char*)triple->object + 2);
     } else {
       raptor_uri* object_uri;
       object_uri = raptor_new_uri(parser->world,
@@ -223,6 +377,10 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
     raptor_log_error_formatted(parser->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                                "Triple has unknown object term type %u",
                                s->object->type);
+    goto cleanup;
+  }
+  if(!subject_term || !predicate_term || !object_term) {
+    parser->failed = 1;
     goto cleanup;
   }
   s->object = object_term;
@@ -274,7 +432,8 @@ raptor_librdfa_parse_start(raptor_parser* rdf_parser)
     return 1;
 
   if(librdfa_parser->context)
-    rdfa_free_context(librdfa_parser->context);
+    raptor_librdfa_parse_terminate(rdf_parser);
+  rdf_parser->emitted_default_graph = 0;
   librdfa_parser->context = rdfa_create_context(base_uri_string);
   if(!librdfa_parser->context)
     return 1;
@@ -285,6 +444,8 @@ raptor_librdfa_parse_start(raptor_parser* rdf_parser)
   librdfa_parser->context->locator = &rdf_parser->locator;
   
   librdfa_parser->context->callback_data = rdf_parser;
+  librdfa_parser->context->start_embedded = raptor_librdfa_start_embedded;
+  librdfa_parser->context->end_embedded = raptor_librdfa_sync_embedded;
   /* returns triples */
   rdfa_set_default_graph_triple_handler(librdfa_parser->context, 
                                         raptor_librdfa_generate_statement);
@@ -328,6 +489,8 @@ raptor_librdfa_parse_chunk(raptor_parser* rdf_parser,
   librdfa_parser = (raptor_librdfa_parser_context*)rdf_parser->context;
   rval = rdfa_parse_chunk(librdfa_parser->context, (char*)s, len, is_end);
 
+  raptor_librdfa_sync_embedded(rdf_parser);
+
   if(is_end) {
     if(rdf_parser->emitted_default_graph) {
       raptor_parser_end_graph(rdf_parser, NULL, 0);
@@ -335,7 +498,7 @@ raptor_librdfa_parse_chunk(raptor_parser* rdf_parser,
     }
   }
 
-  return rval != RDFA_PARSE_SUCCESS;
+  return rdf_parser->failed || rval != RDFA_PARSE_SUCCESS;
 }
 
 static int

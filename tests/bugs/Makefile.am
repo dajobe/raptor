@@ -11,6 +11,10 @@ TESTS += raptor_issue122_test$(EXEEXT)
 endif
 endif
 
+if RAPTOR_PARSER_RDFA
+TESTS += raptor_issue113_test$(EXEEXT)
+endif
+
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
 TESTS += raptor_issue116_test$(EXEEXT)
 endif
@@ -41,6 +45,8 @@ raptor_issue89_test_SOURCES=issue89.c
 raptor_issue89_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue110_test_SOURCES=issue110.c
 raptor_issue110_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue113_test_SOURCES=issue113.c
+raptor_issue113_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue116_test_SOURCES=issue116.c
 raptor_issue116_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue121_test_SOURCES=issue121.c

@@ -1,0 +1,414 @@
+/* -*- Mode: c; c-basic-offset: 2 -*-
+ *
+ * issue113.c - RDF/XML islands in SVG metadata.
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "raptor2.h"
+
+#define SVG "<s:svg xmlns:s='http://www.w3.org/2000/svg'" \
+            " xmlns:r='http://www.w3.org/1999/02/22-rdf-syntax-ns#'" \
+            " xmlns:p='urn:p:' xml:base='a/' xml:lang='FR'>"
+
+static const unsigned char document[] =
+  SVG
+  "<s:metadata xml:base='b/'><r:RDF xml:base='../c/'>"
+  "<r:Description r:about='src'>"
+  "<p:name>A &amp; <![CDATA[B]]></p:name><p:link r:nodeID='same'/>"
+  "</r:Description>"
+  "<r:Description r:nodeID='same'><p:link r:resource='dest'/></r:Description>"
+  "</r:RDF>"
+  "<r:RDF><r:Description r:nodeID='same'>"
+  "<p:name xml:lang='de'>test</p:name>"
+  "<p:markup r:parseType='Literal'>"
+  "<s:desc property='p:wrong'>literal only</s:desc>"
+  "</p:markup></r:Description></r:RDF>"
+  "</s:metadata>"
+  "<s:desc about='[_:same]' property='p:name'>host</s:desc>"
+  "<s:desc about='last' property='p:name'>after</s:desc>"
+  /* Neither a matching local name nor an arbitrary SVG child suffices. */
+  "<p:metadata><r:RDF><r:Description><p:name>wrong</p:name>"
+  "</r:Description></r:RDF></p:metadata>"
+  "<s:metadata><p:RDF><r:Description><p:name>wrong</p:name>"
+  "</r:Description></p:RDF></s:metadata></s:svg>";
+
+#define STATEMENTS 7
+
+typedef struct {
+  raptor_statement* statements[STATEMENTS];
+  int count;
+  int starts;
+  int ends;
+} result;
+
+static void
+collect(void* data, raptor_statement* s)
+{
+  result* r = (result*)data;
+  if(r->count < STATEMENTS)
+    r->statements[r->count] = raptor_statement_copy(s);
+  r->count++;
+}
+
+static void
+mark(void* data, raptor_uri* graph, int flags)
+{
+  result* r = (result*)data;
+  (void)graph;
+  if(flags & RAPTOR_GRAPH_MARK_START)
+    r->starts++;
+  else
+    r->ends++;
+}
+
+static int
+uri_is(raptor_term* term, const char* value)
+{
+  return term->type == RAPTOR_TERM_TYPE_URI &&
+         !strcmp((const char*)raptor_uri_as_string(term->value.uri), value);
+}
+
+static int
+literal_is(raptor_term* term, const char* value, const char* language)
+{
+  return term->type == RAPTOR_TERM_TYPE_LITERAL &&
+         !strcmp((const char*)term->value.literal.string, value) &&
+         term->value.literal.language &&
+         !strcmp((const char*)term->value.literal.language, language);
+}
+
+static void
+clear_result(raptor_parser* parser, result* r)
+{
+  int i;
+  raptor_parser_set_statement_handler(parser, NULL, NULL);
+  raptor_parser_set_graph_mark_handler(parser, NULL, NULL);
+  for(i = 0; i < STATEMENTS; i++)
+    if(r->statements[i])
+      raptor_free_statement(r->statements[i]);
+}
+
+static int
+check(raptor_parser* parser, raptor_uri* base, int rdfxml)
+{
+  result r = { { NULL }, 0, 0, 0 };
+  raptor_statement** s = r.statements;
+  int host = rdfxml ? 5 : 0;
+  size_t i;
+  int failed;
+
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  raptor_parser_set_graph_mark_handler(parser, &r, mark);
+  failed = raptor_parser_parse_start(parser, base);
+  for(i = 0; !failed && i < sizeof(document) - 1; i++)
+    failed = raptor_parser_parse_chunk(parser, document + i, 1,
+                                       i == sizeof(document) - 2);
+  failed |= r.count != host + 2 || r.starts != 1 || r.ends != 1 ||
+            raptor_parser_get_error_count(parser);
+  if(!failed)
+    failed = s[host]->subject->type != RAPTOR_TERM_TYPE_BLANK ||
+             !literal_is(s[host]->object, "host", "fr") ||
+             !uri_is(s[host + 1]->subject, "http://example.org/a/last") ||
+             !literal_is(s[host + 1]->object, "after", "fr");
+  if(!failed && rdfxml)
+    failed = !uri_is(s[0]->subject, "http://example.org/a/c/src") ||
+             !uri_is(s[0]->predicate, "urn:p:name") ||
+             !literal_is(s[0]->object, "A & B", "fr") ||
+             !raptor_term_equals(s[0]->subject, s[1]->subject) ||
+             s[1]->object->type != RAPTOR_TERM_TYPE_BLANK ||
+             !raptor_term_equals(s[1]->object, s[2]->subject) ||
+             !uri_is(s[2]->object, "http://example.org/a/c/dest") ||
+             s[3]->subject->type != RAPTOR_TERM_TYPE_BLANK ||
+             !literal_is(s[3]->object, "test", "de") ||
+             !raptor_term_equals(s[3]->subject, s[4]->subject) ||
+             !uri_is(s[4]->predicate, "urn:p:markup") ||
+             s[4]->object->type != RAPTOR_TERM_TYPE_LITERAL ||
+             !strstr((const char*)s[4]->object->value.literal.string, "literal only") ||
+             raptor_term_equals(s[2]->subject, s[3]->subject) ||
+             raptor_term_equals(s[2]->subject, s[host]->subject) ||
+             raptor_term_equals(s[3]->subject, s[host]->subject);
+
+  clear_result(parser, &r);
+  return failed;
+}
+
+static int
+check_metadata_language(raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    "<html xmlns='http://www.w3.org/1999/xhtml' lang='fr' xmlns:p='urn:p:'"
+    " xmlns:r='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+    "<body><svg xmlns='http://www.w3.org/2000/svg'>"
+    "<metadata property='p:a' datatype='r:XMLLiteral'><r:RDF/></metadata>"
+    "<metadata property='p:b' datatype='r:XMLLiteral'>"
+    "<r:RDF xml:lang='de'/></metadata></svg></body></html>";
+  result r = { { NULL }, 0, 0, 0 };
+  int failed;
+  int i;
+
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           r.count != 2;
+  for(i = 0; !failed && i < 2; i++) {
+    raptor_term* term = r.statements[i]->object;
+    const char* lang = term->type == RAPTOR_TERM_TYPE_LITERAL ?
+      strstr((const char*)term->value.literal.string, "xml:lang=") : NULL;
+    const char* expected = i ? "xml:lang=\"de\"" : "xml:lang=\"fr\"";
+    failed = !lang || strstr(lang, expected) != lang || strstr(lang + 1, "xml:lang=");
+  }
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "Incorrect language on embedded RDF/XML literal\n");
+  return failed;
+}
+
+/* The XML literal, plain literal and enclosing HTML literals all contain
+ * the same metadata. Only the RDF/XML grammar may interpret its elements. */
+#define LITERALS SVG \
+  "<s:g about='outer' property='p:plain' datatype=''>A" \
+  "<s:g property='p:xml' datatype='r:XMLLiteral'>" \
+  "<s:metadata><r:RDF xmlns:q='urn:q:'><r:Description r:about='inner'>" \
+  "<q:value r:parseType='Literal'><s:desc property='p:wrong'>" \
+  "v&amp;<![CDATA[<]]></s:desc><!--note--></q:value>" \
+  "</r:Description></r:RDF></s:metadata></s:g>B</s:g></s:svg>"
+
+static int
+check_literals(raptor_parser* parser, raptor_uri* base, int rdfxml, int html)
+{
+  static const unsigned char svg_doc[] = LITERALS;
+  static const unsigned char html_doc[] =
+    "<html xmlns='http://www.w3.org/1999/xhtml' xmlns:p='urn:p:'"
+    " xmlns:r='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><body>"
+    "<div property='p:html' datatype='r:HTML'>X"
+    "<span property='p:nested' datatype='r:HTML'>" LITERALS
+    "</span>Y</div></body></html>";
+  const unsigned char* doc = html ? html_doc : svg_doc;
+  size_t len = html ? sizeof(html_doc) - 1 : sizeof(svg_doc) - 1;
+  result r = { { NULL }, 0, 0, 0 };
+  raptor_statement** host = r.statements + rdfxml;
+  int failed;
+  int i;
+
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, len, 1) ||
+           raptor_parser_get_error_count(parser) ||
+           r.count != rdfxml + (html ? 4 : 2);
+  if(!failed && rdfxml)
+    failed = !uri_is(r.statements[0]->subject, "http://example.org/a/inner") ||
+             !uri_is(r.statements[0]->predicate, "urn:q:value");
+  if(!failed)
+    failed = !uri_is(host[0]->predicate, "urn:p:xml") ||
+             host[0]->object->type != RAPTOR_TERM_TYPE_LITERAL ||
+             !strstr((const char*)host[0]->object->value.literal.string,
+                     "<r:RDF xmlns:q=\"urn:q:\"><r:Description r:about=\"inner\">"
+                     "<q:value r:parseType=\"Literal\"><s:desc property=\"p:wrong\">"
+                     "v&amp;&lt;</s:desc></q:value></r:Description></r:RDF></s:metadata>") ||
+             !uri_is(host[1]->predicate, "urn:p:plain") ||
+             !literal_is(host[1]->object, "Av&<B", "fr");
+  for(i = 2; !failed && html && i < 4; i++)
+    failed = !uri_is(host[i]->predicate, i == 2 ? "urn:p:nested" : "urn:p:html") ||
+             host[i]->object->type != RAPTOR_TERM_TYPE_LITERAL ||
+             !strstr((const char*)host[i]->object->value.literal.string,
+                     "<desc property=\"p:wrong\">v&amp;&lt;</desc><!--note-->"
+                     "</q:value></r:Description></r:RDF></metadata>");
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "Failed %s ancestor literals, got %d statements\n",
+            html ? "HTML" : "SVG", r.count);
+  return failed;
+}
+
+typedef struct {
+  raptor_parser* parser;
+  int starts;
+  int statements;
+  int allocations;
+} stop_state;
+
+static unsigned char*
+fail_blank(void* data, unsigned char* id)
+{
+  stop_state* state = (stop_state*)data;
+  state->allocations++;
+  if(id)
+    raptor_free_memory(id);
+  return NULL;
+}
+
+static void
+abort_graph(void* data, raptor_uri* graph, int flags)
+{
+  stop_state* state = (stop_state*)data;
+  (void)graph;
+  if(flags & RAPTOR_GRAPH_MARK_START) {
+    state->starts++;
+    raptor_parser_parse_abort(state->parser);
+  }
+}
+
+static void
+count_statement(void* data, raptor_statement* statement)
+{
+  stop_state* state = (stop_state*)data;
+  (void)statement;
+  state->statements++;
+}
+
+/* A failed blank node allocation must stop the host. Conversely, aborting
+ * on graph start must stop the child before its first blank node. */
+static int
+check_stop(raptor_world* world, raptor_parser* parser, raptor_uri* base,
+           int abort_on_start)
+{
+  static const unsigned char input[] =
+    SVG "<s:metadata><r:RDF>"
+    "<r:Description r:about='x'><p:name>first</p:name></r:Description>"
+    "<r:Description/></r:RDF>"
+    "<r:RDF><r:Description/></r:RDF></s:metadata>"
+    "<s:desc property='p:name'>after</s:desc></s:svg>";
+  stop_state state = { parser, 0, 0, 0 };
+  int rc;
+
+  if(raptor_parser_parse_start(parser, base))
+    return 1;
+  raptor_world_set_generate_bnodeid_handler(world, &state, fail_blank);
+  raptor_parser_set_statement_handler(parser, &state, count_statement);
+  if(abort_on_start)
+    raptor_parser_set_graph_mark_handler(parser, &state, abort_graph);
+  rc = raptor_parser_parse_chunk(parser, input, sizeof(input) - 1, 1);
+  raptor_world_set_generate_bnodeid_handler(world, NULL, NULL);
+  raptor_parser_set_statement_handler(parser, NULL, NULL);
+  raptor_parser_set_graph_mark_handler(parser, NULL, NULL);
+  if(!rc || state.starts != abort_on_start ||
+     state.statements != !abort_on_start || state.allocations != !abort_on_start) {
+    fprintf(stderr, "%s abort_on_start=%d: rc=%d starts=%d statements=%d blanks=%d\n",
+            raptor_parser_get_name(parser), abort_on_start, rc, state.starts,
+            state.statements, state.allocations);
+    return 1;
+  }
+  return 0;
+}
+
+static void
+check_location(void* data, raptor_log_message* message)
+{
+  int* located = (int*)data;
+  raptor_locator* loc = message->locator;
+  if(message->level == RAPTOR_LOG_LEVEL_ERROR && loc && loc->file &&
+     !strcmp(loc->file, "source.svg") && loc->uri &&
+     !strcmp(raptor_locator_uri(loc), "urn:test:source") && loc->line == 4)
+    (*located)++;
+}
+
+typedef struct {
+  raptor_parser* parser;
+  int line;
+  int errors;
+} callback_location;
+
+static void
+record_location(void* data, raptor_statement* statement)
+{
+  callback_location* seen = (callback_location*)data;
+  (void)statement;
+  seen->line = raptor_parser_get_locator(seen->parser)->line;
+  seen->errors = raptor_parser_get_error_count(seen->parser);
+}
+
+/* Conflicting subject attributes are reported before the statement.
+ * The later duplicate ID depends on the parser option. */
+static int
+check_ids(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char ids[] =
+    SVG "<s:metadata><r:RDF>\n"
+    "<r:Description r:ID='x' r:about='y'>\n"
+    "<p:name>ok</p:name></r:Description>\n"
+    "<r:Description r:ID='x'/>"
+    "</r:RDF></s:metadata></s:svg>";
+  callback_location seen = { parser, 0, 0 };
+  int enabled;
+  int located = 0;
+  int failed = 0;
+  raptor_uri* source = raptor_new_uri(world, (const unsigned char*)"urn:test:source");
+
+  if(!source)
+    return 1;
+  raptor_world_set_log_handler(world, &located, check_location);
+  raptor_parser_set_statement_handler(parser, &seen, record_location);
+  for(enabled = 1; enabled >= 0; enabled--) {
+    raptor_locator* loc;
+    raptor_locator saved;
+    if(raptor_parser_set_option(parser, RAPTOR_OPTION_CHECK_RDF_ID, NULL, enabled) ||
+       raptor_parser_parse_start(parser, base)) {
+      failed = 1;
+      break;
+    }
+    loc = raptor_parser_get_locator(parser);
+    saved = *loc;
+    loc->file = "source.svg";
+    loc->uri = source;
+    seen.line = 0;
+    failed |= raptor_parser_parse_chunk(parser, ids, sizeof(ids) - 1, 1) ||
+              raptor_parser_get_error_count(parser) != seen.errors + enabled ||
+              seen.line != 3 || !seen.errors;
+    *loc = saved;
+  }
+  raptor_world_set_log_handler(world, NULL, NULL);
+  raptor_parser_set_statement_handler(parser, NULL, NULL);
+  raptor_free_uri(source);
+  if(located != 1)
+    fprintf(stderr, "%s lost the embedded error location\n",
+            raptor_parser_get_name(parser));
+  return failed || located != 1;
+}
+
+int
+main(void)
+{
+  static const char* syntaxes[] = { "rdfa", "rdfa10", "rdfa11" };
+  static const unsigned char partial[] =
+    SVG "<s:g property='p:plain'><s:metadata><r:RDF><r:Description>"
+    "<p:name>unfinished";
+  raptor_world* world = raptor_new_world();
+  raptor_uri* base;
+  int failed = 0;
+  size_t i;
+
+  if(!world || raptor_world_open(world))
+    return 1;
+  base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  for(i = 0; i < sizeof(syntaxes) / sizeof(syntaxes[0]); i++) {
+    raptor_parser* parser = raptor_new_parser(world, syntaxes[i]);
+    int rdfxml = raptor_world_is_parser_name(world, "rdfxml");
+    if(!parser || !base)
+      return 1;
+    raptor_parser_set_option(parser, RAPTOR_OPTION_NO_NET, NULL, 1);
+    raptor_parser_set_option(parser, RAPTOR_OPTION_NO_FILE, NULL, 1);
+    failed |= check_literals(parser, base, rdfxml, 0);
+    if(strcmp(syntaxes[i], "rdfa10")) {
+      failed |= check_literals(parser, base, rdfxml, 1);
+      failed |= check_metadata_language(parser, base);
+    }
+    if(rdfxml) {
+      failed |= check_stop(world, parser, base, 0);
+      failed |= check_stop(world, parser, base, 1);
+      failed |= check_ids(world, parser, base);
+    }
+    /* Restart while the embedded grammar still has elements open. */
+    if(raptor_parser_parse_start(parser, base) ||
+       raptor_parser_parse_chunk(parser, partial, sizeof(partial) - 1, 0) ||
+       check(parser, base, rdfxml)) {
+      fprintf(stderr, "%s failed SVG metadata checks\n", syntaxes[i]);
+      failed = 1;
+    }
+    raptor_free_parser(parser);
+  }
+  raptor_free_uri(base);
+  raptor_free_world(world);
+  return failed;
+}

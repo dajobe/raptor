@@ -242,6 +242,20 @@ static void append_xml_value(rdfacontext* context, const char* value,
          value + start, length - start);
 }
 
+static void append_xml_attribute(rdfacontext* context, const char* name,
+                                 const char* value)
+{
+   context->xml_literal = rdfa_n_append_string(
+      context->xml_literal, &context->xml_literal_size, " ", 1);
+   context->xml_literal = rdfa_n_append_string(
+      context->xml_literal, &context->xml_literal_size, name, strlen(name));
+   context->xml_literal = rdfa_n_append_string(
+      context->xml_literal, &context->xml_literal_size, "=\"", 2);
+   append_xml_value(context, value, strlen(value), 1);
+   context->xml_literal = rdfa_n_append_string(
+      context->xml_literal, &context->xml_literal_size, "\"", 1);
+}
+
 /* Escape counted SAX strings according to HTML fragment serialization.
  * Attribute values need not be NUL-terminated. */
 static void html_escape(xmlBufferPtr out, const xmlChar* s, int len,
@@ -420,7 +434,9 @@ static void html_comment(void* user_data,
    rdfalist* stack = (rdfalist*)((rdfacontext*)user_data)->context_stack;
    rdfacontext* context = (rdfacontext*)stack->items[stack->num_items - 1]->data;
 #ifdef LIBRDFA_IN_RAPTOR
-   (void)element;
+   rdfacontext* root = (rdfacontext*)user_data;
+   if(root->embedded)
+      root->embedded->comment_handler(root->embedded->user_data, element, text);
 #endif
    if(context->html_buffer)
    {
@@ -499,7 +515,9 @@ static void start_element(void *parser_context, const char* name,
    char* datatype = NULL;
    int encoded_amp = 0;
 
-#ifndef LIBRDFA_IN_RAPTOR
+#ifdef LIBRDFA_IN_RAPTOR
+   int insert_namespaces = !context->xml_literal_namespaces_defined;
+#else
    encoded_amp = root_context->parser && !root_context->parser->replaceEntities;
 #endif
 
@@ -684,7 +702,34 @@ static void start_element(void *parser_context, const char* name,
    } /* end if namespaces inserted */
 
 #ifdef LIBRDFA_IN_RAPTOR
-   /* Raptor namespace code does this already */
+   /* Capture the original qualified attributes before the other grammar
+    * consumes them. Leave property and new_subject unset so end_element
+    * only appends literal content to the enclosing context. */
+   if(root_context->embedded_root)
+   {
+      const unsigned char** pair = context->sax2->start_element_attributes;
+      for(; pair && *pair; pair += 2)
+      {
+         const char* attr = (const char*)pair[0];
+         if(insert_namespaces &&
+            (!strcmp(attr, "xmlns") || !strncmp(attr, "xmlns:", 6)))
+            continue;
+         append_xml_attribute(context, attr, (const char*)pair[1]);
+         if(!strcmp(attr, "xml:lang"))
+            context->xml_literal_xml_lang_defined = 1;
+      }
+      if(context->language && !context->xml_literal_xml_lang_defined &&
+         !raptor_sax2_inscope_xml_language(context->sax2))
+      {
+         append_xml_attribute(context, "xml:lang", context->language);
+         context->xml_literal_xml_lang_defined = 1;
+      }
+      context->xml_literal = rdfa_n_append_string(
+         context->xml_literal, &context->xml_literal_size, ">", 1);
+      html_start(context, name, prefix, URI, nb_namespaces, namespaces,
+         nb_attributes, attributes, encoded_amp);
+      return;
+   }
 #else
    /* 3. For backward compatibility, RDFa Processors should also permit the
     * definition of mappings via @xmlns. In this case, the value to be mapped
@@ -894,15 +939,7 @@ static void start_element(void *parser_context, const char* name,
             continue;
 
          /* append the attribute-value pair to the XML literal */
-         context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size, " ", 1);
-         context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size, attr, strlen(attr));
-         context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size, "=\"", 2);
-         append_xml_value(context, value, strlen(value), 1);
-         context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size, "\"", 1);
+         append_xml_attribute(context, attr, value);
 
          /* if xml:lang is defined, ensure that it is not overwritten */
          if(attrns != NULL && strcmp(attrns, "xml") == 0 &&
@@ -1670,7 +1707,7 @@ static void rdfa_report_error(void* parser_context, char* msg, ...)
 
 #ifdef LIBRDFA_IN_RAPTOR
 
-static void raptor_rdfa_start_element(void *user_data,
+static void raptor_rdfa_start_host_element(void *user_data,
                                       raptor_xml_element *xml_element)
 {
   raptor_qname* qname = raptor_xml_element_get_name(xml_element);
@@ -1739,7 +1776,32 @@ static void raptor_rdfa_start_element(void *user_data,
   raptor_free_memory(localname);
 }
 
-static void raptor_rdfa_end_element(void *user_data,
+static void raptor_rdfa_start_element(void *user_data,
+                                      raptor_xml_element* element)
+{
+  rdfacontext* root = (rdfacontext*)user_data;
+  if(!root->embedded_root && root->start_embedded &&
+     root->start_embedded(root->callback_data, element, &root->embedded)) {
+    rdfalist* stack = root->context_stack;
+    size_t i;
+    root->embedded_root = element;
+    /* Avoid buffering metadata when no RDFa property can use it. */
+    for(i = stack->num_items; i > 0; i--) {
+      rdfacontext* ancestor = (rdfacontext*)stack->items[i - 1]->data;
+      if(ancestor->property) {
+        root->capture_embedded = 1;
+        break;
+      }
+    }
+  }
+
+  if(!root->embedded_root || root->capture_embedded)
+    raptor_rdfa_start_host_element(user_data, element);
+  if(root->embedded)
+    root->embedded->start_element_handler(root->embedded->user_data, element);
+}
+
+static void raptor_rdfa_end_host_element(void *user_data,
                                     raptor_xml_element* xml_element)
 {
   raptor_qname* qname = raptor_xml_element_get_name(xml_element);
@@ -1760,11 +1822,44 @@ static void raptor_rdfa_end_element(void *user_data,
   raptor_free_memory(localname);
 }
 
+static void raptor_rdfa_end_element(void *user_data,
+                                    raptor_xml_element* element)
+{
+  rdfacontext* root = (rdfacontext*)user_data;
+  if(!root->embedded_root || root->capture_embedded)
+    raptor_rdfa_end_host_element(user_data, element);
+  if(root->embedded_root) {
+    if(root->embedded)
+      root->embedded->end_element_handler(root->embedded->user_data, element);
+    if(root->embedded_root == element) {
+      root->embedded_root = NULL;
+      root->embedded = NULL;
+      root->capture_embedded = 0;
+      if(root->end_embedded)
+        root->end_embedded(root->callback_data);
+    }
+  }
+}
+
 static void raptor_rdfa_character_data(void *user_data,
                                        raptor_xml_element* xml_element,
                                        const unsigned char *s, int len)
 {
-  character_data(user_data, (const xmlChar *)s, len);
+  rdfacontext* root = (rdfacontext*)user_data;
+  if(!root->embedded_root || root->capture_embedded)
+    character_data(user_data, (const xmlChar *)s, len);
+  if(root->embedded)
+    root->embedded->characters_handler(root->embedded->user_data, xml_element, s, len);
+}
+
+static void raptor_rdfa_cdata(void *user_data, raptor_xml_element* element,
+                              const unsigned char *s, int len)
+{
+  rdfacontext* root = (rdfacontext*)user_data;
+  if(!root->embedded_root || root->capture_embedded)
+    character_data(user_data, (const xmlChar *)s, len);
+  if(root->embedded)
+    root->embedded->cdata_handler(root->embedded->user_data, element, s, len);
 }
 
 static void raptor_rdfa_namespace_handler(void *user_data,
@@ -1811,7 +1906,7 @@ int rdfa_parse_start(rdfacontext* context)
                                        raptor_rdfa_end_element);
    raptor_sax2_set_characters_handler(context->sax2,
                                       raptor_rdfa_character_data);
-   raptor_sax2_set_cdata_handler(context->sax2, raptor_rdfa_character_data);
+   raptor_sax2_set_cdata_handler(context->sax2, raptor_rdfa_cdata);
    raptor_sax2_set_comment_handler(context->sax2, html_comment);
    raptor_sax2_set_namespace_handler(context->sax2,
                                      raptor_rdfa_namespace_handler);

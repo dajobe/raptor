@@ -266,6 +266,13 @@ typedef struct rdfacontext
     * held in the raptor_parser object */
    raptor_uri* base_uri;
    raptor_sax2* sax2;
+   /* Claimed subtrees contribute to ancestor literals but are never
+    * interpreted as RDFa, even when no embedded grammar is available. */
+   int (*start_embedded)(void*, raptor_xml_element*, raptor_sax2**);
+   void (*end_embedded)(void*);
+   raptor_xml_element* embedded_root;
+   raptor_sax2* embedded;
+   unsigned char capture_embedded;
    raptor_namespace_handler namespace_handler;
    void* namespace_handler_user_data;
    int raptor_rdfa_version; /* 10 or 11 or otherwise default */

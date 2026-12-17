@@ -76,7 +76,7 @@ TEST_FILES= \
 0277.xml 0278.xml 0279.xml 0280.xml 0281.xml 0282.xml 0283.xml	\
 0284.xml 0285.xml 0286.xml 0287.xml 0289.xml 0290.xml 0291.xml	\
 0292.xml 0293.xml 0295.xml 0296.xml 0297.xml 0298.xml 0299.xml	\
-0300.xml 0301.xml 0302.xml 0303.xml 0304.xml datetime.xml datetime-xml.xml \
+0300.xml 0301.xml 0302.xml 0303.xml datetime.xml datetime-xml.xml \
 nested-lists.xml xml-literal.xml \
 html-literal.xml html-fragment.xml html-literal-xml.xml html-literal-xhtml1.xml
 
@@ -113,11 +113,15 @@ TEST_OUT_FILES = \
 nested-lists.out xml-literal.out \
 html-literal.out html-fragment.out html-literal-xml.out html-literal-xhtml1.out
 
+if RAPTOR_PARSER_RDFXML
+TEST_FILES += 0304.xml
+endif
+
 ALL_TEST_FILES= \
 	$(TEST_FILES) \
 	$(TEST_OUT_FILES)
 
-# Expected test failures (10):
+# Expected test failures (9):
 # Test  Problem    Description
 # ----------------------------
 # 0190  librdfa    fails term case insensitivity 
@@ -129,14 +133,16 @@ ALL_TEST_FILES= \
 #       librdfa    should return triple(?s a <http://www.w3.org/ns/rdfa#UnresolvedCURIE>)
 # 0256  librdfa    wrong language code "hu" instead of "fr"
 # 0286  librdfa    fails to let @value override @content in data
-# 0304  ???        requires running RDF/XML parse for SVG metadata
 #
 # NOTE: 'cmp' is done first since identical files need no rdfdiff.
 #
 # (Add a space to the start of this string)
-EXPECTED_FAILURES=" 0190.xml 0198.xml 0203.xml 0236.xml 0237.xml 0238.xml 0239.xml 0256.xml 0286.xml 0304.xml"
+EXPECTED_FAILURES=" 0190.xml 0198.xml 0203.xml 0236.xml 0237.xml 0238.xml 0239.xml 0256.xml 0286.xml"
 
 EXTRA_DIST = CMakeLists.txt $(ALL_TEST_FILES)
+if !RAPTOR_PARSER_RDFXML
+EXTRA_DIST += 0304.xml
+endif
 
 RAPPER  = $(top_builddir)/utils/rapper
 RDFDIFF = $(top_builddir)/utils/rdfdiff

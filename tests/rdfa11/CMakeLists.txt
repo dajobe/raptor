@@ -1215,12 +1215,13 @@ IF(RAPTOR_PARSER_RDFA)
 		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0303.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0303.out 0303-res.nt"
 	)
 
-	RAPPER_RDFDIFF_TEST(rdfa11.0304
-		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0304.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0304.xml"
-		0304-res.nt
-		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0304.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0304.out 0304-res.nt"
-		EXPECTED_FAILURE
-	)
+	IF(RAPTOR_PARSER_RDFXML)
+		RAPPER_RDFDIFF_TEST(rdfa11.0304
+			"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0304.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0304.xml"
+			0304-res.nt
+			"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0304.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0304.out 0304-res.nt"
+		)
+	ENDIF()
 
 	RAPPER_RDFDIFF_TEST(rdfa11.datetime
 		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/datetime.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/datetime.xml"
