@@ -543,6 +543,8 @@ struct raptor_parser_s {
    * current parse; reset at raptor_parser_parse_start() */
   int error_count;
   int warning_count;
+  /* Borrowed parser receiving diagnostics from an embedded grammar. */
+  raptor_parser* diagnostic_parent;
 
   /* non-0 to enable emitting graph marks (default set).  Intended
    * for use by GRDDL the parser on it's child parsers to prevent

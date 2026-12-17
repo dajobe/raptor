@@ -157,9 +157,8 @@ raptor_librdfa_sync_embedded(void* data)
 
   if(!child)
     return;
-  parser->error_count += child->error_count;
-  parser->warning_count += child->warning_count;
-  child->error_count = child->warning_count = 0;
+  if(parser->failed)
+    child->failed = 1;
   if(child->failed)
     parser->failed = 1;
 }
@@ -242,6 +241,7 @@ raptor_librdfa_start_embedded(void* data, raptor_xml_element* element,
         return 1;
       }
       child->emit_graph_marks = 0;
+      child->diagnostic_parent = parser;
       raptor_parser_set_statement_handler(child, parser,
                                            raptor_librdfa_embedded_statement);
     }
@@ -406,7 +406,12 @@ raptor_librdfa_sax2_new_namespace_handler(void *user_data,
 {
   raptor_parser* rdf_parser;
   rdf_parser = (raptor_parser*)user_data;
+  /* The previous embedded event may have failed before this declaration. */
+  raptor_librdfa_sync_embedded(rdf_parser);
+  if(rdf_parser->failed)
+    return;
   raptor_parser_start_namespace(rdf_parser, nspace);
+  raptor_librdfa_sync_embedded(rdf_parser);
 }
 
 
@@ -487,7 +492,8 @@ raptor_librdfa_parse_chunk(raptor_parser* rdf_parser,
   int rval;
 
   librdfa_parser = (raptor_librdfa_parser_context*)rdf_parser->context;
-  rval = rdfa_parse_chunk(librdfa_parser->context, (char*)s, len, is_end);
+  rval = rdf_parser->failed ? RDFA_PARSE_FAILED :
+    rdfa_parse_chunk(librdfa_parser->context, (char*)s, len, is_end);
 
   raptor_librdfa_sync_embedded(rdf_parser);
 

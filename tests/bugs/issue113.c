@@ -374,6 +374,70 @@ check_ids(raptor_world* world, raptor_parser* parser, raptor_uri* base)
   return failed || located != 1;
 }
 
+static void
+abort_namespace(void* data, raptor_namespace* ns)
+{
+  const unsigned char* prefix = raptor_namespace_get_prefix(ns);
+  if(prefix && !strcmp((const char*)prefix, "stop"))
+    raptor_parser_parse_abort((raptor_parser*)data);
+}
+
+static void
+abort_error(void* data, raptor_log_message* message)
+{
+  stop_state* state = (stop_state*)data;
+  if(message->level == RAPTOR_LOG_LEVEL_ERROR) {
+    state->starts++;
+    if(raptor_parser_get_error_count(state->parser) != state->starts)
+      state->starts = -1;
+    raptor_parser_parse_abort(state->parser);
+  }
+}
+
+static int
+check_abort(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char first[] =
+    SVG "<s:metadata><r:RDF><r:Description r:about='x'>"
+    "<p:name>first</p:name></r:Description>";
+  static const unsigned char last[] =
+    "<r:Description xmlns:stop='urn:stop:' r:ID='a' r:about='x'/>"
+    "<r:Description/><r:Description r:ID='a'/></r:RDF></s:metadata></s:svg>";
+  int mode;
+  for(mode = 0; mode < 3; mode++) {
+    stop_state state = { parser, 0, 0, 0 };
+    int rc;
+    if(raptor_parser_parse_start(parser, base))
+      return 1;
+    raptor_parser_set_statement_handler(parser, &state, count_statement);
+    raptor_world_set_generate_bnodeid_handler(world, &state, fail_blank);
+    raptor_world_set_log_handler(world, &state, abort_error);
+    if(mode == 1)
+      raptor_parser_set_namespace_handler(parser, parser, abort_namespace);
+    rc = raptor_parser_parse_chunk(parser, first, sizeof(first) - 1, 0);
+    /* Flush libxml's initial push buffer before aborting mid-block. */
+    if(!rc) {
+      unsigned char padding[1024];
+      memset(padding, 32, sizeof(padding));
+      rc = raptor_parser_parse_chunk(parser, padding, sizeof(padding), 0);
+    }
+    if(!mode)
+      raptor_parser_parse_abort(parser);
+    rc = !rc && raptor_parser_parse_chunk(parser, last, sizeof(last) - 1, 1);
+    raptor_parser_set_namespace_handler(parser, NULL, NULL);
+    raptor_parser_set_statement_handler(parser, NULL, NULL);
+    raptor_world_set_log_handler(world, NULL, NULL);
+    raptor_world_set_generate_bnodeid_handler(world, NULL, NULL);
+    if(!rc || state.statements != 1 || state.allocations ||
+       state.starts != (mode == 2)) {
+      fprintf(stderr, "Abort %d: stopped=%d statements=%d blanks=%d errors=%d\n",
+              mode, rc, state.statements, state.allocations, state.starts);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int
 reject_file(void* data, raptor_uri* uri)
 {
@@ -456,6 +520,7 @@ main(void)
       failed |= check_metadata_language(parser, base);
     }
     if(rdfxml) {
+      failed |= check_abort(world, parser, base);
       failed |= check_stop(world, parser, base, 0);
       failed |= check_stop(world, parser, base, 1);
       failed |= check_ids(world, parser, base);

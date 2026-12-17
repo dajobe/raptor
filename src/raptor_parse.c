@@ -907,16 +907,25 @@ raptor_parser_log_error_varargs(raptor_parser* parser,
                                 const char *message, va_list arguments)
 {
   if(parser) {
+    raptor_parser* receiver = parser->diagnostic_parent ?
+      parser->diagnostic_parent : parser;
+    /* A log handler can abort the host mid-event. */
+    if(parser->diagnostic_parent && receiver->failed) {
+      parser->failed = 1;
+      return;
+    }
     if(level == RAPTOR_LOG_LEVEL_WARN)
-      parser->warning_count++;
+      receiver->warning_count++;
     else if(level == RAPTOR_LOG_LEVEL_ERROR ||
             level == RAPTOR_LOG_LEVEL_FATAL)
-      parser->error_count++;
+      receiver->error_count++;
 
     raptor_log_error_varargs(parser->world,
                              level,
                              &parser->locator,
                              message, arguments);
+    if(receiver->failed)
+      parser->failed = 1;
   } else
     raptor_log_error_varargs(NULL,
                              level,
