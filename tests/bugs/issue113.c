@@ -23,10 +23,11 @@ static const unsigned char document[] =
   "<r:RDF><r:Description r:nodeID='same'>"
   "<p:name xml:lang='de'>test</p:name>"
   "<p:markup r:parseType='Literal'>"
-  "<s:desc property='p:wrong'>literal only</s:desc>"
+  "<s:metadata><r:RDF><s:desc property='p:wrong'>literal only</s:desc>"
+  "</r:RDF></s:metadata>"
   "</p:markup></r:Description></r:RDF>"
   "</s:metadata>"
-  "<s:desc about='[_:same]' property='p:name'>host</s:desc>"
+  "<s:desc about='[_:rxml1_same]' property='p:name'>host</s:desc>"
   "<s:desc about='last' property='p:name'>after</s:desc>"
   /* Neither a matching local name nor an arbitrary SVG child suffices. */
   "<p:metadata><r:RDF><r:Description><p:name>wrong</p:name>"
@@ -143,7 +144,9 @@ check_metadata_language(raptor_parser* parser, raptor_uri* base)
     "<body><svg xmlns='http://www.w3.org/2000/svg'>"
     "<metadata property='p:a' datatype='r:XMLLiteral'><r:RDF/></metadata>"
     "<metadata property='p:b' datatype='r:XMLLiteral'>"
-    "<r:RDF xml:lang='de'/></metadata></svg></body></html>";
+    "<r:RDF xml:lang='de'/></metadata>"
+    "<metadata property='p:c' datatype='r:HTML'><r:RDF/></metadata>"
+    "</svg></body></html>";
   result r = { { NULL }, 0, 0, 0 };
   int failed;
   int i;
@@ -151,7 +154,11 @@ check_metadata_language(raptor_parser* parser, raptor_uri* base)
   raptor_parser_set_statement_handler(parser, &r, collect);
   failed = raptor_parser_parse_start(parser, base) ||
            raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
-           r.count != 2;
+           r.count != 3;
+  if(!failed)
+    failed = r.statements[2]->object->type != RAPTOR_TERM_TYPE_LITERAL ||
+             !strstr((const char*)r.statements[2]->object->value.literal.string,
+                     "<r:RDF></r:RDF>");
   for(i = 0; !failed && i < 2; i++) {
     raptor_term* term = r.statements[i]->object;
     const char* lang = term->type == RAPTOR_TERM_TYPE_LITERAL ?
@@ -328,7 +335,7 @@ check_ids(raptor_world* world, raptor_parser* parser, raptor_uri* base)
     SVG "<s:metadata><r:RDF>\n"
     "<r:Description r:ID='x' r:about='y'>\n"
     "<p:name>ok</p:name></r:Description>\n"
-    "<r:Description r:ID='x'/>"
+    "</r:RDF><r:RDF><r:Description r:ID='x'/>"
     "</r:RDF></s:metadata></s:svg>";
   callback_location seen = { parser, 0, 0 };
   int enabled;
@@ -367,6 +374,34 @@ check_ids(raptor_world* world, raptor_parser* parser, raptor_uri* base)
   return failed || located != 1;
 }
 
+static int
+reject_file(void* data, raptor_uri* uri)
+{
+  if(!strcmp((const char*)raptor_uri_as_string(uri), "file:///issue113.txt"))
+    (*(int*)data)++;
+  return 1;
+}
+
+static int
+check_filter(raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    "<!DOCTYPE s:svg [<!ENTITY local SYSTEM 'file:///issue113.txt'>]>"
+    SVG "<s:desc property='p:name'>before&local;after</s:desc></s:svg>";
+  int calls = 0;
+  int failed;
+  raptor_parser_set_uri_filter(parser, reject_file, &calls);
+  failed = raptor_parser_set_option(parser, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES,
+                                    NULL, 1) ||
+           raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) || !calls;
+  raptor_parser_set_uri_filter(parser, NULL, NULL);
+  raptor_parser_set_option(parser, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES, NULL, 0);
+  if(failed)
+    fprintf(stderr, "RDFa entity filter calls: %d\n", calls);
+  return failed;
+}
+
 int
 main(void)
 {
@@ -389,6 +424,7 @@ main(void)
       return 1;
     raptor_parser_set_option(parser, RAPTOR_OPTION_NO_NET, NULL, 1);
     raptor_parser_set_option(parser, RAPTOR_OPTION_NO_FILE, NULL, 1);
+    failed |= check_filter(parser, base);
     failed |= check_literals(parser, base, rdfxml, 0);
     if(strcmp(syntaxes[i], "rdfa10")) {
       failed |= check_literals(parser, base, rdfxml, 1);

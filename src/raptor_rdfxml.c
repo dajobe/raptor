@@ -1000,7 +1000,7 @@ raptor_rdfxml_set_sax2_event_source(raptor_parser* parser,
                                     raptor_sax2* sax2_event_source)
 {
   raptor_rdfxml_parser* context = (raptor_rdfxml_parser*)parser->context;
-  context->sax2_event_source = sax2_event_source;
+  context->sax2_event_source = sax2_event_source ? sax2_event_source : context->sax2;
   return context->sax2;
 }
 

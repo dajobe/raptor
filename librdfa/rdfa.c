@@ -435,7 +435,7 @@ static void html_comment(void* user_data,
    rdfacontext* context = (rdfacontext*)stack->items[stack->num_items - 1]->data;
 #ifdef LIBRDFA_IN_RAPTOR
    rdfacontext* root = (rdfacontext*)user_data;
-   if(root->embedded)
+   if(root->embedded && root->embedded->comment_handler)
       root->embedded->comment_handler(root->embedded->user_data, element, text);
 #endif
    if(context->html_buffer)
@@ -1797,7 +1797,7 @@ static void raptor_rdfa_start_element(void *user_data,
 
   if(!root->embedded_root || root->capture_embedded)
     raptor_rdfa_start_host_element(user_data, element);
-  if(root->embedded)
+  if(root->embedded && root->embedded->start_element_handler)
     root->embedded->start_element_handler(root->embedded->user_data, element);
 }
 
@@ -1829,7 +1829,7 @@ static void raptor_rdfa_end_element(void *user_data,
   if(!root->embedded_root || root->capture_embedded)
     raptor_rdfa_end_host_element(user_data, element);
   if(root->embedded_root) {
-    if(root->embedded)
+    if(root->embedded && root->embedded->end_element_handler)
       root->embedded->end_element_handler(root->embedded->user_data, element);
     if(root->embedded_root == element) {
       root->embedded_root = NULL;
@@ -1848,7 +1848,7 @@ static void raptor_rdfa_character_data(void *user_data,
   rdfacontext* root = (rdfacontext*)user_data;
   if(!root->embedded_root || root->capture_embedded)
     character_data(user_data, (const xmlChar *)s, len);
-  if(root->embedded)
+  if(root->embedded && root->embedded->characters_handler)
     root->embedded->characters_handler(root->embedded->user_data, xml_element, s, len);
 }
 
@@ -1858,7 +1858,7 @@ static void raptor_rdfa_cdata(void *user_data, raptor_xml_element* element,
   rdfacontext* root = (rdfacontext*)user_data;
   if(!root->embedded_root || root->capture_embedded)
     character_data(user_data, (const xmlChar *)s, len);
-  if(root->embedded)
+  if(root->embedded && root->embedded->cdata_handler)
     root->embedded->cdata_handler(root->embedded->user_data, element, s, len);
 }
 
