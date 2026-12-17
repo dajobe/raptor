@@ -52,8 +52,9 @@ char* rdfa_n_append_string(
 {
    char* rval = NULL;
    rval = (char*)realloc(old_string, *string_size + suffix_size + 1);
-   memcpy(rval + *string_size, suffix, suffix_size + 1);
+   memcpy(rval + *string_size, suffix, suffix_size);
    *string_size = *string_size + suffix_size;
+   rval[*string_size] = '\0';
    return rval;
 }
 
