@@ -372,7 +372,7 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_filename) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_SSLCERT, cert_filename);
     if(res != CURLE_OK) {
-      www->failed = 1;
+      www->failed = www->ssl_config_failed = 1;
       raptor_www_error(www, "Setting request SSL cert filename to %s failed",
                        cert_filename);
       return 1;
@@ -383,7 +383,7 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_type) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_SSLCERTTYPE, cert_type);
     if(res != CURLE_OK) {
-      www->failed = 1;
+      www->failed = www->ssl_config_failed = 1;
       raptor_www_error(www, "Setting request SSL cert type to %s failed",
                        cert_type);
       return 1;
@@ -398,7 +398,7 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_passphrase) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_KEYPASSWD, cert_passphrase);
     if(res != CURLE_OK) {
-      www->failed = 1;
+      www->failed = www->ssl_config_failed = 1;
       raptor_www_error(www, "Setting request SSL cert pass phrase failed");
       return 1;
     }
@@ -418,7 +418,7 @@ raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer,
     verify_peer = 1;
   res = curl_easy_setopt(www->curl_handle, CURLOPT_SSL_VERIFYPEER, (long)verify_peer);
   if(res != CURLE_OK) {
-    www->failed = 1;
+    www->failed = www->ssl_config_failed = 1;
     raptor_www_error(www, "Setting request SSL verify peer flag %d failed",
                      verify_peer);
     return 1;
@@ -438,7 +438,7 @@ raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer,
     verify_host = 2;
   res = curl_easy_setopt(www->curl_handle, CURLOPT_SSL_VERIFYHOST, (long)verify_host);
   if(res != CURLE_OK) {
-    www->failed = 1;
+    www->failed = www->ssl_config_failed = 1;
     raptor_www_error(www, "Setting request SSL verify host flag %d failed",
                      verify_host);
     return 1;

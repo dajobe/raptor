@@ -573,7 +573,9 @@ raptor_www_set_uri_filter(raptor_www* www,
  * 
  * Set SSL client certificate options (where supported)
  *
- * Return value: non-0 when setting options is not supported
+ * If curl rejects an option, discard this WWW object before retrying.
+ *
+ * Return value: non-0 on failure or when setting options is not supported
  **/
 int
 raptor_www_set_ssl_cert_options(raptor_www* www,
@@ -600,6 +602,7 @@ raptor_www_set_ssl_cert_options(raptor_www* www,
  *
  * These options correspond to setting the curl
  * CURLOPT_SSL_VERIFYPEER and CURLOPT_SSL_VERIFYHOST options.
+ * If curl rejects an option, discard this WWW object before retrying.
  *
  * Return value: non-0 on failure
  **/
@@ -760,9 +763,37 @@ int
 raptor_www_fetch(raptor_www *www, raptor_uri *uri) 
 {
   int status = 1;
-  
-  www->uri = raptor_new_uri_for_retrieval(uri);
-  
+  raptor_uri* retrieval_uri;
+
+#ifdef RAPTOR_WWW_LIBCURL
+  /* Unlike a previous transfer failure, a rejected SSL setting persists. */
+  if(www->ssl_config_failed)
+    return 1;
+#endif
+
+  retrieval_uri = raptor_new_uri_for_retrieval(uri);
+  if(!retrieval_uri)
+    return 1;
+  if(www->uri)
+    raptor_free_uri(www->uri);
+  www->uri = retrieval_uri;
+  if(www->final_uri) {
+    raptor_free_uri(www->final_uri);
+    www->final_uri = NULL;
+  }
+
+  /* Keep request settings and handlers, but discard the previous response. */
+#ifdef RAPTOR_WWW_LIBCURL
+  www->checked_status = 0;
+#endif
+  www->failed = 0;
+  www->status_code = 0;
+  www->total_bytes = 0;
+  if(www->type && www->free_type)
+    RAPTOR_FREE(char*, www->type);
+  www->type = NULL;
+  www->free_type = 1;
+
   www->locator.uri = uri;
   www->locator.line= -1;
   www->locator.column= -1;

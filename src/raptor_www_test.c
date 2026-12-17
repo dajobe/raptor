@@ -95,6 +95,61 @@ test_fetch(raptor_world* world, const char* uri_string)
 }
 
 
+static int
+reject_uri(void* userdata, raptor_uri* uri)
+{
+  raptor_www* www = (raptor_www*)userdata;
+  (void)uri;
+  if(www->failed || www->status_code || www->total_bytes || www->type ||
+     www->final_uri)
+    return 1;
+  return 42;
+}
+
+
+/* A successful file fetch must discard previous response state, including
+ * an abort.  A subsequent filter must see fresh state and retain its code.
+ */
+static int
+test_reuse(raptor_www* www)
+{
+  raptor_uri* uri;
+  void* data = NULL;
+  size_t length = 0;
+  int failed;
+
+  www->uri = raptor_new_uri(www->world, (const unsigned char*)"https://example.org/start");
+  www->final_uri = raptor_new_uri(www->world, (const unsigned char*)"https://example.org/end");
+  www->type = RAPTOR_MALLOC(char*, sizeof("text/turtle"));
+  www->free_type = 1;
+  if(!www->uri || !www->final_uri || !www->type)
+    return 1;
+  memcpy(www->type, "text/turtle", sizeof("text/turtle"));
+  raptor_www_abort(www, "Testing reuse after abort");
+  uri = fixture_uri(www->world, RAPTOR_TEST_DIR "/ntriples-2013/LITERAL.nt");
+  if(!uri)
+    return 1;
+  failed = raptor_www_fetch_to_string(www, uri, &data, &length, malloc) ||
+           !length || length != www->total_bytes || www->type || www->final_uri;
+  free(data);
+  raptor_www_set_uri_filter(www, reject_uri, www);
+  if(raptor_www_fetch(www, uri) != 42)
+    failed = 1;
+#ifdef RAPTOR_WWW_LIBCURL
+  /* Simulate a rejected SSL option without depending on curl's option
+   * limits.  Neither retry may reach the filter, which would return 42.
+   */
+  www->ssl_config_failed = 1;
+  if(raptor_www_fetch(www, uri) != 1 || raptor_www_fetch(www, uri) != 1) {
+    fprintf(stderr, "Fetch continued after SSL configuration failure\n");
+    failed = 1;
+  }
+#endif
+  raptor_free_uri(uri);
+  return failed;
+}
+
+
 #ifdef RAPTOR_WWW_LIBCURL
 static int
 send_header(raptor_www* www, char* header)
@@ -138,10 +193,16 @@ main(int argc, char* argv[])
     if(argc > 1)
       failed = test_fetch(world, argv[1]);
     else {
+      raptor_www* www = raptor_new_www(world);
       failed = test_fetch(world, NULL);
 #ifdef RAPTOR_WWW_LIBCURL
       failed |= test_content_type(world);
 #endif
+      if(www) {
+        failed |= test_reuse(www);
+        raptor_free_www(www);
+      } else
+        failed = 1;
     }
   }
   raptor_free_world(world);

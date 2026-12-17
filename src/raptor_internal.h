@@ -1058,6 +1058,7 @@ struct  raptor_www_s {
   char error_buffer[CURL_ERROR_SIZE];
   int curl_init_here;
   int checked_status;
+  int ssl_config_failed; /* A partially configured handle cannot be reused. */
 #endif
 
 #ifdef RAPTOR_WWW_LIBXML
