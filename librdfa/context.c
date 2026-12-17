@@ -408,6 +408,7 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
 
    /* inherit the parent context's host language and RDFa processor mode */
    rval->host_language = parent_context->host_language;
+   rval->html_buffer = parent_context->html_buffer;
    rval->rdfa_version = parent_context->rdfa_version;
 
    /* inherit the parent context's language */
@@ -581,6 +582,8 @@ void rdfa_free_context(rdfacontext* context)
    rdfa_free_list(context->property);
    free(context->plain_literal);
    free(context->xml_literal);
+   if(context->html_buffer_owner)
+      xmlBufferFree(context->html_buffer);
 
    /* TODO: These should be moved into their own data structure */
    rdfa_free_list(context->local_incomplete_triples);

@@ -1,0 +1,7 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML+RDFa 1.1//EN" "http://www.w3.org/MarkUp/DTD/xhtml-rdfa-2.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ex="http://example.org/">
+<head><title>XHTML 1.1 typed literals</title></head>
+<body about="http://example.org/s">
+  <div property="ex:value" datatype="rdf:HTML" content="from-content"><p>Hello</p></div>
+</body>
+</html>

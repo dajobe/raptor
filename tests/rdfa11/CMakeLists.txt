@@ -1247,6 +1247,30 @@ IF(RAPTOR_PARSER_RDFA)
 		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/xml-literal.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/xml-literal.out xml-literal-res.nt"
 	)
 
+	RAPPER_RDFDIFF_TEST(rdfa11.html-literal
+		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal.xml"
+		html-literal-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal.out html-literal-res.nt"
+	)
+
+	RAPPER_RDFDIFF_TEST(rdfa11.html-fragment
+		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-fragment.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-fragment.xml"
+		html-fragment-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-fragment.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-fragment.out html-fragment-res.nt"
+	)
+
+	RAPPER_RDFDIFF_TEST(rdfa11.html-literal-xml
+		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal-xml.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal-xml.xml"
+		html-literal-xml-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal-xml.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal-xml.out html-literal-xml-res.nt"
+	)
+
+	RAPPER_RDFDIFF_TEST(rdfa11.html-literal-xhtml1
+		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal-xhtml1.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal-xhtml1.xml"
+		html-literal-xhtml1-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal-xhtml1.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal-xhtml1.out html-literal-xhtml1-res.nt"
+	)
+
 ENDIF(RAPTOR_PARSER_RDFA)
 
 # end raptor/tests/rdfa11/CMakeLists.txt

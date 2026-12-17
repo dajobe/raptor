@@ -742,6 +742,12 @@ IF(RAPTOR_PARSER_RDFA)
 		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/xml-literal.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/xml-literal.out xml-literal-res.nt"
 	)
 
+	RAPPER_RDFDIFF_TEST(rdfa.html-literal
+		"${RAPPER} -f noNet -q -i rdfa10 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal.xml"
+		html-literal-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal.out html-literal-res.nt"
+	)
+
 ENDIF(RAPTOR_PARSER_RDFA)
 
 # end raptor/tests/rdfa/CMakeLists.txt

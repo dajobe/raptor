@@ -242,6 +242,13 @@ typedef struct rdfacontext
    size_t xml_literal_size;
    size_t xml_literal_content_start;
 
+   /* Descendants share the outermost rdf:HTML property's buffer. */
+   xmlBufferPtr html_buffer;
+   unsigned char html_buffer_owner;
+   size_t html_offset;
+   unsigned char html_property;
+   unsigned char html_raw_text;
+
    void* callback_data;
 
    /* parse state */

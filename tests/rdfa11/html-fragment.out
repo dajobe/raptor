@@ -1,0 +1,8 @@
+<http://example.org/s> <http://example.org/names> "<br><script>a < b & c</script><svg><link></link></svg><math><mi>x</mi></math><f:br></f:br>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/attrs> "<p xmlns:foo=\"http://foo.example/\" xml:lang=\"fr\" lang=\"fr\" xml:id=\"p1\" xml:base=\"sub/\" xml:space=\"preserve\">Bonjour</p><span xmlns=\"http://www.w3.org/1999/xhtml\">ok</span>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/void> "<object><param name=\"a\" value=\"b\"></object><keygen name=\"k\">"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/empty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/outer> "<span property=\"ex:empty\" datatype=\"rdf:HTML\"></span>tail"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+_:bnode0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "<b>one</b>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+_:bnode0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+<http://example.org/s> <http://example.org/list> _:bnode0 .

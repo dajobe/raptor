@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ex="http://example.org/"
+      xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<head><title>RDFa 1.0 typed literals</title></head>
+<body about="http://example.org/s">
+  <div property="ex:value" datatype="rdf:HTML"><p>Hello</p></div>
+</body>
+</html>

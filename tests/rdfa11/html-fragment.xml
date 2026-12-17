@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:h="http://www.w3.org/1999/xhtml"
+      xmlns:s="http://www.w3.org/2000/svg" xmlns:m="http://www.w3.org/1998/Math/MathML"
+      xmlns:f="http://example.org/foreign" prefix="ex: http://example.org/">
+<head><title>HTML fragment serialization</title></head>
+<body about="http://example.org/s" lang="en">
+  <div property="ex:names" datatype="rdf:HTML"><h:br/><h:script>a &lt; b &amp; c</h:script><s:svg><s:link/></s:svg><m:math><m:mi>x</m:mi></m:math><f:br/></div>
+  <div property="ex:attrs" datatype="rdf:HTML"><p xml:lang="fr" lang="fr" xml:id="p1" xml:base="sub/" xml:space="preserve" xmlns:foo="http://foo.example/">Bonjour</p><span xmlns="http://www.w3.org/1999/xhtml">ok</span></div>
+  <div property="ex:void" datatype="rdf:HTML"><object><param name="a" value="b"/></object><keygen name="k"/></div>
+  <div property="ex:outer" datatype="rdf:HTML"><span property="ex:empty" datatype="rdf:HTML"></span>tail</div>
+  <div property="ex:list" datatype="rdf:HTML" inlist=""><b>one</b></div>
+</body>
+</html>

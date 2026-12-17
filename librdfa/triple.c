@@ -660,17 +660,30 @@ void rdfa_complete_current_property_value_triples(rdfacontext* context)
     * If present, one or more resources are obtained according to the section
     * on CURIE and IRI Processing, and then the actual literal value is
     * obtained as follows: */
-   char* current_property_value = NULL;
+   const char* current_property_value = NULL;
    rdfresource_t type = RDF_TYPE_UNKNOWN;
 
    unsigned int i;
    rdfalistitem** pptr;
 
+   /* HTML+RDFa 1.1 section 3.1, rule 11. The closing tag has not yet
+    * been appended, so this slice contains exactly the child nodes. */
+   if(context->html_property)
+   {
+      const xmlChar* fragment = xmlBufferContent(context->html_buffer);
+      current_property_value = fragment ?
+         (const char*)fragment + context->html_offset : "";
+      /* Children have already inherited the language. The typed value
+       * itself has no language tag, including when added to a list. */
+      free(context->language);
+      context->language = NULL;
+      type = RDF_TYPE_TYPED_LITERAL;
+   }
    /* as a typed literal if @datatype is present, does not have an empty
     * value according to the section on CURIE and IRI Processing, and is not
     * set to XMLLiteral in the vocabulary
     * http://www.w3.org/1999/02/22-rdf-syntax-ns#. */
-   if((context->datatype != NULL) && (strcmp(context->datatype,
+   else if((context->datatype != NULL) && (strcmp(context->datatype,
       "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral") != 0))
    {
       /* The actual literal is either the value of @content (if present) or a

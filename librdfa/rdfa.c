@@ -201,6 +201,8 @@ raptor_nspace_compare(const void *a, const void *b)
 }
 #endif
 
+#define SET_ENTITY(s) do { entity = (s); entity_length = sizeof(s) - 1; } while(0)
+
 /* SAX supplies decoded text. Escape only the XML copy, never the plain
  * literal or markup already serialized by a child element. */
 static void append_xml_value(rdfacontext* context, const char* value,
@@ -212,7 +214,6 @@ static void append_xml_value(rdfacontext* context, const char* value,
    {
       const char* entity = NULL;
       size_t entity_length = 0;
-#define SET_ENTITY(s) do { entity = (s); entity_length = sizeof(s) - 1; } while(0)
       switch(value[i])
       {
          case '&': SET_ENTITY("&amp;"); break;
@@ -223,7 +224,6 @@ static void append_xml_value(rdfacontext* context, const char* value,
          case '\t': if(attribute) SET_ENTITY("&#x9;"); break;
          case '\n': if(attribute) SET_ENTITY("&#xA;"); break;
       }
-#undef SET_ENTITY
       if(!entity)
          continue;
 
@@ -240,6 +240,194 @@ static void append_xml_value(rdfacontext* context, const char* value,
       context->xml_literal = rdfa_n_append_string(
          context->xml_literal, &context->xml_literal_size,
          value + start, length - start);
+}
+
+/* Escape counted SAX strings according to HTML fragment serialization.
+ * Attribute values need not be NUL-terminated. */
+static void html_escape(xmlBufferPtr out, const xmlChar* s, int len,
+   int attribute, int encoded_amp)
+{
+   int i, start = 0;
+   for(i = 0; i < len; i++)
+   {
+      const char* entity = NULL;
+      int entity_length = 0;
+      if(s[i] == '&')
+         SET_ENTITY("&amp;");
+      else if(s[i] == '<')
+         SET_ENTITY("&lt;");
+      else if(s[i] == '>')
+         SET_ENTITY("&gt;");
+      else if(attribute && s[i] == '"')
+         SET_ENTITY("&quot;");
+      else if(s[i] == 0xc2 && i + 1 < len && s[i + 1] == 0xa0)
+         SET_ENTITY("&nbsp;");
+      if(entity)
+      {
+         xmlBufferAdd(out, s + start, i - start);
+         xmlBufferAdd(out, (const xmlChar*)entity, entity_length);
+         if(s[i] == 0xc2)
+            i++;
+         /* Without entity substitution, libxml2 reports attribute
+          * ampersands as the five bytes "&#38;". */
+         else if(encoded_amp && len - i >= 5 && !memcmp(s + i, "&#38;", 5))
+            i += 4;
+         start = i + 1;
+      }
+   }
+   xmlBufferAdd(out, s + start, len - start);
+}
+
+#undef SET_ENTITY
+
+static int html_name_in(const char* name, const char* const* names)
+{
+   for(; *names; names++)
+      if(!strcasecmp(name, *names))
+         return 1;
+   return 0;
+}
+
+/* Raptor supplies a qualified name, libxml2 a local name. HTML fragment
+ * serialization uses the local name for HTML, SVG and MathML only. */
+static void html_tag(xmlBufferPtr out, const char* name,
+   const char* prefix, const char* uri)
+{
+   const char* colon = prefix ? strchr(name, ':') : NULL;
+   const char* local = colon ? colon + 1 : name;
+   if(prefix && uri && strcmp(uri, "http://www.w3.org/1999/xhtml") &&
+      strcmp(uri, "http://www.w3.org/2000/svg") &&
+      strcmp(uri, "http://www.w3.org/1998/Math/MathML"))
+   {
+      xmlBufferCCat(out, prefix);
+      xmlBufferCCat(out, ":");
+   }
+   xmlBufferCCat(out, local);
+}
+
+static void html_attribute(xmlBufferPtr out, const char* prefix,
+   const char* name, const char* value, int length, int encoded_amp)
+{
+   xmlBufferCCat(out, " ");
+   if(prefix)
+   {
+      xmlBufferCCat(out, prefix);
+      xmlBufferCCat(out, ":");
+   }
+   xmlBufferCCat(out, name);
+   xmlBufferCCat(out, "=\"");
+   html_escape(out, (const xmlChar*)value, length, 1, encoded_amp);
+   xmlBufferCCat(out, "\"");
+}
+
+static void html_sax_attribute(xmlBufferPtr out, const char** attr, int encoded_amp)
+{
+   const char* prefix = attr[1];
+   if(attr[2] && !strcmp(attr[2], "http://www.w3.org/1999/xlink"))
+      prefix = "xlink";
+   html_attribute(out, prefix, attr[0], attr[3], (int)(attr[4] - attr[3]),
+      encoded_amp);
+}
+
+#ifdef LIBRDFA_IN_RAPTOR
+/* Match SAX2's separate namespace list by emitting local declarations first.
+ * Raptor consumes xml* attributes before passing on the ordinary attributes. */
+static void html_raptor_attributes(rdfacontext* context, const char** attrs)
+{
+   const unsigned char** pairs = context->sax2->start_element_attributes;
+   int declarations;
+   for(declarations = 1; declarations >= 0; declarations--)
+   {
+      const unsigned char** pair;
+      for(pair = pairs; pair && *pair; pair += 2)
+      {
+         const char* name = (const char*)pair[0];
+         int is_decl = !strcmp(name, "xmlns") || !strncmp(name, "xmlns:", 6);
+         if(declarations != is_decl)
+            continue;
+         if(!strncmp(name, "xml", 3))
+            html_attribute(context->html_buffer, NULL, name,
+               (const char*)pair[1], xmlStrlen(pair[1]), 0);
+         else
+         {
+            html_sax_attribute(context->html_buffer, attrs, 0);
+            attrs += 5;
+         }
+      }
+   }
+}
+#endif
+
+static void html_start(rdfacontext* context, const char* name,
+   const char* prefix, const char* uri, int ns_count, const char** namespaces,
+   int count, const char** attrs, int encoded_amp)
+{
+   static const char* const raw[] = {
+      "script", "style", "xmp", "iframe", "noembed", "noframes", "plaintext", NULL
+   };
+   xmlBufferPtr out = context->html_buffer;
+   const char* colon = prefix ? strchr(name, ':') : NULL;
+   if(out)
+   {
+      xmlBufferCCat(out, "<");
+      html_tag(out, name, prefix, uri);
+#ifdef LIBRDFA_IN_RAPTOR
+      (void)ns_count;
+      (void)namespaces;
+      (void)count;
+      (void)encoded_amp;
+      html_raptor_attributes(context, attrs);
+#else
+      for(; ns_count > 0; ns_count--, namespaces += 2)
+      {
+         const char* value = namespaces[1] ? namespaces[1] : "";
+         html_attribute(out, namespaces[0] ? "xmlns" : NULL,
+            namespaces[0] ? namespaces[0] : "xmlns", value,
+            (int)strlen(value), encoded_amp);
+      }
+      for(; count > 0; count--, attrs += 5)
+         html_sax_attribute(out, attrs, encoded_amp);
+#endif
+      xmlBufferCCat(out, ">");
+   }
+
+   if(context->property && context->property->num_items && context->datatype &&
+      context->rdfa_version == RDFA_VERSION_1_1 &&
+      context->host_language == HOST_LANGUAGE_HTML &&
+      !strcmp(context->datatype, "http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML"))
+   {
+      if(!out)
+      {
+         context->html_buffer = out = xmlBufferCreate();
+         context->html_buffer_owner = out != NULL;
+      }
+      if(out)
+      {
+         context->html_property = 1;
+         context->html_offset = xmlBufferLength(out);
+      }
+   }
+   if(out && (!uri || !strcmp(uri, "http://www.w3.org/1999/xhtml")))
+      context->html_raw_text = html_name_in(colon ? colon + 1 : name, raw);
+}
+
+static void html_comment(void* user_data,
+#ifdef LIBRDFA_IN_RAPTOR
+   raptor_xml_element* element,
+#endif
+   const xmlChar* text)
+{
+   rdfalist* stack = (rdfalist*)((rdfacontext*)user_data)->context_stack;
+   rdfacontext* context = (rdfacontext*)stack->items[stack->num_items - 1]->data;
+#ifdef LIBRDFA_IN_RAPTOR
+   (void)element;
+#endif
+   if(context->html_buffer)
+   {
+      xmlBufferCCat(context->html_buffer, "<!--");
+      xmlBufferCat(context->html_buffer, text);
+      xmlBufferCCat(context->html_buffer, "-->");
+   }
 }
 
 /* Copy a counted SAX2 attribute or namespace value. Without entity
@@ -309,6 +497,11 @@ static void start_element(void *parser_context, const char* name,
    char* datetime = NULL;
    int datatype_present = 0;
    char* datatype = NULL;
+   int encoded_amp = 0;
+
+#ifndef LIBRDFA_IN_RAPTOR
+   encoded_amp = root_context->parser && !root_context->parser->replaceEntities;
+#endif
 
 #ifdef LIBRDFA_IN_RAPTOR
    if(1) {
@@ -1065,6 +1258,8 @@ static void start_element(void *parser_context, const char* name,
    context->content = content;
    context->datatype = rdfa_replace_string(context->datatype, datatype);
    context->property = property;
+   html_start(context, name, prefix, URI, nb_namespaces, namespaces,
+      nb_attributes, attributes, encoded_amp);
 
    /* free the resolved CURIEs */
    free(about);
@@ -1092,6 +1287,14 @@ static void character_data(
    context->plain_literal = rdfa_n_append_string(
       context->plain_literal, &context->plain_literal_size, (const char*)s, len);
    append_xml_value(context, (const char*)s, len, 0);
+   if(context->html_buffer)
+   {
+      if(context->html_raw_text)
+         xmlBufferAdd(context->html_buffer, s, len);
+      else
+         html_escape(context->html_buffer, s, len, 0, 0);
+   }
+
 }
 
 /* XML Schema 1.1 lexical forms. Keep the original text, including any
@@ -1292,6 +1495,23 @@ static void end_element(void* parser_context, const char* name,
       {
          saved_xml_literal[content_end] = '<';
          context->xml_literal = saved_xml_literal;
+      }
+   }
+
+   if(parent_context && parent_context->html_buffer)
+   {
+      static const char* const void_elements[] = {
+         "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame",
+         "hr", "img", "input", "keygen", "link", "meta", "param", "source",
+         "track", "wbr", NULL
+      };
+      const char* colon = prefix ? strchr(name, ':') : NULL;
+      if((URI && strcmp((const char*)URI, "http://www.w3.org/1999/xhtml")) ||
+         !html_name_in(colon ? colon + 1 : name, void_elements))
+      {
+         xmlBufferCCat(parent_context->html_buffer, "</");
+         html_tag(parent_context->html_buffer, name, prefix, (const char*)URI);
+         xmlBufferCCat(parent_context->html_buffer, ">");
       }
    }
 
@@ -1586,6 +1806,7 @@ int rdfa_parse_start(rdfacontext* context)
    raptor_sax2_set_characters_handler(context->sax2,
                                       raptor_rdfa_character_data);
    raptor_sax2_set_cdata_handler(context->sax2, raptor_rdfa_character_data);
+   raptor_sax2_set_comment_handler(context->sax2, html_comment);
    raptor_sax2_set_namespace_handler(context->sax2,
                                      raptor_rdfa_namespace_handler);
 #endif
@@ -1644,6 +1865,7 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
       handler.endElementNs = (endElementNsSAX2Func)end_element;
       handler.characters = (charactersSAXFunc)character_data;
       handler.cdataBlock = character_data;
+      handler.comment = html_comment;
       handler.error = (errorSAXFunc)rdfa_report_error;
 
       /* create a push-based parser */

@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en" prefix="ex: http://example.org/">
+<head><title>RDFa HTML literals</title></head>
+<body about="http://example.org/s">
+  <div property="ex:hello" datatype="rdf:HTML"><p>Hello World</p></div>
+  <div property="ex:outer" datatype="rdf:HTML" title="a > b">before <span title="A &amp; &quot;B&quot;" property="ex:inner" datatype="rdf:HTML"><b>A &amp; B</b><br />&lt;text&gt;</span><!--note--> after</div>
+  <div property="ex:empty" datatype="rdf:HTML"></div>
+  <div property="ex:explicit" datatype="http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML" content="ignored"><em>one&#160;two</em></div>
+  <div property="ex:plain"><em>plain</em></div>
+  <div property="ex:other" datatype="ex:HTML"><em>other</em></div>
+</body>
+</html>

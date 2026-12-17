@@ -1,0 +1,7 @@
+<http://example.org/s> <http://example.org/hello> "<p>Hello World</p>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/inner> "<b>A &amp; B</b><br>&lt;text&gt;"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/outer> "before <span title=\"A &amp; &quot;B&quot;\" property=\"ex:inner\" datatype=\"rdf:HTML\"><b>A &amp; B</b><br>&lt;text&gt;</span><!--note--> after"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/empty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/explicit> "<em>one&nbsp;two</em>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML> .
+<http://example.org/s> <http://example.org/plain> "plain"@en .
+<http://example.org/s> <http://example.org/other> "other"^^<http://example.org/HTML> .
