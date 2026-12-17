@@ -1020,8 +1020,55 @@ raptor_bad_string_print(const unsigned char *input, FILE *stream)
 }
 
 
+typedef struct {
+  raptor_sax2* sax2;
+  int matched;
+} sax2_attribute_test;
+
+static void
+check_start_attributes(void* user_data, raptor_xml_element* element)
+{
+  sax2_attribute_test* test = (sax2_attribute_test*)user_data;
+  const unsigned char** raw = test->sax2->start_element_attributes;
+  raptor_qname** attrs = raptor_xml_element_get_attributes(element);
+  static const char* const expected[] = {
+    "xmlns:q", "urn:q", "xml:lang", "fr", "title", "test", NULL
+  };
+  int i;
+
+  if(!raw || raptor_xml_element_get_attributes_count(element) != 1)
+    return;
+  for(i = 0; expected[i]; i++)
+    if(!raw[i] || strcmp((const char*)raw[i], expected[i]))
+      return;
+  test->matched = !raw[i] &&
+    !strcmp((const char*)raptor_qname_get_local_name(attrs[0]), "title") &&
+    !strcmp((const char*)raptor_qname_get_value(attrs[0]), "test");
+}
+
+static int
+test_start_attributes(raptor_world* world)
+{
+  static const unsigned char xml[] =
+    "<p xmlns:q='urn:q' xml:lang='fr' title='test'/>";
+  raptor_locator locator = {0};
+  sax2_attribute_test test = {0};
+  int failed;
+
+  test.sax2 = raptor_new_sax2(world, &locator, &test);
+  if(!test.sax2)
+    return 1;
+  raptor_sax2_set_start_element_handler(test.sax2, check_start_attributes);
+  raptor_sax2_parse_start(test.sax2, NULL);
+  failed = raptor_sax2_parse_chunk(test.sax2, xml, sizeof(xml) - 1, 1) ||
+           !test.matched || test.sax2->start_element_attributes != NULL;
+  raptor_free_sax2(test.sax2);
+  return failed;
+}
+
+
 int
-main(int argc, char *argv[]) 
+main(int argc, char *argv[])
 {
   raptor_world *world;
   const char *program = raptor_basename(argv[0]);
@@ -1079,6 +1126,11 @@ main(int argc, char *argv[])
   world = raptor_new_world();
   if(!world || raptor_world_open(world))
     exit(1);
+
+  if(test_start_attributes(world)) {
+    fprintf(stderr, "%s: SAX2 start-element attribute test failed\n", program);
+    failures++;
+  }
 
   for(i = 0; (t=&test_values[i]) && t->string; i++) {
     const unsigned char *utf8_string = (const unsigned char*)t->string;

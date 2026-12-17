@@ -841,13 +841,16 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
 
   raptor_xml_element_push(sax2, xml_element);
 
-  if(sax2->start_element_handler)
-    sax2->start_element_handler(sax2->user_data, xml_element);
-
   if(xml_atts_copy) {
     /* Restore passed in XML attributes, free the copy */
     memcpy((void*)atts, xml_atts_copy, xml_atts_size);
     RAPTOR_FREE(cstringpointer, xml_atts_copy);
+  }
+
+  if(sax2->start_element_handler) {
+    sax2->start_element_attributes = atts;
+    sax2->start_element_handler(sax2->user_data, xml_element);
+    sax2->start_element_attributes = NULL;
   }
 
   return;
