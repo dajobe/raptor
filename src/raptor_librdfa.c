@@ -297,6 +297,21 @@ raptor_librdfa_parse_start(raptor_parser* rdf_parser)
   rc = rdfa_parse_start(librdfa_parser->context);
   if(rc != RDFA_PARSE_SUCCESS)
     return 1;
+
+  /* The outer XML reader is the only one that consumes input. */
+  {
+    raptor_sax2* sax2 = librdfa_parser->context->sax2;
+    static const raptor_option options[] = {
+      RAPTOR_OPTION_NORMALIZE_LANGUAGE, RAPTOR_OPTION_NO_NET,
+      RAPTOR_OPTION_NO_FILE, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES
+    };
+    size_t i;
+    for(i = 0; i < sizeof(options) / sizeof(options[0]); i++)
+      raptor_sax2_set_option(sax2, options[i], NULL,
+                             RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, options[i]));
+    raptor_sax2_set_uri_filter(sax2, rdf_parser->uri_filter,
+                              rdf_parser->uri_filter_user_data);
+  }
   
   return 0;
 }
