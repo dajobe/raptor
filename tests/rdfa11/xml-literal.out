@@ -1,0 +1,6 @@
+<http://example.org/s> <http://example.org/xml> "before<b xmlns:ex=\"http://example.org/\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" title=\"&quot;&amp;&lt;>\">\"a\" &amp; &lt;b&gt;</b>after"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <http://example.org/plain> "before\"a\" & <b>after" .
+<http://example.org/s> <http://example.org/inner> "&lt;tag&gt;"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <http://example.org/outer> "A<b xmlns:ex=\"http://example.org/\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" property=\"ex:inner\" datatype=\"rdf:XMLLiteral\" title=\"x > y\">&lt;tag&gt;</b>B"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <http://example.org/empty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <http://example.org/q?a=1&b=x> "<b xmlns:ex=\"http://example.org/\" xmlns:q=\"http://example.org/q?a=1&amp;b=\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" title=\"&amp;#38;\">z</b>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .

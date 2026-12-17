@@ -564,44 +564,21 @@ void rdfa_complete_object_literal_triples(rdfacontext* context)
       current_object_literal = context->content;
       type = RDF_TYPE_PLAIN_LITERAL;
    }
-   else if(context->xml_literal && strchr(context->xml_literal, '<') == NULL)
+   else if(context->xml_literal &&
+           (context->datatype ?
+            strcmp(context->datatype,
+                   "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral") == 0 :
+            strchr(context->xml_literal, '<') != NULL))
    {
-      current_object_literal = context->plain_literal;
-      type = RDF_TYPE_PLAIN_LITERAL;
-   }
-   else if(strlen(context->plain_literal) == 0)
-   {
-      current_object_literal = (const char*)"";
-      type = RDF_TYPE_PLAIN_LITERAL;
-   }
-   else if((context->xml_literal != NULL) &&
-           (context->datatype != NULL) &&
-           (strlen(context->xml_literal) > 0) &&
-           (strcmp(context->datatype, "") == 0))
-   {
-      current_object_literal = context->plain_literal;
-      type = RDF_TYPE_PLAIN_LITERAL;
-   }
-
-
-   /* * as an [XML literal] if:
-    *    o the [current element] has any child nodes that are not
-    *      simply text nodes, and @datatype is not present, or is
-    *      present, but is set to rdf:XMLLiteral.
-    *
-    * The value of the [XML literal] is a string created by
-    * serializing to text, all nodes that are descendants of the
-    * [current element], i.e., not including the element itself, and
-    * giving it a datatype of rdf:XMLLiteral. */
-   if((context->xml_literal != NULL) &&
-      (current_object_literal == NULL) &&
-      (strchr(context->xml_literal, '<') != NULL) &&
-      ((context->datatype == NULL) ||
-       (strcmp(context->datatype,
-               "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral") == 0)))
-   {
+      /* Explicit XML literals can contain just text. Without @datatype,
+       * only child markup introduces a literal '<' in the serialized XML. */
       current_object_literal = context->xml_literal;
       type = RDF_TYPE_XML_LITERAL;
+   }
+   else
+   {
+      current_object_literal = context->plain_literal ? context->plain_literal : "";
+      type = RDF_TYPE_PLAIN_LITERAL;
    }
 
    /* * as a [typed literal] if:

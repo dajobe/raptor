@@ -1,0 +1,8 @@
+<http://example.org/s> <urn:ns#content1> "content1: cdata&lt;&gt;&amp; <span xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:ns=\"urn:ns#\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">not</span>&amp;&lt;&gt;"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <urn:ns#content2> "content2: cdata&lt;&gt;&amp; <span xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:ns=\"urn:ns#\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">not</span>&amp;&lt;&gt;"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <urn:ns#content3> "content3: plain <>&" .
+<http://example.org/s> <urn:ns#content4> "content4: cdata<>& not&<>" .
+<http://example.org/s> <urn:ns#content5> "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:ns=\"urn:ns#\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">content5: cdata&lt;&gt;&amp; <span>not</span>&amp;&lt;&gt;</p>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <urn:ns#text> "&lt;text&gt;&amp;"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+<http://example.org/s> <urn:ns#cdata> "<tag>" .
+<http://example.org/s> <urn:ns#empty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .

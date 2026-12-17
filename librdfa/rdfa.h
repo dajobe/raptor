@@ -240,6 +240,7 @@ typedef struct rdfacontext
    size_t plain_literal_size;
    char* xml_literal;
    size_t xml_literal_size;
+   size_t xml_literal_content_start;
 
    void* callback_data;
 

@@ -1,0 +1,8 @@
+<root xmlns:ex="http://example.org/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+      about="http://example.org/s">
+  <p property="ex:xml" datatype="rdf:XMLLiteral" title="a > b">before<b title="&quot;&amp;&lt;&gt;">"a" &amp; <![CDATA[<b>]]></b>after</p>
+  <p property="ex:plain">before<b>"a" &amp; <![CDATA[<b>]]></b>after</p>
+  <p property="ex:outer" datatype="rdf:XMLLiteral">A<b property="ex:inner" datatype="rdf:XMLLiteral" title="x > y"><![CDATA[<tag>]]></b>B</p>
+  <p property="ex:empty" datatype="rdf:XMLLiteral" title="a > b"/>
+  <p xmlns:q="http://example.org/q?a=1&amp;b=" property="q:x" datatype="rdf:XMLLiteral"><b title="&amp;#38;">z</b></p>
+</root>

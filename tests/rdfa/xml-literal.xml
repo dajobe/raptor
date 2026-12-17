@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ns="urn:ns#"
+      xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<head><title>RDFa 1.0 XML literals (issue 120)</title></head>
+<body about="http://example.org/s">
+  <p property="ns:content1" datatype="rdf:XMLLiteral">content1: <![CDATA[cdata<>&]]> <span>not</span>&amp;&lt;&gt;</p>
+  <p property="ns:content2">content2: <![CDATA[cdata<>&]]> <span>not</span>&#38;&#60;&#62;</p>
+  <p property="ns:content3">content3: plain &lt;&gt;&amp;</p>
+  <p property="ns:content4" datatype="">content4: <![CDATA[cdata<>&]]> <span>not</span>&amp;&#60;&#62;</p>
+  <div property="ns:content5"><p>content5: <![CDATA[cdata<>&]]> <span>not</span>&amp;&#60;&#62;</p></div>
+  <p property="ns:text" datatype="rdf:XMLLiteral"><![CDATA[<text>]]>&amp;</p>
+  <p property="ns:cdata"><![CDATA[<tag>]]></p>
+  <p property="ns:empty" datatype="rdf:XMLLiteral"/>
+</body>
+</html>

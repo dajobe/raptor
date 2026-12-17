@@ -848,9 +848,10 @@ static void start_element(void *parser_context, const char* name,
       context->xml_literal_xml_lang_defined = 1;
    }
 
-   /* close the XML Literal value */
+   /* A '>' inside an attribute is not the end of the start tag. */
    context->xml_literal = rdfa_n_append_string(
       context->xml_literal, &context->xml_literal_size, ">", 1);
+   context->xml_literal_content_start = context->xml_literal_size;
 
    /* 3. The [current element] is also parsed for any language
     *    information, and [language] is set in the [current
@@ -1080,47 +1081,17 @@ static void start_element(void *parser_context, const char* name,
 static void character_data(
       void *parser_context, const xmlChar *s, int len)
 {
-   /*xmlParserCtxtPtr parser = (xmlParserCtxtPtr)parser_context;*/
    rdfalist* context_stack =
       (rdfalist*)((rdfacontext*)parser_context)->context_stack;
    rdfacontext* context = (rdfacontext*)
       context_stack->items[context_stack->num_items - 1]->data;
 
-   char *buffer = (char*)malloc(len + 1);
-   memset(buffer, 0, len + 1);
-   memcpy(buffer, s, len);
+   if(len <= 0)
+      return;
 
-   /* append the text to the current context's plain literal */
-   if(context->plain_literal == NULL)
-   {
-      context->plain_literal =
-         rdfa_replace_string(context->plain_literal, buffer);
-      context->plain_literal_size = len;
-   }
-   else
-   {
-      context->plain_literal = rdfa_n_append_string(
-         context->plain_literal,
-         &context->plain_literal_size, buffer, len);
-   }
-
-   /* append the text to the current context's XML literal */
-   if(context->xml_literal == NULL)
-   {
-      context->xml_literal =
-         rdfa_replace_string(context->xml_literal, buffer);
-      context->xml_literal_size = len;
-   }
-   else
-   {
-      context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size, buffer, len);
-  }
-
-   /*printf("plain_literal: %s\n", context->plain_literal);*/
-   /*printf("xml_literal: %s\n", context->xml_literal);*/
-
-   free(buffer);
+   context->plain_literal = rdfa_n_append_string(
+      context->plain_literal, &context->plain_literal_size, (const char*)s, len);
+   append_xml_value(context, (const char*)s, len, 0);
 }
 
 /* XML Schema 1.1 lexical forms. Keep the original text, including any
@@ -1242,6 +1213,7 @@ static void end_element(void* parser_context, const char* name,
       context_stack->items[context_stack->num_items - 1]->data;
 
    /* append the text to the current context's XML literal */
+   size_t content_end = context->xml_literal_size;
    size_t name_len = strlen(name);
    char* buffer = (char*)malloc(name_len + 3 + 1);
 
@@ -1277,31 +1249,17 @@ static void end_element(void* parser_context, const char* name,
    /* generate the complete object literal triples */
    if(context->property != NULL)
    {
-      /* save the current xml literal */
+      /* Expose only the inner XML while emitting this element's triples.
+       * Use offsets because appending child markup can move the buffer. */
       char* saved_xml_literal = context->xml_literal;
-      char* content_start = NULL;
-      char* content_end = NULL;
-
-      /* ensure to mark only the inner-content of the XML node for
-       * processing the object literal. */
-      buffer = NULL;
-
-      if(context->xml_literal != NULL)
+      if(saved_xml_literal)
       {
-         /* get the data between the first tag and the last tag */
-         content_start = strchr(context->xml_literal, '>');
-         content_end = strrchr(context->xml_literal, '<');
-
-         if((content_start != NULL) && (content_end != NULL))
-         {
-            /* set content end to null terminator */
-            context->xml_literal = ++content_start;
-            *content_end = '\0';
-         }
+         context->xml_literal = saved_xml_literal + context->xml_literal_content_start;
+         saved_xml_literal[content_end] = '\0';
       }
 
       /* update the plain literal if the XML Literal is an empty string */
-      if(context->xml_literal != NULL && strlen(context->xml_literal) == 0)
+      if(context->xml_literal && !*context->xml_literal)
       {
          context->plain_literal =
             rdfa_replace_string(context->plain_literal, "");
@@ -1330,15 +1288,9 @@ static void end_element(void* parser_context, const char* name,
          rdfa_complete_current_property_value_triples(context);
       }
 
-      if(content_end != NULL)
+      if(saved_xml_literal)
       {
-         /* set content end back */
-         *content_end = '<';
-      }
-
-      if(saved_xml_literal != NULL)
-      {
-         /* restore xml literal */
+         saved_xml_literal[content_end] = '<';
          context->xml_literal = saved_xml_literal;
       }
    }
@@ -1633,6 +1585,7 @@ int rdfa_parse_start(rdfacontext* context)
                                        raptor_rdfa_end_element);
    raptor_sax2_set_characters_handler(context->sax2,
                                       raptor_rdfa_character_data);
+   raptor_sax2_set_cdata_handler(context->sax2, raptor_rdfa_character_data);
    raptor_sax2_set_namespace_handler(context->sax2,
                                      raptor_rdfa_namespace_handler);
 #endif
@@ -1690,6 +1643,7 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
       handler.startElementNs = (startElementNsSAX2Func)start_element;
       handler.endElementNs = (endElementNsSAX2Func)end_element;
       handler.characters = (charactersSAXFunc)character_data;
+      handler.cdataBlock = character_data;
       handler.error = (errorSAXFunc)rdfa_report_error;
 
       /* create a push-based parser */
