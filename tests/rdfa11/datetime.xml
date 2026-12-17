@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ex="http://example.org/">
+<head><title>HTML datetime properties</title></head>
+<body about="http://example.org/post" lang="en">
+  <time datetime="2014-12-08T00:00:00Z" property="schema:datePublished" datatype="xsd:dateTime">2014-12-08</time>
+  <del property="ex:deleted" datetime="2023-02-29">removed</del>
+  <time property="ex:plain" datetime="2024" datatype="">year</time>
+  <time property="ex:empty" content="" datetime="2024">year</time>
+  <time property="ex:foreign" ex:datetime="2024">today</time>
+  <ex:time property="ex:element" datetime="2024">2023</ex:time>
+  <TIME property="ex:case">2024</TIME>
+  <time property="ex:emptyDate" datetime="">display</time>
+  <time property="ex:unresolved" datetime="2024" datatype="[]">display</time>
+  <time property="ex:date" datatype="[]" href="http://example.org/other">2024</time>
+  <time about="http://example.org/post" property="ex:typedText" datatype="xsd:integer" href="http://example.org/other">2024</time>
+  <time about="http://example.org/post" property="ex:plainText" datatype="" href="http://example.org/other">2024</time>
+  <time about="http://example.org/post" property="ex:content" content="2025" href="http://example.org/other">2024</time>
+  <a property="ex:ordinary" datatype="[]" href="http://example.org/other">2024</a>
+</body>
+</html>

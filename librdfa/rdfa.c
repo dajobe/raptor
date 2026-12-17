@@ -230,7 +230,7 @@ static void start_element(void *parser_context, const char* name,
    const char* href_curie = NULL;
    char* href = NULL;
    char* content = NULL;
-   const char* datatype_curie = NULL;
+   char* datetime = NULL;
    char* datatype = NULL;
 
 #ifdef LIBRDFA_IN_RAPTOR
@@ -697,22 +697,26 @@ static void start_element(void *parser_context, const char* name,
             href =
                rdfa_resolve_curie(context, href_curie, CURIE_PARSE_HREF_SRC);
          }
-         else if(strcmp(attr, "content") == 0)
+         else if(attrns == NULL && strcmp(attr, "content") == 0)
          {
             content = rdfa_replace_string(content, value);
          }
-         else if(strcmp(attr, "datatype") == 0)
+         else if(attrns == NULL && strcmp(attr, "datetime") == 0)
          {
-            datatype_curie = value;
-
-            if(strlen(datatype_curie) == 0)
+            free(datetime);
+            datetime = value;
+            value = NULL;
+         }
+         else if(attrns == NULL && strcmp(attr, "datatype") == 0)
+         {
+            if(strlen(value) == 0)
             {
                datatype = rdfa_replace_string(datatype, "");
             }
             else
             {
                free(datatype);
-               datatype = rdfa_resolve_curie(context, datatype_curie,
+               datatype = rdfa_resolve_curie(context, value,
                   CURIE_PARSE_INSTANCEOF_DATATYPE);
             }
          }
@@ -964,7 +968,23 @@ static void start_element(void *parser_context, const char* name,
    context->resource = rdfa_replace_string(context->resource, resource);
    context->href = rdfa_replace_string(context->href, href);
    context->src = rdfa_replace_string(context->src, src);
-   context->content = rdfa_replace_string(context->content, content);
+   /* HTML+RDFa 1.1 section 3.1, rules 9 and 10 modify only step 11.
+    * Keep @content (even empty) ahead of @datetime in either order. */
+   if(property && !content && context->rdfa_version == RDFA_VERSION_1_1 &&
+      context->host_language == HOST_LANGUAGE_HTML &&
+      (!URI || !strcmp(URI, "http://www.w3.org/1999/xhtml")))
+   {
+      /* Raptor passes a qualified name for XML serialization, while
+       * libxml2's SAX callback supplies the local name directly. */
+      const char* colon = prefix ? strchr(name, ':') : NULL;
+      const char* local = colon ? colon + 1 : name;
+      context->use_time_text = !datetime &&
+         (URI ? !strcmp(local, "time") : !strcasecmp(local, "time"));
+      content = datetime;
+      datetime = NULL;
+   }
+   free(datetime);
+   context->content = content;
    context->datatype = rdfa_replace_string(context->datatype, datatype);
    context->property = property;
 
@@ -975,7 +995,6 @@ static void start_element(void *parser_context, const char* name,
    rdfa_free_list(rel);
    rdfa_free_list(rev);
    free(xml_lang);
-   free(content);
    free(resource);
    free(href);
    free(datatype);
@@ -1111,6 +1130,9 @@ static void end_element(void* parser_context, const char* name,
       }
       else
       {
+         if(context->use_time_text)
+            context->content = rdfa_replace_string(NULL,
+               context->plain_literal ? context->plain_literal : "");
          rdfa_complete_current_property_value_triples(context);
       }
 
