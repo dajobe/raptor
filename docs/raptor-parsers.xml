@@ -239,9 +239,15 @@ RDF/XML parser (name <literal>rdfxml</literal>).
 syntax.
 </para>
 
-<para>The parser does not support the entire RDF 1.1 TriG
-specification: the <literal>GRAPH</literal> keyword forms, blank node
-graph names, and reduced-whitespace syntax are not supported.</para>
+<para>The parser accepts IRI and blank node graph names with or without the
+<literal>GRAPH</literal> keyword. Some reduced-whitespace forms remain
+unsupported.</para>
+
+<para>Read <literal>raptor_statement.graph</literal> to get the graph term.
+Blank node graph names share labels with blank nodes in triples.
+For these graphs <function>raptor_parser_get_graph</function> returns NULL
+and the URI-only graph mark handler receives no marks. An empty graph named
+by a blank node therefore produces no callback.</para>
 
 </section>
 

@@ -89,9 +89,8 @@ Language](https://www.dajobe.org/2004/01/turtle/) (2004)
 A parser for the [RDF 1.1 TriG RDF Dataset
 Language](https://www.w3.org/TR/2014/REC-trig-20140225/).
 
-The parser does not support the entire RDF 1.1 TriG specification: the `GRAPH`
-keyword forms, blank node graph names, and reduced-whitespace syntax are not
-supported.
+The parser accepts IRI and blank node graph names with or without the `GRAPH`
+keyword. Some reduced-whitespace forms remain unsupported.
 
 ### RSS "tag soup" parser
 

@@ -1770,7 +1770,8 @@ raptor_parser_get_world(raptor_parser* rdf_parser)
  * The returned URI is owned by the caller and must be freed with
  * raptor_free_uri()
  *
- * Return value: raptor_uri* graph name or NULL for the default graph
+ * Return value: graph URI or NULL for the default graph or a blank-node
+ * named graph.  Use the graph term on #raptor_statement for blank nodes.
  **/
 raptor_uri*
 raptor_parser_get_graph(raptor_parser* rdf_parser)

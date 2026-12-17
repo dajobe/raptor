@@ -244,6 +244,7 @@ EXPONENT [eE][+-]?[0-9]+
 "@prefix" { BEGIN(PREF); return PREFIX; }
 [Pp][Rr][Ee][Ff][Ii][Xx] { BEGIN(PREF);
 		return SPARQL_PREFIX; }
+[Gg][Rr][Aa][Pp][Hh] { return GRAPH; }
 "@base"   { return BASE; }
 [Bb][Aa][Ss][Ee] { return SPARQL_BASE; }
 "^^"      { return HAT; }
@@ -935,6 +936,9 @@ turtle_token_print(raptor_world* world, int token, YYSTYPE *lval)
     
     case RIGHT_CURLY:
       return "}";
+
+    case GRAPH:
+      return "GRAPH";
 
     case EQUALS:
       return "=";

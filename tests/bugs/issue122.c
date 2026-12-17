@@ -51,8 +51,12 @@ static int
 check_graphs(raptor_world *world, raptor_uri *base, size_t chunk)
 {
   static const unsigned char doc[] =
-    "PREFIX ex: <http://example.org/> <g> { <> a ex:t }"
-    "ex:g = # comment\n { <> a ex:t }";
+    "PREFIX ex: <http://example.com> GRAPH _:1 { <> a ex:graph }"
+    "_:1 # graph label\n { _:1 a _:1 }"
+    "[] { <> a _:1 } GrApH [ ] { <> a _:1 }"
+    "GRAPH _:empty {} GRAPH <g> { <> a _:1 }"
+    "GRAPH ex:g { <> a [ a _:1 ] }"
+    "{ _:1 a _:1 } _:1 { <> a _:2 } { _:2 a _:1 } _:2 { <> a _:1 }";
   result r = { 0 };
   raptor_statement **s = r.statements;
   size_t offset = 0;
@@ -77,8 +81,29 @@ check_graphs(raptor_world *world, raptor_uri *base, size_t chunk)
   raptor_free_parser(r.parser);
 
   /* Copies must still own their graph terms after parser teardown. */
-  if(r.count != 2 || r.marks != 4 || !s[0]->graph || !s[1]->graph ||
-     !raptor_term_equals(s[0]->graph, s[1]->graph))
+  if(r.count != 11 || r.marks != 8)
+    r.failed = 1;
+  for(i = 0; !r.failed && i < 7; i++)
+    if(!s[i]->graph || s[i]->graph->type !=
+       (i < 4 ? RAPTOR_TERM_TYPE_BLANK : RAPTOR_TERM_TYPE_URI))
+      r.failed = 1;
+  if(!r.failed &&
+     (!raptor_term_equals(s[0]->graph, s[1]->graph) ||
+      !raptor_term_equals(s[0]->graph, s[1]->subject) ||
+      !raptor_term_equals(s[0]->graph, s[1]->object) ||
+      raptor_term_equals(s[2]->graph, s[3]->graph) ||
+      raptor_term_equals(s[0]->graph, s[2]->graph) ||
+      raptor_term_equals(s[0]->graph, s[3]->graph) ||
+      !raptor_term_equals(s[5]->graph, s[6]->graph) ||
+      !raptor_term_equals(s[0]->graph, s[7]->subject) || s[7]->graph ||
+      !s[8]->graph || !raptor_term_equals(s[0]->graph, s[8]->graph) ||
+      s[9]->graph || !raptor_term_equals(s[9]->object, s[8]->graph) ||
+      !s[10]->graph || s[10]->graph->type != RAPTOR_TERM_TYPE_BLANK ||
+      !raptor_term_equals(s[10]->graph, s[8]->object) ||
+      !raptor_term_equals(s[10]->graph, s[9]->subject) ||
+      raptor_term_equals(s[10]->graph, s[0]->graph) ||
+      raptor_term_equals(s[10]->graph, s[2]->graph) ||
+      raptor_term_equals(s[10]->graph, s[3]->graph)))
     r.failed = 1;
   for(i = 0; i < r.count; i++)
     raptor_free_statement(s[i]);
@@ -126,7 +151,8 @@ int
 main(void)
 {
   static const char *invalid[] = {
-    "<g> {}", "{ <> a <> }", "<g> = # comment\n {}"
+    "GRAPH _:1 { <> a <> }", "_:1 { <> a <> }", "[] {}", "<g> {}",
+    "GRAPH <g> {}", "{ <> a <> }", "<g> = # comment\n {}"
   };
   raptor_world *world = raptor_new_world();
   raptor_uri *base;
@@ -142,6 +168,10 @@ main(void)
   for(i = 0; i < 2; i++) {
     failed |= check_rejected_header(world, base, "turtle",
         "<s0> <p> <o> . <g> { <a> <b> <c> . } <x> <y> <z> .", (int)i);
+    failed |= check_rejected_header(world, base, "trig",
+        "<s0> <p> <o> . GRAPH { <a> <b> <c> . } <x> <y> <z> .", (int)i);
+    failed |= check_rejected_header(world, base, "trig",
+        "<s0> <p> <o> . GRAPH _:g = { <a> <b> <c> . } <x> <y> <z> .", (int)i);
     failed |= check_rejected_header(world, base, "trig",
         "<s0> <p> <o> . _:g = { <a> <b> <c> . } <x> <y> <z> .", (int)i);
     failed |= check_rejected_header(world, base, "trig",
@@ -162,6 +192,15 @@ main(void)
     if(!parser || raptor_parser_parse_start(parser, base) ||
        !raptor_parser_parse_chunk(parser, (const unsigned char*)invalid[i],
                                   strlen(invalid[i]), 1))
+      failed = 1;
+    raptor_free_parser(parser);
+  }
+  for(i = 0; i < 2; i++) {
+    static const unsigned char partial[] = "GRAPH _:1 { _:1 a ";
+    raptor_parser *parser = raptor_new_parser(world, "trig");
+    if(!parser || raptor_parser_parse_start(parser, base) ||
+       !!raptor_parser_parse_chunk(parser, partial, sizeof(partial) - 1,
+                                   (int)i) != (int)i)
       failed = 1;
     raptor_free_parser(parser);
   }

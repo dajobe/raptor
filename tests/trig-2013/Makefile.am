@@ -593,12 +593,7 @@ TEST_BAD_EVAL_FILES = \
 
 # Expected failures caused by unsupported RDF 1.1 TriG grammar features:
 # - trig-syntax-minimal-whitespace-01: RDF 1.1's reduced whitespace requirements.
-# - trig-kw-graph-01 through trig-kw-graph-10: the GRAPH keyword (including
-#   empty, repeated, and blank-node-named graph forms).
-# - anonymous_blank_node_graph, labeled_blank_node_graph, and
-#   alternating_bnode_graphs: anonymous or labeled blank-node graph names.
-EXPECTED_GOOD_FAILURES = trig-syntax-minimal-whitespace-01.trig trig-kw-graph-01.trig trig-kw-graph-02.trig trig-kw-graph-03.trig trig-kw-graph-04.trig trig-kw-graph-05.trig trig-kw-graph-06.trig trig-kw-graph-07.trig trig-kw-graph-08.trig trig-kw-graph-09.trig trig-kw-graph-10.trig
-EXPECTED_EVAL_FAILURES = anonymous_blank_node_graph.trig labeled_blank_node_graph.trig alternating_bnode_graphs.trig
+EXPECTED_GOOD_FAILURES = trig-syntax-minimal-whitespace-01.trig
 
 EXTRA_DIST = \
   CMakeLists.txt README manifest.ttl \
@@ -663,9 +658,9 @@ check-eval-trig: build-rapper build-rdfdiff $(check_eval_trig_deps)
 	  if test $$compare_status -eq 0; then passed=`expr $$passed + 1`; \
 	  else failed=`expr $$failed + 1`; failures="$$failures $$test"; fi; \
 	done; \
-	$(RECHO) "TriG eval: $$passed passed, $$failed expected failures"; \
-	result=0; test "x$$failures" = "x $(EXPECTED_EVAL_FAILURES)" || result=1; \
-	test $$result -eq 0 || { $(RECHO) "Unexpected failure set:$$failures"; $(RECHO) "Expected: $(EXPECTED_EVAL_FAILURES)"; }; \
+	$(RECHO) "TriG eval: $$passed passed, $$failed failed"; \
+	result=0; test -z "$$failures" || result=1; \
+	test $$result -eq 0 || $(RECHO) "Unexpected failures:$$failures"; \
 	rm -f eval-*.res eval-*.err eval-*.expected.nq; set -e; exit $$result
 
 check-bad-eval-trig: build-rapper $(check_bad_eval_trig_deps)

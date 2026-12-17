@@ -349,25 +349,12 @@ SET(TEST_BAD_EVAL_FILES
 
 SET(EXPECTED_GOOD_FAILURES
   trig-syntax-minimal-whitespace-01.trig
-  trig-kw-graph-01.trig
-  trig-kw-graph-02.trig
-  trig-kw-graph-03.trig
-  trig-kw-graph-04.trig
-  trig-kw-graph-05.trig
-  trig-kw-graph-06.trig
-  trig-kw-graph-07.trig
-  trig-kw-graph-08.trig
-  trig-kw-graph-09.trig
-  trig-kw-graph-10.trig
-)
-
-SET(EXPECTED_EVAL_FAILURES
-  anonymous_blank_node_graph.trig
-  labeled_blank_node_graph.trig
-  alternating_bnode_graphs.trig
 )
 
 SET(RDFDIFF_EVAL_FILES
+  anonymous_blank_node_graph.trig
+  labeled_blank_node_graph.trig
+  alternating_bnode_graphs.trig
   labeled_blank_node_subject.trig
   labeled_blank_node_object.trig
   labeled_blank_node_with_PN_CHARS_BASE_character_boundaries.trig
@@ -420,16 +407,8 @@ IF(RAPTOR_PARSER_TRIG AND RAPTOR_SERIALIZER_NQUADS)
     LIST(GET TEST_FIELDS 1 EXPECTED_FILE)
     GET_FILENAME_COMPONENT(TEST_NAME ${TEST_FILE} NAME_WE)
     SET(TEST_PREFIX trig-2013.eval.${TEST_NAME})
-    LIST(FIND EXPECTED_EVAL_FAILURES ${TEST_FILE} EXPECTED_INDEX)
     LIST(FIND RDFDIFF_EVAL_FILES ${TEST_FILE} RDFDIFF_INDEX)
-    IF(NOT EXPECTED_INDEX EQUAL -1)
-      RAPPER_RDFDIFF_TEST(${TEST_PREFIX}
-        "${RAPPER} -q -i trig -o nquads ${CMAKE_CURRENT_SOURCE_DIR}/${TEST_FILE} http://www.w3.org/2013/TriGTests/${TEST_FILE}"
-        ${TEST_PREFIX}.res
-        "${RDFDIFF} -b -f nquads -u http://www.w3.org/2013/TriGTests/${TEST_FILE} -t nquads ${CMAKE_CURRENT_SOURCE_DIR}/${EXPECTED_FILE} ${TEST_PREFIX}.res"
-        EXPECTED_FAILURE
-      )
-    ELSEIF(NOT RDFDIFF_INDEX EQUAL -1)
+    IF(NOT RDFDIFF_INDEX EQUAL -1)
       RAPPER_RDFDIFF_TEST(${TEST_PREFIX}
         "${RAPPER} -q -i trig -o nquads ${CMAKE_CURRENT_SOURCE_DIR}/${TEST_FILE} http://www.w3.org/2013/TriGTests/${TEST_FILE}"
         ${TEST_PREFIX}.res

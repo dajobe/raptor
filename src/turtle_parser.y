@@ -178,6 +178,7 @@ static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
 %token RIGHT_SQUARE "]"
 %token LEFT_ROUND "("
 %token RIGHT_ROUND ")"
+%token GRAPH "GRAPH"
 %token EQUALS "="
 %token LEFT_CURLY "{"
 %token RIGHT_CURLY "}"
@@ -206,7 +207,7 @@ static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
 /* syntax error */
 %token ERROR_TOKEN
 
-%type <identifier> graphHeader graphStart
+%type <identifier> graphLabel graphHeader graphStart
 %type <identifier> subject predicate object verb literal resource blankNode collection blankNodePropertyList
 %type <sequence> triples objectList itemList predicateObjectList predicateObjectListOpt
 
@@ -254,7 +255,16 @@ Document : statementList
 ;;
 
 
-graphHeader: resource LEFT_CURLY { $$ = $1; }
+graphLabel: resource | blankNode ;
+
+graphHeader: graphLabel LEFT_CURLY { $$ = $1; }
+| GRAPH graphLabel LEFT_CURLY { $$ = $2; }
+| GRAPH error
+{
+  /* The body of a malformed GRAPH must not become a default graph. */
+  $$ = NULL;
+  YYABORT;
+}
 | resource EQUALS LEFT_CURLY { $$ = $1; }
 | resource EQUALS error
 {
@@ -1091,7 +1101,18 @@ predicateObjectListOpt: predicateObjectList
 ;
 
 
-blankNode: BLANK_LITERAL
+blankNode: LEFT_SQUARE RIGHT_SQUARE
+{
+  raptor_world* world = PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world;
+  unsigned char* id = raptor_world_generate_bnodeid(world);
+  if(!id)
+    YYERROR;
+  $$ = raptor_new_term_from_blank(world, id);
+  RAPTOR_FREE(char*, id);
+  if(!$$)
+    YYERROR;
+}
+| BLANK_LITERAL
 {
   const unsigned char *id;
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
@@ -1109,7 +1130,7 @@ blankNode: BLANK_LITERAL
 }
 ;
 
-blankNodePropertyList: LEFT_SQUARE predicateObjectListOpt RIGHT_SQUARE
+blankNodePropertyList: LEFT_SQUARE predicateObjectList RIGHT_SQUARE
 {
   int i;
   const unsigned char *id;

@@ -827,6 +827,10 @@ typedef enum {
  *
  * Graph start/end mark handler function.
  *
+ * TriG graphs named by blank nodes have no URI and emit no marks.
+ * Read the graph term from #raptor_statement to identify these graphs.
+ * Empty blank-node graphs cannot be reported through this interface.
+ *
  * Records start and end of graphs happening in a stream of generated
  * #raptor_statement via the statement handler.  The callback starts a
  * graph when @flags has #RAPTOR_GRAPH_MARK_START bit set.
