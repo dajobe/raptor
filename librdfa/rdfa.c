@@ -310,10 +310,11 @@ static void start_element(void *parser_context, const char* name,
       raptor_namespace* ns;
       raptor_namespace** ns_list = NULL;
       size_t ns_size;
+      const char* umap_key = NULL;
 #else
       void** umap = context->uri_mappings;
+      char* umap_key = NULL;
 #endif
-      const char* umap_key = NULL;
       void* umap_value = NULL;
 
       /* if the namespaces are not defined, then neither is the xml:lang */

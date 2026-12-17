@@ -610,7 +610,7 @@ char* rdfa_resolve_relrev_curie(rdfacontext* context, const char* uri)
 
       for(ptr = term; *ptr; ptr++)
       {
-        *ptr = RAPTOR_GOOD_CAST(char, tolower(*ptr));
+        *ptr = (char)tolower((unsigned char)*ptr);
       }
 
       rval = (char*)rdfa_get_mapping(context->term_mappings, term);
