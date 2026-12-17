@@ -5,6 +5,12 @@ TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT) \
 	raptor_turtle_streaming_test$(EXEEXT)
 
+if RAPTOR_PARSER_TRIG
+if RAPTOR_PARSER_TURTLE
+TESTS += raptor_issue122_test$(EXEEXT)
+endif
+endif
+
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
 TESTS += raptor_issue116_test$(EXEEXT)
 endif
@@ -39,6 +45,8 @@ raptor_issue116_test_SOURCES=issue116.c
 raptor_issue116_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue121_test_SOURCES=issue121.c
 raptor_issue121_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue122_test_SOURCES=issue122.c
+raptor_issue122_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue132_test_SOURCES=issue132.c
 raptor_issue132_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue135_test_SOURCES=issue135.c

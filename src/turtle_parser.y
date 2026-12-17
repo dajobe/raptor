@@ -105,6 +105,8 @@ static void turtle_parser_error_simple(void* user_data, const char *msg, ...) RA
 #define yylex turtle_lexer_lex
 
 /* Prototypes for local functions */
+static void raptor_turtle_emit_deferred(raptor_parser *parser);
+static void raptor_turtle_discard_deferred(raptor_turtle_parser *turtle_parser);
 static void raptor_turtle_generate_statement(raptor_parser *parser, raptor_statement *triple);
 
 static void raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *triple);
@@ -176,6 +178,7 @@ static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
 %token RIGHT_SQUARE "]"
 %token LEFT_ROUND "("
 %token RIGHT_ROUND ")"
+%token EQUALS "="
 %token LEFT_CURLY "{"
 %token RIGHT_CURLY "}"
 %token TRUE_TOKEN "true"
@@ -198,14 +201,25 @@ static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
     STRING_LITERAL "string literal"
   <uri>
     URI_LITERAL "URI literal"
-    GRAPH_NAME_LEFT_CURLY "Graph URI literal {"
     QNAME_LITERAL "QName"
 
 /* syntax error */
 %token ERROR_TOKEN
 
+%type <identifier> graphHeader graphStart
 %type <identifier> subject predicate object verb literal resource blankNode collection blankNodePropertyList
 %type <sequence> triples objectList itemList predicateObjectList predicateObjectListOpt
+
+/* The parser borrows the graphStart term while reducing the graph body.
+ * Error recovery and abandoned push parses must drop the reference too. */
+%destructor {
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
+  raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
+  turtle_parser->graph_name = NULL;
+  raptor_turtle_discard_deferred(turtle_parser);
+  parser->emitted_default_graph = 0;
+  raptor_free_term($$);
+} graphStart
 
 /* tidy up tokens after errors */
 
@@ -240,64 +254,58 @@ Document : statementList
 ;;
 
 
-graph: GRAPH_NAME_LEFT_CURLY
-  {
-    /* action in mid-rule so this is run BEFORE the triples in graphBody */
-    raptor_turtle_parser* turtle_parser;
-
-    turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
-    if(!turtle_parser->trig)
-      turtle_parser_error(fsp_ctx, yyscanner, "{ ... } is not allowed in Turtle");
-    else {
-      if(turtle_parser->graph_name)
-        raptor_free_term(turtle_parser->graph_name);
-      turtle_parser->graph_name = raptor_new_term_from_uri(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, $1);
-      raptor_free_uri($1);
-      $1 = NULL;
-      raptor_parser_start_graph(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
-                                turtle_parser->graph_name->value.uri, 1);
-    }
-  }
-  graphBody RIGHT_CURLY
+graphHeader: resource LEFT_CURLY { $$ = $1; }
+| resource EQUALS LEFT_CURLY { $$ = $1; }
+| resource EQUALS error
 {
-  raptor_turtle_parser* turtle_parser;
-
-  turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
-
-  if(turtle_parser->trig) {
-    raptor_parser_end_graph(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
-                            turtle_parser->graph_name->value.uri, 1);
-    raptor_free_term(turtle_parser->graph_name);
-    turtle_parser->graph_name = NULL;
-    PARSER_FROM_FSP_CONTEXT(fsp_ctx)->emitted_default_graph = 0;
-  }
+  raptor_free_term($1);
+  $$ = NULL;
+  YYABORT;
 }
-|
-LEFT_CURLY
-  {
-    /* action in mid-rule so this is run BEFORE the triples in graphBody */
-    raptor_turtle_parser* turtle_parser;
-
-    turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
-    if(!turtle_parser->trig)
-      turtle_parser_error(fsp_ctx, yyscanner, "{ ... } is not allowed in Turtle");
-    else {
-      raptor_parser_start_graph(PARSER_FROM_FSP_CONTEXT(fsp_ctx), NULL, 1);
-      PARSER_FROM_FSP_CONTEXT(fsp_ctx)->emitted_default_graph++;
-    }
-  }
-  graphBody RIGHT_CURLY
+| error EQUALS
 {
-  raptor_turtle_parser* turtle_parser;
+  /* A stray equals sign must not turn the following body into a default graph. */
+  $$ = NULL;
+  YYABORT;
+}
+| LEFT_CURLY { $$ = NULL; }
+;
 
-  turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
-  if(turtle_parser->trig) {
-    raptor_parser_end_graph(PARSER_FROM_FSP_CONTEXT(fsp_ctx), NULL, 1);
-    PARSER_FROM_FSP_CONTEXT(fsp_ctx)->emitted_default_graph = 0;
+graphStart: graphHeader
+{
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
+  raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
+
+  if(!turtle_parser->trig) {
+    turtle_parser_error(fsp_ctx, yyscanner, "{ ... } is not allowed in Turtle");
+    raptor_free_term($1);
+    YYABORT;
   }
+
+  $$ = $1;
+  if(parser->emitted_default_graph)
+    raptor_parser_end_graph(parser, NULL, 0);
+  turtle_parser->graph_name = $$;
+  /* The URI-only mark callback reserves NULL for the default graph. */
+  if(!$$ || $$->type == RAPTOR_TERM_TYPE_URI)
+    raptor_parser_start_graph(parser, $$ ? $$->value.uri : NULL, 1);
+  parser->emitted_default_graph = !$$;
 }
 ;
 
+graph: graphStart graphBody RIGHT_CURLY
+{
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
+  raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
+
+  raptor_turtle_emit_deferred(parser);
+  if(!$1 || $1->type == RAPTOR_TERM_TYPE_URI)
+    raptor_parser_end_graph(parser, $1 ? $1->value.uri : NULL, 1);
+  turtle_parser->graph_name = NULL;
+  parser->emitted_default_graph = 0;
+  raptor_free_term($1);
+}
+;
 
 graphBody: triplesList
 | %empty
@@ -350,20 +358,9 @@ statement: directive
 | graph
 | triples DOT
 {
-  raptor_turtle_parser* turtle_parser;
   int i;
 
-  /* yield deferred statements, if any */
-  turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
-  if(turtle_parser->deferred) {
-    raptor_sequence* def = turtle_parser->deferred;
-
-    for(i = 0; i < raptor_sequence_size(def); i++) {
-      raptor_statement *t2 = (raptor_statement*)raptor_sequence_get_at(def, i);
-
-      raptor_turtle_handle_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
-    }
-  }
+  raptor_turtle_emit_deferred(PARSER_FROM_FSP_CONTEXT(fsp_ctx));
 
   if($1) {
     for(i = 0; i < raptor_sequence_size($1); i++) {
@@ -371,12 +368,6 @@ statement: directive
       raptor_turtle_generate_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
     }
     raptor_free_sequence($1);
-  }
-
-  if(turtle_parser->deferred) {
-    /* debrief resources */
-    raptor_free_sequence(turtle_parser->deferred);
-    turtle_parser->deferred = NULL;
   }
 }
 ;
@@ -1560,10 +1551,7 @@ raptor_turtle_parse_terminate(raptor_parser *rdf_parser) {
     turtle_parser->pstate = NULL;
   }
 
-  if(turtle_parser->deferred) {
-    raptor_free_sequence(turtle_parser->deferred);
-    turtle_parser->deferred = NULL;
-  }
+  raptor_turtle_discard_deferred(turtle_parser);
 
   if(turtle_parser->sb) {
     raptor_free_stringbuffer(turtle_parser->sb);
@@ -1580,11 +1568,6 @@ raptor_turtle_parse_terminate(raptor_parser *rdf_parser) {
   if(turtle_parser->fsp_ctx) {
     fsp_destroy(turtle_parser->fsp_ctx);
     turtle_parser->fsp_ctx = NULL;
-  }
-
-  if(turtle_parser->graph_name) {
-    raptor_free_term(turtle_parser->graph_name);
-    turtle_parser->graph_name = NULL;
   }
 }
 
@@ -1680,6 +1663,31 @@ raptor_turtle_generate_statement(raptor_parser *parser, raptor_statement *t)
 }
 
 static void
+raptor_turtle_discard_deferred(raptor_turtle_parser *turtle_parser)
+{
+  if(turtle_parser->deferred) {
+    raptor_free_sequence(turtle_parser->deferred);
+    turtle_parser->deferred = NULL;
+  }
+}
+
+/* Emit property lists and collections while their graph is still active. */
+static void
+raptor_turtle_emit_deferred(raptor_parser *parser)
+{
+  raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
+  raptor_sequence* deferred = turtle_parser->deferred;
+  int i;
+
+  if(deferred) {
+    for(i = 0; i < raptor_sequence_size(deferred); i++)
+      raptor_turtle_handle_statement(parser,
+          (raptor_statement*)raptor_sequence_get_at(deferred, i));
+    raptor_turtle_discard_deferred(turtle_parser);
+  }
+}
+
+static void
 raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *t)
 {
   raptor_statement* st;
@@ -1737,6 +1745,10 @@ raptor_turtle_parse_chunk(raptor_parser *rdf_parser,
   fsp_context *fsp_ctx = turtle_parser->fsp_ctx;
   int rc = 0;
 
+  /* A new push after YYABORT would restart Bison on the unread input. */
+  if(rdf_parser->failed)
+    return 1;
+
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG2("adding %d bytes to FSP buffer\n", (int)len);
 #endif
@@ -1761,24 +1773,12 @@ raptor_turtle_parse_chunk(raptor_parser *rdf_parser,
     return 0;
 
   rc = turtle_push_parse(fsp_ctx, turtle_parser->scanner);
+  if(rc)
+    rdf_parser->failed = 1;
 
-  /* Handle deferred statements at EOF */
-  if(is_end && turtle_parser->deferred) {
-    raptor_sequence* def = turtle_parser->deferred;
-    int i;
-    for(i = 0; i < raptor_sequence_size(def); i++) {
-      raptor_statement *t2 = (raptor_statement*)raptor_sequence_get_at(def, i);
-      raptor_turtle_handle_statement(rdf_parser, t2);
-    }
-
-    if(rdf_parser->emitted_default_graph) {
-      /* for non-TRIG - end default graph after last triple */
-      raptor_parser_end_graph(rdf_parser, NULL, 0);
-      rdf_parser->emitted_default_graph--;
-    }
-
-    raptor_free_sequence(turtle_parser->deferred);
-    turtle_parser->deferred = NULL;
+  if((is_end || rc) && rdf_parser->emitted_default_graph) {
+    raptor_parser_end_graph(rdf_parser, NULL, 0);
+    rdf_parser->emitted_default_graph = 0;
   }
 
   return (turtle_parser->error_count > 0) ? 1 : rc;
@@ -1882,7 +1882,8 @@ raptor_turtle_get_graph(raptor_parser *rdf_parser)
   raptor_turtle_parser *turtle_parser;
 
   turtle_parser = (raptor_turtle_parser*)rdf_parser->context;
-  if(turtle_parser->graph_name)
+  if(turtle_parser->graph_name &&
+     turtle_parser->graph_name->type == RAPTOR_TERM_TYPE_URI)
     return raptor_uri_copy(turtle_parser->graph_name->value.uri);
 
   return NULL;

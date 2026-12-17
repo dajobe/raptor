@@ -88,6 +88,14 @@ IF(RAPTOR_PARSER_TURTLE AND RAPTOR_PARSER_TRIG)
 	TARGET_LINK_LIBRARIES(raptor_issue89_test raptor2)
 	ADD_TEST(bugs.issue89 raptor_issue89_test)
 
+	ADD_EXECUTABLE(raptor_issue122_test issue122.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue122_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue122_test raptor2)
+	ADD_TEST(bugs.issue122 raptor_issue122_test)
+
 	ADD_EXECUTABLE(raptor_turtle_streaming_test turtle_streaming.c)
 	TARGET_INCLUDE_DIRECTORIES(raptor_turtle_streaming_test PRIVATE
 		${CMAKE_SOURCE_DIR}/src
