@@ -201,6 +201,82 @@ raptor_nspace_compare(const void *a, const void *b)
 }
 #endif
 
+/* SAX supplies decoded text. Escape only the XML copy, never the plain
+ * literal or markup already serialized by a child element. */
+static void append_xml_value(rdfacontext* context, const char* value,
+                             size_t length, int attribute)
+{
+   size_t start = 0;
+   size_t i;
+   for(i = 0; i < length; i++)
+   {
+      const char* entity = NULL;
+      size_t entity_length = 0;
+#define SET_ENTITY(s) do { entity = (s); entity_length = sizeof(s) - 1; } while(0)
+      switch(value[i])
+      {
+         case '&': SET_ENTITY("&amp;"); break;
+         case '<': SET_ENTITY("&lt;"); break;
+         case '>': if(!attribute) SET_ENTITY("&gt;"); break;
+         case '\r': SET_ENTITY("&#xD;"); break;
+         case '"': if(attribute) SET_ENTITY("&quot;"); break;
+         case '\t': if(attribute) SET_ENTITY("&#x9;"); break;
+         case '\n': if(attribute) SET_ENTITY("&#xA;"); break;
+      }
+#undef SET_ENTITY
+      if(!entity)
+         continue;
+
+      if(i > start)
+         context->xml_literal = rdfa_n_append_string(
+            context->xml_literal, &context->xml_literal_size,
+            value + start, i - start);
+      context->xml_literal = rdfa_n_append_string(
+         context->xml_literal, &context->xml_literal_size,
+         entity, entity_length);
+      start = i + 1;
+   }
+   if(length > start)
+      context->xml_literal = rdfa_n_append_string(
+         context->xml_literal, &context->xml_literal_size,
+         value + start, length - start);
+}
+
+/* Copy a counted SAX2 attribute or namespace value. Without entity
+ * substitution libxml2 represents each ampersand as &#38;. Decode that
+ * representation once, leaving any literal reference in the result alone. */
+static char* copy_sax_value(const rdfacontext* root_context,
+                            const char* input, size_t length)
+{
+   char* value = (char*)malloc(length + 1);
+   if(!value)
+      return NULL;
+#ifdef LIBRDFA_IN_RAPTOR
+   (void)root_context;
+#else
+   if(root_context->parser && !root_context->parser->replaceEntities)
+   {
+      size_t i = 0;
+      size_t used = 0;
+      while(i < length)
+      {
+         if(length - i >= 5 && !memcmp(input + i, "&#38;", 5))
+         {
+            value[used++] = '&';
+            i += 5;
+         }
+         else
+            value[used++] = input[i++];
+      }
+      value[used] = '\0';
+      return value;
+   }
+#endif
+   memcpy(value, input, length);
+   value[length] = '\0';
+   return value;
+}
+
 /**
  * Handles the start_element call
  */
@@ -393,9 +469,8 @@ static void start_element(void *parser_context, const char* name,
             /* append the namespace value */
             context->xml_literal = rdfa_n_append_string(
                context->xml_literal, &context->xml_literal_size, "=\"", 2);
-            context->xml_literal = rdfa_n_append_string(
-               context->xml_literal, &context->xml_literal_size,
-               (const char*)umap_value, strlen((char*)umap_value));
+            append_xml_value(context, (const char*)umap_value,
+                             strlen((const char*)umap_value), 1);
             context->xml_literal = rdfa_n_append_string(
                context->xml_literal, &context->xml_literal_size, "\"", 1);
          }
@@ -426,12 +501,15 @@ static void start_element(void *parser_context, const char* name,
       for(ni = 0; ni < nb_namespaces * 2; ni += 2)
       {
          const char* ns = namespaces[ni];
-         const char* value = namespaces[ni + 1];
+         const char* uri = namespaces[ni + 1] ? namespaces[ni + 1] : "";
+         char* value = copy_sax_value(root_context, uri, strlen(uri));
          /* Regardless of how the mapping is declared, the value to be mapped
           * must be converted to lower case, and the IRI is not processed in
           * any way; in particular if it is a relative path it must not be
           * resolved against the current base. */
          char* lcns = NULL;
+         if(!value)
+            continue;
          if(ns != NULL)
          {
             /* convert the namespace string to lowercase */
@@ -446,6 +524,7 @@ static void start_element(void *parser_context, const char* name,
 
          /* update the URI mappings */
          rdfa_update_uri_mappings(context, lcns, value);
+         free(value);
 
          if(lcns != NULL)
          {
@@ -465,16 +544,14 @@ static void start_element(void *parser_context, const char* name,
       {
          const char* attr;
          char* value;
-         size_t value_length = 0;
-
          attr = attributes[ci];
-         value_length = attributes[ci + 4] - attributes[ci + 3] + 1;
 
          if(strcmp(attr, "version") == 0)
          {
-            /* append the attribute-value pair to the XML literal */
-            value = (char*)malloc(value_length + 1);
-            snprintf(value, value_length, "%s", attributes[ci + 3]);
+            value = copy_sax_value(root_context, attributes[ci + 3],
+               attributes[ci + 4] - attributes[ci + 3]);
+            if(!value)
+               continue;
             if(strstr(value, "RDFa 1.0") != NULL)
             {
                context->rdfa_version = RDFA_VERSION_1_0;
@@ -511,14 +588,12 @@ static void start_element(void *parser_context, const char* name,
          {
             const char* attr;
             char* value;
-            size_t value_length = 0;
 
             attr = attributes[ci];
-            value_length = attributes[ci + 4] - attributes[ci + 3] + 1;
-
-            /* append the attribute-value pair to the XML literal */
-            value = (char*)malloc(value_length + 1);
-            snprintf(value, value_length, "%s", attributes[ci + 3]);
+            value = copy_sax_value(root_context, attributes[ci + 3],
+               attributes[ci + 4] - attributes[ci + 3]);
+            if(!value)
+               continue;
 
             /* 2. Next the current element is examined for any change to the
              * default vocabulary via @vocab. */
@@ -611,25 +686,24 @@ static void start_element(void *parser_context, const char* name,
          const char* attr;
          char* value;
          char* attrns;
-         char* literal_text;
-         size_t value_length = 0;
-         size_t literal_text_length;
 
          attr = attributes[ci];
          attrns = (char*)attributes[ci + 1];
-         value_length = attributes[ci + 4] - attributes[ci + 3] + 1;
+         value = copy_sax_value(root_context, attributes[ci + 3],
+            attributes[ci + 4] - attributes[ci + 3]);
+         if(!value)
+            continue;
 
          /* append the attribute-value pair to the XML literal */
-         value = (char*)malloc(value_length + 1);
-         snprintf(value, value_length, "%s", attributes[ci + 3]);
-
-         literal_text_length = strlen(attr) + value_length + 4;
-         literal_text = (char*)malloc(literal_text_length + 1);
-         snprintf(literal_text, literal_text_length, " %s=\"%s\"", attr, value);
          context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size,
-            literal_text, strlen(literal_text));
-         free(literal_text);
+            context->xml_literal, &context->xml_literal_size, " ", 1);
+         context->xml_literal = rdfa_n_append_string(
+            context->xml_literal, &context->xml_literal_size, attr, strlen(attr));
+         context->xml_literal = rdfa_n_append_string(
+            context->xml_literal, &context->xml_literal_size, "=\"", 2);
+         append_xml_value(context, value, strlen(value), 1);
+         context->xml_literal = rdfa_n_append_string(
+            context->xml_literal, &context->xml_literal_size, "\"", 1);
 
          /* if xml:lang is defined, ensure that it is not overwritten */
          if(attrns != NULL && strcmp(attrns, "xml") == 0 &&
@@ -766,9 +840,7 @@ static void start_element(void *parser_context, const char* name,
       context->xml_literal = rdfa_n_append_string(
          context->xml_literal, &context->xml_literal_size,
          " xml:lang=\"", strlen(" xml:lang=\""));
-      context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size,
-         context->language, strlen(context->language));
+      append_xml_value(context, context->language, strlen(context->language), 1);
       context->xml_literal = rdfa_n_append_string(
          context->xml_literal, &context->xml_literal_size, "\"", 1);
 
