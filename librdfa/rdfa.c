@@ -506,6 +506,12 @@ static void start_element(void *parser_context, const char* name,
 #ifdef LIBRDFA_IN_RAPTOR
    if(1) {
         raptor_parser* rdf_parser = (raptor_parser*)context->callback_data;
+        /* SAX2 has already resolved xml:base against the enclosing scope.
+         * Apply it before resolving even the implicit root about="". */
+        if(URI && !strcmp(URI, "http://www.w3.org/2000/svg") &&
+           context->sax2->current_element->base_uri)
+          context->base = rdfa_replace_string(context->base,
+            (const char*)raptor_uri_as_string(context->sax2->current_element->base_uri));
         raptor_sax2_update_document_locator(context->sax2,
                                             &rdf_parser->locator);
     }

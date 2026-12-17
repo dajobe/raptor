@@ -93,12 +93,10 @@ ALL_TEST_FILES= \
 	$(TEST_OUT_FILES)
 
 # Expected test failures:
-#  0202.xml - @xml:base support in SVG
-#  0203.xml - @xml:base in non-root in SVG
 #  0294.xml - property="xml:" generates a triple but shouldn't
 #  0304.xml - embedded rdf/xml in SVG
 # (Add a space to the start of this string)
-EXPECTED_FAILURES=" 0202.xml 0203.xml 0294.xml 0304.xml"
+EXPECTED_FAILURES=" 0294.xml 0304.xml"
 
 EXTRA_DIST = CMakeLists.txt $(ALL_TEST_FILES)
 

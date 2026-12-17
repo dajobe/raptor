@@ -117,13 +117,12 @@ ALL_TEST_FILES= \
 	$(TEST_FILES) \
 	$(TEST_OUT_FILES)
 
-# Expected test failures (11):
+# Expected test failures (10):
 # Test  Problem    Description
 # ----------------------------
 # 0190  librdfa    fails term case insensitivity 
 # 0198  raptor     XML (HTML) markup differences but same meaning
-# 0202  librdfa    ensure @xml:base in SVG and XHTML5
-# 0203  librdfa    ensure @, XML+RDFa in non-root elements in SVG and XHTML5
+# 0203  incomplete SVG closing tag
 # 0236  librdfa    should return triple(?s a <http://www.w3.org/ns/rdfa#Error>)
 # 0238  librdfa    should return triple(?s a <http://www.w3.org/ns/rdfa#UnresolvedTerm>)
 # 0237 0239
@@ -135,7 +134,7 @@ ALL_TEST_FILES= \
 # NOTE: 'cmp' is done first since identical files need no rdfdiff.
 #
 # (Add a space to the start of this string)
-EXPECTED_FAILURES=" 0190.xml 0198.xml 0202.xml 0203.xml 0236.xml 0237.xml 0238.xml 0239.xml 0256.xml 0286.xml 0304.xml"
+EXPECTED_FAILURES=" 0190.xml 0198.xml 0203.xml 0236.xml 0237.xml 0238.xml 0239.xml 0256.xml 0286.xml 0304.xml"
 
 EXTRA_DIST = CMakeLists.txt $(ALL_TEST_FILES)
 
