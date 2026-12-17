@@ -95,6 +95,37 @@ test_fetch(raptor_world* world, const char* uri_string)
 }
 
 
+#ifdef RAPTOR_WWW_LIBCURL
+static int
+send_header(raptor_www* www, char* header)
+{
+  size_t len = strlen(header);
+  return raptor_www_curl_header_callback(header, 1, len, www) != len;
+}
+
+
+static int
+test_content_type(raptor_world* world)
+{
+  char borrowed[] = "text/plain";
+  char header[] = "Content-Type: text/turtle\r\n";
+  raptor_www* www = raptor_new_www(world);
+  int failed;
+
+  if(!www)
+    return 1;
+  www->type = borrowed;
+  www->free_type = 0;
+  failed = send_header(www, header) || !www->type || !www->free_type ||
+           strcmp(www->type, "text/turtle");
+  raptor_free_www(www);
+  return failed;
+}
+
+
+#endif
+
+
 int
 main(int argc, char* argv[])
 {
@@ -108,6 +139,9 @@ main(int argc, char* argv[])
       failed = test_fetch(world, argv[1]);
     else {
       failed = test_fetch(world, NULL);
+#ifdef RAPTOR_WWW_LIBCURL
+      failed |= test_content_type(world);
+#endif
     }
   }
   raptor_free_world(world);

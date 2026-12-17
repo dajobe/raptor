@@ -1111,6 +1111,7 @@ void raptor_www_error(raptor_www *www, const char *message, ...) RAPTOR_PRINTF_F
 int raptor_www_curl_init(raptor_www *www);
 void raptor_www_curl_free(raptor_www *www);
 int raptor_www_curl_fetch(raptor_www *www);
+RAPTOR_INTERNAL_API size_t raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb, void* userdata);
 int raptor_www_curl_set_ssl_cert_options(raptor_www* www, const char* cert_filename, const char* cert_type, const char* cert_passphrase);
 int raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer, int verify_host);
 

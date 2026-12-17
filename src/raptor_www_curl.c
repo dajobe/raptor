@@ -94,9 +94,9 @@ raptor_www_curl_write_callback(void *ptr, size_t size, size_t nmemb, void *userd
 }
 
 
-static size_t 
-raptor_www_curl_header_callback(void* ptr,  size_t  size, size_t nmemb,
-                                void *userdata) 
+size_t
+raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
+                                void *userdata)
 {
   raptor_www* www = (raptor_www*)userdata;
   size_t bytes;
@@ -127,7 +127,7 @@ raptor_www_curl_header_callback(void* ptr,  size_t  size, size_t nmemb,
       if(type_buffer) {
         memcpy(type_buffer, start, raw_len);
         type_buffer[raw_len] = '\0';
-        if(www->type)
+        if(www->type && www->free_type)
           RAPTOR_FREE(char*, www->type);
         www->type = type_buffer;
         www->free_type = 1;

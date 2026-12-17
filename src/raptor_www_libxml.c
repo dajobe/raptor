@@ -120,19 +120,18 @@ raptor_www_libxml_fetch(raptor_www *www)
   if(headers)
     RAPTOR_FREE(char*, headers);
 
-  if(!www->ctxt)
-    return 1;
-  
+  /* Release libxml's allocation here even if the handler aborts. */
   if(www->type) {
-    if(www->content_type) {
+    if(www->ctxt && www->content_type)
       www->content_type(www, www->content_type_userdata, www->type);
-      if(www->failed) {
-        xmlNanoHTTPClose(www->ctxt);
-        return 1;
-      }
-    }
     xmlFree(www->type);
     www->type = NULL;
+  }
+  if(!www->ctxt)
+    return 1;
+  if(www->failed) {
+    xmlNanoHTTPClose(www->ctxt);
+    return 1;
   }
 
   www->status_code = xmlNanoHTTPReturnCode(www->ctxt);
