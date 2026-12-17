@@ -76,7 +76,8 @@ TEST_FILES= \
 0277.xml 0278.xml 0279.xml 0280.xml 0281.xml 0282.xml 0283.xml	\
 0284.xml 0285.xml 0286.xml 0287.xml 0289.xml 0290.xml 0291.xml	\
 0292.xml 0293.xml 0295.xml 0296.xml 0297.xml 0298.xml 0299.xml	\
-0300.xml 0301.xml 0302.xml 0303.xml 0304.xml datetime.xml datetime-xml.xml
+0300.xml 0301.xml 0302.xml 0303.xml 0304.xml datetime.xml datetime-xml.xml \
+nested-lists.xml
 
 TEST_OUT_FILES = \
 0001.out 0006.out 0007.out 0008.out 0009.out 0010.out 0012.out	\
@@ -107,7 +108,8 @@ TEST_OUT_FILES = \
 0277.out 0278.out 0279.out 0280.out 0281.out 0282.out 0283.out	\
 0284.out 0285.out 0286.out 0287.out 0289.out 0290.out 0291.out	\
 0292.out 0293.out 0295.out 0296.out 0297.out 0298.out 0299.out	\
-0300.out 0301.out 0302.out 0303.out 0304.out datetime.out datetime-xml.out
+0300.out 0301.out 0302.out 0303.out 0304.out datetime.out datetime-xml.out \
+nested-lists.out
 
 ALL_TEST_FILES= \
 	$(TEST_FILES) \

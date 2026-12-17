@@ -1316,12 +1316,6 @@ static void end_element(void* parser_context, const char* name,
              }
           }
        }
-
-       /* preserve the bnode count by copying it to the parent_context */
-       parent_context->bnode_count = context->bnode_count;
-       parent_context->underscore_colon_bnode_name = \
-          rdfa_replace_string(parent_context->underscore_colon_bnode_name,
-                              context->underscore_colon_bnode_name);
    }
 
    /* 10. If the [ skip element ] flag is 'false', and [ new subject ]
@@ -1356,6 +1350,16 @@ static void end_element(void* parser_context, const char* name,
             (free_mapping_value_fp)rdfa_free_list);
          context->local_list_mappings = NULL;
       }
+   }
+
+   /* Completing a list allocates blank nodes for its remaining cells.
+    * Pass the final count to the parent so siblings cannot reuse them. */
+   if(parent_context != NULL)
+   {
+      parent_context->bnode_count = context->bnode_count;
+      parent_context->underscore_colon_bnode_name =
+         rdfa_replace_string(parent_context->underscore_colon_bnode_name,
+                             context->underscore_colon_bnode_name);
    }
 
    /* free the context */

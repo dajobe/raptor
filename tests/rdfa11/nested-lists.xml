@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ex="http://example.org/">
+  <head><title>Distinct list cells across nested and sibling lists</title></head>
+  <body>
+    <div about="http://example.org/doc">
+      <ol rel="ex:part" inlist="">
+        <li about="http://example.org/a">
+          <span property="ex:part" inlist="">a1</span>
+          <span property="ex:part" inlist="">a2</span>
+        </li>
+        <li about="http://example.org/b">
+          <span property="ex:part" inlist="">b1</span>
+          <span property="ex:part" inlist="">b2</span>
+        </li>
+      </ol>
+    </div>
+    <div typeof="ex:Marker"/>
+  </body>
+</html>

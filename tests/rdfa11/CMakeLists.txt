@@ -1235,6 +1235,12 @@ IF(RAPTOR_PARSER_RDFA)
 		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/datetime-xml.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/datetime-xml.out datetime-xml-res.nt"
 	)
 
+	RAPPER_RDFDIFF_TEST(rdfa11.nested-lists
+		"${RAPPER} -f noNet -q -i rdfa11 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/nested-lists.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/nested-lists.xml"
+		nested-lists-res.nt
+		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/nested-lists.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/nested-lists.out nested-lists-res.nt"
+	)
+
 ENDIF(RAPTOR_PARSER_RDFA)
 
 # end raptor/tests/rdfa11/CMakeLists.txt
