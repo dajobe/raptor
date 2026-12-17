@@ -783,9 +783,6 @@ raptor_www_fetch(raptor_www *www, raptor_uri *uri)
   }
 
   /* Keep request settings and handlers, but discard the previous response. */
-#ifdef RAPTOR_WWW_LIBCURL
-  www->checked_status = 0;
-#endif
   www->failed = 0;
   www->status_code = 0;
   www->total_bytes = 0;

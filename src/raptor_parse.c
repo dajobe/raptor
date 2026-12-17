@@ -644,6 +644,20 @@ raptor_parser_parse_file(raptor_parser* rdf_parser, raptor_uri *uri,
 }
 
 
+static int
+raptor_parser_parse_uri_start(raptor_www* www, raptor_parse_bytes_context* rpbc)
+{
+  raptor_uri* base_uri = rpbc->base_uri;
+
+  if(!base_uri) {
+    rpbc->final_uri = raptor_www_get_final_uri(www);
+    base_uri = rpbc->final_uri ? rpbc->final_uri : www->uri;
+  }
+  rpbc->started = 1;
+  return raptor_parser_parse_start(rpbc->rdf_parser, base_uri);
+}
+
+
 void
 raptor_parser_parse_uri_write_bytes(raptor_www* www,
                                     void *userdata, const void *ptr, 
@@ -652,18 +666,9 @@ raptor_parser_parse_uri_write_bytes(raptor_www* www,
   raptor_parse_bytes_context* rpbc = (raptor_parse_bytes_context*)userdata;
   size_t len = size * nmemb;
 
-  if(!rpbc->started) {
-    raptor_uri* base_uri = rpbc->base_uri;
-    
-    if(!base_uri) {
-      rpbc->final_uri = raptor_www_get_final_uri(www);
-      /* base URI after URI resolution is finally chosen */
-      base_uri = rpbc->final_uri ? rpbc->final_uri : www->uri;
-    }
-
-    if(raptor_parser_parse_start(rpbc->rdf_parser, base_uri))
-      raptor_www_abort(www, "Parsing failed");
-    rpbc->started = 1;
+  if(!rpbc->started && raptor_parser_parse_uri_start(www, rpbc)) {
+    raptor_www_abort(www, "Parsing failed");
+    return;
   }
 
   if(raptor_parser_parse_chunk(rpbc->rdf_parser, (unsigned char*)ptr, len, 0))

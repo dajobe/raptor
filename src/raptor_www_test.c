@@ -118,6 +118,8 @@ test_reuse(raptor_www* www)
   size_t length = 0;
   int failed;
 
+#ifndef RAPTOR_WWW_LIBCURL
+  /* Curl tests reach this point after an aborted response. */
   www->uri = raptor_new_uri(www->world, (const unsigned char*)"https://example.org/start");
   www->final_uri = raptor_new_uri(www->world, (const unsigned char*)"https://example.org/end");
   www->type = RAPTOR_MALLOC(char*, sizeof("text/turtle"));
@@ -126,6 +128,7 @@ test_reuse(raptor_www* www)
     return 1;
   memcpy(www->type, "text/turtle", sizeof("text/turtle"));
   raptor_www_abort(www, "Testing reuse after abort");
+#endif
   uri = fixture_uri(www->world, RAPTOR_TEST_DIR "/ntriples-2013/LITERAL.nt");
   if(!uri)
     return 1;
@@ -151,6 +154,48 @@ test_reuse(raptor_www* www)
 
 
 #ifdef RAPTOR_WWW_LIBCURL
+#define EFFECTIVE "https://example.org/people/foaf"
+#define EXPLICIT "https://example.org/explicit/base"
+
+typedef enum { IMPLICIT_BASE, EXPLICIT_BASE, ABORT_FETCH } test_case;
+
+typedef struct {
+  test_case mode;
+  int callbacks;
+  int statements;
+  int failed;
+} response_test;
+
+
+static void
+check_final_uri(raptor_www* www, void* userdata, raptor_uri* uri)
+{
+  response_test* test = (response_test*)userdata;
+  test->callbacks++;
+  if(!uri || strcmp((const char*)raptor_uri_as_string(uri), EFFECTIVE))
+    test->failed = 1;
+  if(test->mode == ABORT_FETCH)
+    raptor_www_abort(www, "Testing abort from final URI handler");
+}
+
+
+static void
+check_statement(void* userdata, raptor_statement* statement)
+{
+  response_test* test = (response_test*)userdata;
+  int explicit_base = test->mode == EXPLICIT_BASE;
+  const char* subject = explicit_base ? EXPLICIT : EFFECTIVE;
+  const char* object = explicit_base ? "https://example.org/explicit/friend" :
+                                       "https://example.org/people/friend";
+  test->statements++;
+  if(statement->subject->type != RAPTOR_TERM_TYPE_URI ||
+     statement->object->type != RAPTOR_TERM_TYPE_URI ||
+     strcmp((const char*)raptor_uri_as_string(statement->subject->value.uri), subject) ||
+     strcmp((const char*)raptor_uri_as_string(statement->object->value.uri), object))
+    test->failed = 1;
+}
+
+
 static int
 send_header(raptor_www* www, char* header)
 {
@@ -178,6 +223,77 @@ test_content_type(raptor_world* world)
 }
 
 
+static int
+test_response(raptor_world* world, test_case mode)
+{
+  char type[] = "Content-Type: text/turtle\r\n";
+  char body[] = "<> <http://example.org/link> <friend> .\n";
+  response_test test = { mode, 0, 0, 0 };
+  raptor_parse_bytes_context ctx = { 0 };
+  raptor_www* www = raptor_new_www(world);
+  raptor_uri* final_uri = NULL;
+  int failed = 1;
+
+  if(!www)
+    return 1;
+  www->uri = raptor_new_uri(world, (const unsigned char*)"https://example.org/start");
+  if(!www->uri)
+    goto cleanup;
+  raptor_www_set_final_uri_handler(www, check_final_uri, &test);
+  if(send_header(www, type) ||
+     !www->type || strcmp(www->type, "text/turtle") ||
+     www->final_uri || test.callbacks) {
+    fprintf(stderr, "Unexpected URI or content type after response headers\n");
+    goto cleanup;
+  }
+
+  {
+    size_t written;
+    if(raptor_world_is_parser_name(world, "turtle")) {
+      ctx.rdf_parser = raptor_new_parser(world, "turtle");
+      if(!ctx.rdf_parser)
+        goto cleanup;
+      if(mode == EXPLICIT_BASE) {
+        ctx.base_uri = raptor_new_uri(world, (const unsigned char*)EXPLICIT);
+        if(!ctx.base_uri)
+          goto cleanup;
+      }
+      raptor_parser_set_statement_handler(ctx.rdf_parser, &test, check_statement);
+      raptor_www_set_write_bytes_handler(www, raptor_parser_parse_uri_write_bytes,
+                                         &ctx);
+    }
+    written = raptor_www_curl_receive(www, EFFECTIVE, body, 1, strlen(body));
+    if(mode == ABORT_FETCH) {
+      if(written || !www->failed || www->total_bytes || ctx.started)
+        goto cleanup;
+    } else if(written != strlen(body) || www->failed)
+      goto cleanup;
+    else if(ctx.rdf_parser && (raptor_parser_parse_chunk(ctx.rdf_parser, NULL, 0, 1) ||
+                               test.statements != 1))
+      goto cleanup;
+  }
+
+  final_uri = raptor_www_get_final_uri(www);
+  if(!final_uri || strcmp((const char*)raptor_uri_as_string(final_uri), EFFECTIVE) ||
+     test.failed || test.callbacks != 1)
+    goto cleanup;
+  raptor_www_set_write_bytes_handler(www, NULL, NULL);
+  failed = mode == ABORT_FETCH && test_reuse(www);
+
+cleanup:
+  if(failed)
+    fprintf(stderr, "WWW response test %d failed\n", (int)mode);
+  if(final_uri)
+    raptor_free_uri(final_uri);
+  if(ctx.final_uri)
+    raptor_free_uri(ctx.final_uri);
+  if(ctx.base_uri)
+    raptor_free_uri(ctx.base_uri);
+  if(ctx.rdf_parser)
+    raptor_free_parser(ctx.rdf_parser);
+  raptor_free_www(www);
+  return failed;
+}
 #endif
 
 
@@ -193,16 +309,22 @@ main(int argc, char* argv[])
     if(argc > 1)
       failed = test_fetch(world, argv[1]);
     else {
+#ifndef RAPTOR_WWW_LIBCURL
       raptor_www* www = raptor_new_www(world);
+#endif
       failed = test_fetch(world, NULL);
 #ifdef RAPTOR_WWW_LIBCURL
       failed |= test_content_type(world);
-#endif
+      failed |= test_response(world, IMPLICIT_BASE);
+      failed |= test_response(world, EXPLICIT_BASE);
+      failed |= test_response(world, ABORT_FETCH);
+#else
       if(www) {
         failed |= test_reuse(www);
         raptor_free_www(www);
       } else
         failed = 1;
+#endif
     }
   }
   raptor_free_world(world);

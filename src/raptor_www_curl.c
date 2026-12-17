@@ -41,47 +41,35 @@
 #include "raptor_internal.h"
 
 
-static void
-raptor_www_curl_update_status(raptor_www* www) 
+static const char*
+raptor_www_curl_effective_uri(raptor_www* www)
 {
-  char* final_uri;
-    
-  if(www->failed)
-    return;
-  
-  if(www->checked_status++)
-    return;
-  
-  if(!www->final_uri) {
-    /* If not already found in headers by
-     * raptor_www_curl_header_callback() which overrides what libcurl
-     * found in HTTP status line (3xx)
-     */
+  char* uri = NULL;
 
-    if(curl_easy_getinfo(www->curl_handle, CURLINFO_EFFECTIVE_URL, 
-                         &final_uri) == CURLE_OK) {
-      www->final_uri = raptor_new_uri(www->world, (const unsigned char*)final_uri);
-      if(www->final_uri_handler)
-        www->final_uri_handler(www, www->final_uri_userdata, www->final_uri);
-    }
-  }
-
+  if(www->failed || www->final_uri ||
+     curl_easy_getinfo(www->curl_handle, CURLINFO_EFFECTIVE_URL, &uri) != CURLE_OK)
+    return NULL;
+  return uri;
 }
 
 
-static size_t
-raptor_www_curl_write_callback(void *ptr, size_t size, size_t nmemb, void *userdata) 
+/* A NULL buffer marks transfer completion, including an empty response. */
+size_t
+raptor_www_curl_receive(raptor_www* www, const char* effective_uri,
+                        const void* ptr, size_t size, size_t nmemb)
 {
-  raptor_www* www = (raptor_www*)userdata;
   size_t bytes = size * nmemb;
 
-  /* If WWW has been aborted, return nothing so that
-   * libcurl will abort the transfer
-   */
   if(www->failed)
     return 0;
-  
-  raptor_www_curl_update_status(www);
+
+  if(!www->final_uri && effective_uri && *effective_uri) {
+    www->final_uri = raptor_new_uri(www->world, (const unsigned char*)effective_uri);
+    if(www->final_uri && www->final_uri_handler)
+      www->final_uri_handler(www, www->final_uri_userdata, www->final_uri);
+  }
+  if(!ptr || www->failed) /* The final URI handler may have aborted the fetch. */
+    return 0;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
   RAPTOR_DEBUG2("Got %zu bytes\n", bytes);
@@ -91,6 +79,15 @@ raptor_www_curl_write_callback(void *ptr, size_t size, size_t nmemb, void *userd
     www->write_bytes(www, www->write_bytes_userdata, ptr, size, nmemb);
   www->total_bytes += bytes;
   return bytes;
+}
+
+
+static size_t
+raptor_www_curl_write_callback(void* ptr, size_t size, size_t nmemb, void* userdata)
+{
+  raptor_www* www = (raptor_www*)userdata;
+  return raptor_www_curl_receive(www, raptor_www_curl_effective_uri(www),
+                                 ptr, size, nmemb);
 }
 
 
