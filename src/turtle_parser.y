@@ -308,7 +308,6 @@ graph: graphStart graphBody RIGHT_CURLY
   raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
 
-  raptor_turtle_emit_deferred(parser);
   if(!$1 || $1->type == RAPTOR_TERM_TYPE_URI)
     raptor_parser_end_graph(parser, $1 ? $1->value.uri : NULL, 1);
   turtle_parser->graph_name = NULL;
@@ -325,29 +324,24 @@ triplesList: dotTriplesList
 | dotTriplesList DOT
 ;
 
-dotTriplesList: triples
+dotTriplesList: graphTriples
+| dotTriplesList DOT graphTriples
+;
+
+graphTriples: triples
 {
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
   int i;
 
   if($1) {
     for(i = 0; i < raptor_sequence_size($1); i++) {
       raptor_statement* t2 = (raptor_statement*)raptor_sequence_get_at($1, i);
-      raptor_turtle_generate_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
+      raptor_turtle_generate_statement(parser, t2);
     }
     raptor_free_sequence($1);
   }
-}
-| dotTriplesList DOT triples
-{
-  int i;
-
-  if($3) {
-    for(i = 0; i < raptor_sequence_size($3); i++) {
-      raptor_statement* t2 = (raptor_statement*)raptor_sequence_get_at($3, i);
-      raptor_turtle_generate_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
-    }
-    raptor_free_sequence($3);
-  }
+  /* Keep the enclosing triples first, but never queue across groups. */
+  raptor_turtle_emit_deferred(parser);
 }
 ;
 
@@ -361,6 +355,11 @@ statementList: statementList statement
   turtle_parser->lineno_last_good = turtle_parser->lineno;
 }
 | statementList error
+{
+  /* A rejected statement can already have queued a list or property list. */
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
+  raptor_turtle_discard_deferred((raptor_turtle_parser*)parser->context);
+}
 | %empty
 ;
 
@@ -456,6 +455,8 @@ triples: subject predicateObjectList
 }
 | error DOT
 {
+  raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
+  raptor_turtle_discard_deferred((raptor_turtle_parser*)parser->context);
   $$ = NULL;
 }
 ;

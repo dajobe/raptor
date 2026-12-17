@@ -113,6 +113,89 @@ check_graphs(raptor_world *world, raptor_uri *base, size_t chunk)
   return r.failed;
 }
 
+/* Each chunk ends at a complete triples production, before the graph ends. */
+static int
+check_streaming(raptor_world *world, raptor_uri *base)
+{
+  static const char *chunks[] = {
+    "GRAPH <g> { <s> <p> [ <q> <r> ] . ",
+    "<s2> <p2> ( <item> ) . ",
+    "} <legacy> = # comment\n\n { <s> <p> <o> }"
+  };
+  static const int counts[] = { 2, 5, 6 };
+  result r = { 0 };
+  raptor_statement **s = r.statements;
+  int i;
+
+  r.parser = raptor_new_parser(world, "trig");
+  if(!r.parser)
+    return 1;
+  raptor_parser_set_statement_handler(r.parser, &r, statement_handler);
+  raptor_parser_set_graph_mark_handler(r.parser, &r, mark_handler);
+  r.failed = raptor_parser_parse_start(r.parser, base);
+  for(i = 0; !r.failed && i < 3; i++) {
+    if(raptor_parser_parse_chunk(r.parser, (const unsigned char*)chunks[i],
+                                 strlen(chunks[i]), i == 2) ||
+       r.count != counts[i] || r.marks != (i == 2 ? 4 : 1)) {
+      fprintf(stderr, "stream chunk %d: %d statements, %d marks\n",
+              i, r.count, r.marks);
+      r.failed = 1;
+    }
+  }
+  raptor_free_parser(r.parser);
+  for(i = 0; !r.failed && i < 6; i++)
+    if(!s[i]->graph || s[i]->graph->type != RAPTOR_TERM_TYPE_URI ||
+       strcmp((const char*)raptor_uri_as_string(s[i]->graph->value.uri),
+              i == 5 ? "http://example.org/legacy" : "http://example.org/g"))
+      r.failed = 1;
+  if(!r.failed && (!raptor_term_equals(s[0]->object, s[1]->subject) ||
+                   !raptor_term_equals(s[2]->object, s[3]->subject) ||
+                   !raptor_term_equals(s[2]->object, s[4]->subject)))
+    r.failed = 1;
+  for(i = 0; i < r.count; i++)
+    raptor_free_statement(s[i]);
+  return r.failed;
+}
+
+static int
+check_recovery(raptor_world *world, raptor_uri *base)
+{
+  static const unsigned char doc[] =
+    "[ <p> <o> ] ;\nGRAPH <g1> {}\nGRAPH <g2> { <s> <p> <o> }";
+  static const unsigned char bad[] = "<g> =\n\n{ ; }";
+  result r = { 0 };
+  int i;
+
+  r.parser = raptor_new_parser(world, "trig");
+  if(!r.parser)
+    return 1;
+  raptor_parser_set_statement_handler(r.parser, &r, statement_handler);
+  if(raptor_parser_parse_start(r.parser, base) ||
+     !raptor_parser_parse_chunk(r.parser, doc, sizeof(doc) - 1, 1) ||
+     r.count != 1 || !r.statements[0]->graph ||
+     r.statements[0]->graph->type != RAPTOR_TERM_TYPE_URI ||
+     strcmp((const char*)raptor_uri_as_string(r.statements[0]->graph->value.uri),
+            "http://example.org/g2")) {
+    fprintf(stderr, "unexpected statements after syntax error: %d\n", r.count);
+    r.failed = 1;
+  }
+  raptor_free_parser(r.parser);
+  for(i = 0; i < r.count; i++)
+    raptor_free_statement(r.statements[i]);
+
+  r.parser = raptor_new_parser(world, "trig");
+  if(!r.parser)
+    return 1;
+  if(raptor_parser_parse_start(r.parser, base) ||
+     !raptor_parser_parse_chunk(r.parser, bad, sizeof(bad) - 1, 1) ||
+     raptor_parser_get_locator(r.parser)->line != 3) {
+    fprintf(stderr, "expected syntax error on line 3\n");
+    r.failed = 1;
+  }
+  raptor_free_parser(r.parser);
+  return r.failed;
+}
+
 /* A fatal header error must not restart the push parser on the next chunk.
  * Only the initial, complete default graph triple may be delivered. */
 static int
@@ -147,6 +230,39 @@ check_rejected_header(raptor_world *world, raptor_uri *base,
   return r.failed;
 }
 
+static int
+check_graph_recovery(raptor_world *world, raptor_uri *base)
+{
+  static const unsigned char doc[] =
+    "<g> { <s> <p> [ <q> [ <a> <b> ] <bad> ] . <x> <y> <z> }";
+  result r = { 0 };
+  int i;
+
+  r.parser = raptor_new_parser(world, "trig");
+  if(!r.parser)
+    return 1;
+  raptor_parser_set_statement_handler(r.parser, &r, statement_handler);
+  if(raptor_parser_parse_start(r.parser, base) ||
+     !raptor_parser_parse_chunk(r.parser, doc, sizeof(doc) - 1, 1))
+    r.failed = 1;
+  raptor_free_parser(r.parser);
+  /* Recovery may skip the following triple, but must discard the list. */
+  for(i = 0; i < r.count; i++) {
+    raptor_statement *st = r.statements[i];
+    if(st->subject->type != RAPTOR_TERM_TYPE_URI ||
+       strcmp((const char*)raptor_uri_as_string(st->subject->value.uri),
+              "http://example.org/x") ||
+       !st->graph || st->graph->type != RAPTOR_TERM_TYPE_URI ||
+       strcmp((const char*)raptor_uri_as_string(st->graph->value.uri),
+              "http://example.org/g"))
+      r.failed = 1;
+    raptor_free_statement(st);
+  }
+  if(r.failed)
+    fprintf(stderr, "unexpected recovery inside graph: %d statements\n", r.count);
+  return r.failed;
+}
+
 int
 main(void)
 {
@@ -165,6 +281,9 @@ main(void)
   if(!base)
     return 1;
   failed = check_graphs(world, base, 1024) | check_graphs(world, base, 1);
+  failed |= check_streaming(world, base);
+  failed |= check_recovery(world, base);
+  failed |= check_graph_recovery(world, base);
   for(i = 0; i < 2; i++) {
     failed |= check_rejected_header(world, base, "turtle",
         "<s0> <p> <o> . <g> { <a> <b> <c> . } <x> <y> <z> .", (int)i);
