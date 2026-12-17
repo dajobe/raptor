@@ -886,6 +886,8 @@ RAPTOR_INTERNAL_API size_t raptor_uri_remove_dot_segments(unsigned char* path_bu
 
 /* parsers */
 int raptor_init_parser_rdfxml(raptor_world* world);
+raptor_sax2* raptor_rdfxml_set_sax2_event_source(raptor_parser* parser,
+                                    raptor_sax2* sax2_event_source);
 int raptor_init_parser_ntriples(raptor_world* world);
 int raptor_init_parser_turtle(raptor_world* world);
 int raptor_init_parser_trig(raptor_world* world);

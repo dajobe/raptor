@@ -395,6 +395,8 @@ typedef struct raptor_rdfxml_element_s raptor_rdfxml_element;
  */
 struct raptor_rdfxml_parser_s {
   raptor_sax2 *sax2;
+  /* Borrowed XML event source, normally our own SAX2 parser. */
+  raptor_sax2 *sax2_event_source;
   
   /* stack of elements - elements add after current_element */
   raptor_rdfxml_element *root_element;
@@ -955,6 +957,7 @@ raptor_rdfxml_parse_init(raptor_parser* rdf_parser, const char *name)
   /* Allocate sax2 object */
   sax2 = raptor_new_sax2(rdf_parser->world, &rdf_parser->locator, rdf_parser);
   rdf_xml_parser->sax2 = sax2;
+  rdf_xml_parser->sax2_event_source = sax2;
   if(!sax2)
     return 1;
 
@@ -986,6 +989,19 @@ raptor_rdfxml_parse_init(raptor_parser* rdf_parser, const char *name)
 
   /* Everything succeeded */
   return 0;
+}
+
+
+/* Set the borrowed SAX2 event source and return the grammar handlers.
+ * The event source owns the element stack, in-scope XML attributes and
+ * document locator. */
+raptor_sax2*
+raptor_rdfxml_set_sax2_event_source(raptor_parser* parser,
+                                    raptor_sax2* sax2_event_source)
+{
+  raptor_rdfxml_parser* context = (raptor_rdfxml_parser*)parser->context;
+  context->sax2_event_source = sax2_event_source;
+  return context->sax2;
 }
 
 
@@ -2758,7 +2774,8 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                 
                 literal_datatype = element->object_literal_datatype;
                 if(!literal_datatype)
-                  literal_language = (unsigned char*)raptor_sax2_inscope_xml_language(rdf_xml_parser->sax2);
+                  literal_language = (unsigned char*)raptor_sax2_inscope_xml_language(
+                      rdf_xml_parser->sax2_event_source);
 
                 if(!literal_datatype && literal &&
                    !raptor_unicode_check_utf8_nfc_string(literal,
@@ -3080,7 +3097,7 @@ raptor_rdfxml_inscope_base_uri(raptor_parser *rdf_parser)
 
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
 
-  base_uri = raptor_sax2_inscope_base_uri(rdf_xml_parser->sax2);
+  base_uri = raptor_sax2_inscope_base_uri(rdf_xml_parser->sax2_event_source);
   if(!base_uri)
     base_uri = rdf_parser->base_uri;
 
@@ -3136,7 +3153,7 @@ raptor_rdfxml_update_document_locator(raptor_parser *rdf_parser)
 
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
 
-  raptor_sax2_update_document_locator(rdf_xml_parser->sax2,
+  raptor_sax2_update_document_locator(rdf_xml_parser->sax2_event_source,
                                       &rdf_parser->locator);
 }
 
