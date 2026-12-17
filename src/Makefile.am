@@ -31,7 +31,7 @@ nodist_pkginclude_HEADERS = raptor2.h
 noinst_HEADERS = raptor_internal.h
 
 TESTS=raptor_parse_test raptor_rfc2396_test raptor_uri_test \
-raptor_namespace_test strcasecmp_test raptor_www_test \
+raptor_namespace_test strcasecmp_test raptor_www_test$(EXEEXT) \
 raptor_sequence_test raptor_stringbuffer_test \
 raptor_uri_win32_test raptor_iostream_test raptor_xml_writer_test \
 raptor_turtle_writer_test raptor_avltree_test raptor_term_test raptor_escaped_test \
@@ -287,8 +287,10 @@ raptor_namespace_test: $(srcdir)/raptor_namespace.c libraptor2_impl.la
 strcasecmp_test: $(srcdir)/strcasecmp.c libraptor2_impl.la
 	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/strcasecmp.c $(RAPTOR_STANDALONE_LIBS)
 
-raptor_www_test: $(srcdir)/raptor_www_test.c libraptor2_impl.la
-	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/raptor_www_test.c $(RAPTOR_STANDALONE_LIBS)
+raptor_www_test$(EXEEXT): $(srcdir)/raptor_www_test.c libraptor2_impl.la
+	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE \
+	  -DRAPTOR_TEST_DIR='"$(abs_top_srcdir)/tests"' \
+	  $(srcdir)/raptor_www_test.c $(RAPTOR_STANDALONE_LIBS)
 
 raptor_set_test: $(srcdir)/raptor_set.c libraptor2_impl.la
 	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/raptor_set.c $(RAPTOR_STANDALONE_LIBS)

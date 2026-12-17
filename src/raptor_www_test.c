@@ -29,11 +29,25 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <stdarg.h>
+#include <stdlib.h>
 
 /* Raptor includes */
 #include "raptor2.h"
 #include "raptor_internal.h"
+
+
+static raptor_uri*
+fixture_uri(raptor_world* world, const char* filename)
+{
+  unsigned char* path = raptor_uri_filename_to_uri_string(filename);
+  raptor_uri* uri;
+
+  if(!path)
+    return NULL;
+  uri = raptor_new_uri(world, path);
+  raptor_free_memory(path);
+  return uri;
+}
 
 
 static void
@@ -46,60 +60,56 @@ write_content_type(raptor_www* www,
 }
 
 
-int main (int argc, char *argv[]) 
+static int
+test_fetch(raptor_world* world, const char* uri_string)
 {
-  const char *program = raptor_basename(argv[0]);
-  raptor_world *world;
-  const char *uri_string;
-  raptor_www *www;
-  const char *user_agent = "raptor_www_test/0.1";
-  raptor_uri *uri;
-  void *string = NULL;
-  size_t string_length = 0;
-  
-  if(argc > 1)
-    uri_string = argv[1];
+  raptor_uri* uri;
+  raptor_www* www;
+  void* data = NULL;
+  size_t length = 0;
+  int failed = 1;
+
+  if(uri_string)
+    uri = raptor_new_uri(world, (const unsigned char*)uri_string);
   else
-    uri_string = "http://librdf.org/";
-
-  world = raptor_new_world();
-  if(!world || raptor_world_open(world))
-    exit(1);
-
-  uri = raptor_new_uri(world, (const unsigned char*)uri_string);
-  if(!uri) {
-    fprintf(stderr, "%s: Failed to create Raptor URI for %s\n",
-            program, uri_string);
-    exit(1);
-  }
-  
+    uri = fixture_uri(world, RAPTOR_TEST_DIR "/ntriples-2013/LITERAL.nt");
+  if(!uri)
+    return 1;
   www = raptor_new_www(world);
-
-  raptor_www_set_content_type_handler(www, write_content_type, (void*)stderr);
-  raptor_www_set_user_agent2(www, user_agent, 0);
-
-  /* start retrieval (always a GET) */
-  
-  if(raptor_www_fetch_to_string(www, uri,
-                                &string, &string_length, malloc)) {
-    fprintf(stderr, "%s: WWW fetch failed\n", program);
-  } else {
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1    
-    fprintf(stderr, "%s: HTTP response status %d\n",
-            program, www->status_code);
-    
-    fprintf(stderr, "%s: Returned %d bytes of content\n",
-            program, (int)string_length);
+  if(www) {
+    raptor_www_set_content_type_handler(www, write_content_type, stderr);
+    raptor_www_set_user_agent2(www, "raptor_www_test/0.1", 0);
+    failed = raptor_www_fetch_to_string(www, uri, &data, &length, malloc);
+    if(failed)
+      fprintf(stderr, "WWW fetch failed for %s\n", raptor_uri_as_string(uri));
+#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
+    else
+      fprintf(stderr, "HTTP response status %d, received %zu bytes\n",
+              www->status_code, length);
 #endif
+    free(data);
+    raptor_free_www(www);
   }
-  if(string)
-    free(string);
-  
-  raptor_free_www(www);
-
   raptor_free_uri(uri);
+  return failed;
+}
 
+
+int
+main(int argc, char* argv[])
+{
+  raptor_world* world = raptor_new_world();
+  int failed = 1;
+
+  if(!world)
+    return 1;
+  if(!raptor_world_open(world)) {
+    if(argc > 1)
+      failed = test_fetch(world, argv[1]);
+    else {
+      failed = test_fetch(world, NULL);
+    }
+  }
   raptor_free_world(world);
-  
-  return 0;
+  return failed;
 }
