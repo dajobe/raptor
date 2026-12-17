@@ -402,6 +402,30 @@ check_filter(raptor_parser* parser, raptor_uri* base)
   return failed;
 }
 
+static int
+check_scope(raptor_parser* parser, raptor_uri* base, int rdfxml)
+{
+  static const unsigned char doc[] =
+    SVG "<s:foreignObject><div xmlns='http://www.w3.org/1999/xhtml' xml:base='b/'>"
+    "<s:svg><s:desc about='x' property='p:v'>inner</s:desc>"
+    "<s:metadata><RDF xmlns='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+    "<Description r:about='x'><p:v>embedded</p:v></Description>"
+    "</RDF></s:metadata></s:svg></div></s:foreignObject></s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int failed;
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           r.count != 1 + rdfxml ||
+           !uri_is(r.statements[0]->subject, "http://example.org/a/b/x") ||
+           (rdfxml && !raptor_term_equals(r.statements[0]->subject,
+                                          r.statements[1]->subject));
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "Incorrect inherited SVG base\n");
+  return failed;
+}
+
 int
 main(void)
 {
@@ -425,6 +449,7 @@ main(void)
     raptor_parser_set_option(parser, RAPTOR_OPTION_NO_NET, NULL, 1);
     raptor_parser_set_option(parser, RAPTOR_OPTION_NO_FILE, NULL, 1);
     failed |= check_filter(parser, base);
+    failed |= check_scope(parser, base, rdfxml);
     failed |= check_literals(parser, base, rdfxml, 0);
     if(strcmp(syntaxes[i], "rdfa10")) {
       failed |= check_literals(parser, base, rdfxml, 1);
