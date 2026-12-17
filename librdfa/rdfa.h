@@ -232,6 +232,7 @@ typedef struct rdfacontext
    char* datatype;
    rdfalist* property;
    unsigned char use_time_text;
+   unsigned char infer_datetime;
    unsigned char inlist_present;
    unsigned char rel_present;
    unsigned char rev_present;

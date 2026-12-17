@@ -231,6 +231,7 @@ static void start_element(void *parser_context, const char* name,
    char* href = NULL;
    char* content = NULL;
    char* datetime = NULL;
+   int datatype_present = 0;
    char* datatype = NULL;
 
 #ifdef LIBRDFA_IN_RAPTOR
@@ -709,6 +710,8 @@ static void start_element(void *parser_context, const char* name,
          }
          else if(attrns == NULL && strcmp(attr, "datatype") == 0)
          {
+            datatype_present = 1;
+
             if(strlen(value) == 0)
             {
                datatype = rdfa_replace_string(datatype, "");
@@ -980,6 +983,8 @@ static void start_element(void *parser_context, const char* name,
       const char* local = colon ? colon + 1 : name;
       context->use_time_text = !datetime &&
          (URI ? !strcmp(local, "time") : !strcasecmp(local, "time"));
+      context->infer_datetime = !datatype_present &&
+         (datetime || context->use_time_text);
       content = datetime;
       datetime = NULL;
    }
@@ -1044,6 +1049,114 @@ static void character_data(
    /*printf("xml_literal: %s\n", context->xml_literal);*/
 
    free(buffer);
+}
+
+/* XML Schema 1.1 lexical forms. Keep the original text, including any
+ * timezone, and do not normalize whitespace before matching. */
+static int rdfa_two_digits(const char* p)
+{
+   if(p[0] < '0' || p[0] > '9' || p[1] < '0' || p[1] > '9')
+      return -1;
+   return (p[0] - '0') * 10 + (p[1] - '0');
+}
+
+static int rdfa_valid_timezone(const char* p)
+{
+   int h, m;
+   if(!*p || !strcmp(p, "Z"))
+      return 1;
+   if((*p != '+' && *p != '-') || (h = rdfa_two_digits(p + 1)) < 0 ||
+      p[3] != ':' || (m = rdfa_two_digits(p + 4)) < 0 || p[6])
+      return 0;
+   return (h < 14 && m < 60) || (h == 14 && m == 0);
+}
+
+static int rdfa_valid_time(const char* p)
+{
+   int h = rdfa_two_digits(p);
+   int m, s;
+   if(h < 0 || h > 24 || p[2] != ':' ||
+      (m = rdfa_two_digits(p + 3)) < 0 || m > 59 || p[5] != ':' ||
+      (s = rdfa_two_digits(p + 6)) < 0 || s > 59 ||
+      (h == 24 && (m || s)))
+      return 0;
+   p += 8;
+   if(*p == '.')
+   {
+      size_t digits = strspn(++p, h == 24 ? "0" : "0123456789");
+      if(!digits)
+         return 0;
+      p += digits;
+   }
+   return rdfa_valid_timezone(p);
+}
+
+static int rdfa_valid_duration(const char* p)
+{
+   const char* units = "YMD";
+   int time_part = 0;
+   if(!*p)
+      return 0;
+   while(*p)
+   {
+      size_t digits;
+      if(*p == 'T' && !time_part)
+      {
+         time_part = 1;
+         units = "HMS";
+         p++;
+      }
+      digits = strspn(p, "0123456789");
+      p += digits;
+      if(*p == '.' && time_part && strchr(units, 'S'))
+      {
+         size_t fraction = strspn(++p, "0123456789");
+         return (digits || fraction) && !strcmp(p + fraction, "S");
+      }
+      if(!digits || !*p || !(units = strchr(units, *p)))
+         return 0;
+      /* Each unit may occur only once, in order. */
+      units++;
+      p++;
+   }
+   return 1;
+}
+
+static const char* rdfa_datetime_type(const char* value)
+{
+   static const int days[] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+   const char* p = value;
+   const char* year;
+   int y = 0, month, day, leap;
+
+   if(rdfa_two_digits(p) >= 0 && p[2] == ':')
+      return rdfa_valid_time(p) ? "time" : NULL;
+   if(*p == '-')
+      p++;
+   if(*p == 'P')
+      return rdfa_valid_duration(p + 1) ? "duration" : NULL;
+
+   /* Years have no length limit. The Gregorian calendar repeats every
+    * 400 years, so only the remainder is needed for leap days. */
+   year = p;
+   while(*p >= '0' && *p <= '9')
+      y = (10 * y + (*p++ - '0')) % 400;
+   if(p - year < 4 || (p - year > 4 && *year == '0'))
+      return NULL;
+   if(rdfa_valid_timezone(p))
+      return "gYear";
+   if(*p != '-' || (month = rdfa_two_digits(p + 1)) < 1 || month > 12)
+      return NULL;
+   p += 3;
+   if(rdfa_valid_timezone(p))
+      return "gYearMonth";
+   leap = month == 2 && !(y % 4) && ((y % 100) || !y);
+   if(*p != '-' || (day = rdfa_two_digits(p + 1)) < 1 || day > days[month] + leap)
+      return NULL;
+   p += 3;
+   if(*p == 'T')
+      return rdfa_valid_time(p + 1) ? "dateTime" : NULL;
+   return rdfa_valid_timezone(p) ? "date" : NULL;
 }
 
 static void end_element(void* parser_context, const char* name,
@@ -1130,9 +1243,18 @@ static void end_element(void* parser_context, const char* name,
       }
       else
       {
+         /* An explicit datatype suppresses inference, but even an unresolved
+          * datatype must not let @href override the implicit @datetime. */
          if(context->use_time_text)
             context->content = rdfa_replace_string(NULL,
                context->plain_literal ? context->plain_literal : "");
+         if(context->infer_datetime && context->content)
+         {
+            const char* type = rdfa_datetime_type(context->content);
+            if(type)
+               context->datatype = rdfa_join_string(
+                  "http://www.w3.org/2001/XMLSchema#", type);
+         }
          rdfa_complete_current_property_value_triples(context);
       }
 
