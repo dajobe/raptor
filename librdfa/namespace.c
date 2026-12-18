@@ -41,8 +41,7 @@ void rdfa_update_uri_mappings(
    rdfacontext* context, const char* attr, const char* value)
 {
 #ifdef LIBRDFA_IN_RAPTOR
-  raptor_namespace_stack* nstack;
-  nstack = &context->sax2->namespaces;
+  raptor_namespace_stack* nstack = context->prefixes;
 #endif
 
    /* * the [current element] is parsed for [URI mappings] and these
@@ -61,10 +60,7 @@ void rdfa_update_uri_mappings(
    if(attr == NULL)
    {
 #ifdef LIBRDFA_IN_RAPTOR
-      raptor_namespaces_start_namespace_full(nstack,
-                                             NULL,
-                                             (const unsigned char*)value,
-                                             0);
+      /* Default XML namespaces do not define a CURIE prefix. */
 #else
       rdfa_update_mapping(
          context->uri_mappings, XMLNS_DEFAULT_MAPPING, value,
@@ -92,10 +88,10 @@ void rdfa_update_uri_mappings(
       ((unsigned char)attr[0] >= 0xd8 && (unsigned char)attr[0] <= 0xf6) || (unsigned char)attr[0] >= 0xf8)
    {
 #ifdef LIBRDFA_IN_RAPTOR
-     raptor_namespaces_start_namespace_full(nstack,
-                                            (const unsigned char*)attr,
-                                            (const unsigned char*)value,
-                                            0);
+     if(raptor_namespaces_start_namespace_full(nstack,
+           (const unsigned char*)attr, (const unsigned char*)value,
+           raptor_sax2_get_depth(context->sax2)))
+       raptor_parser_parse_abort((raptor_parser*)context->callback_data);
 #else
       rdfa_generate_namespace_triple(context, attr, value);
       rdfa_update_mapping(context->uri_mappings, attr, value,

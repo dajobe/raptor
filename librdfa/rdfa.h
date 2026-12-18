@@ -203,7 +203,8 @@ typedef struct rdfacontext
    char* parent_subject;
    char* parent_object;
    char* default_vocabulary;
-#ifndef LIBRDFA_IN_RAPTOR
+#ifdef LIBRDFA_IN_RAPTOR
+#else
    void** uri_mappings;
 #endif
    void** term_mappings;
@@ -266,6 +267,8 @@ typedef struct rdfacontext
     * held in the raptor_parser object */
    raptor_uri* base_uri;
    raptor_sax2* sax2;
+   /* Owned by the root context, borrowed by its element contexts. */
+   raptor_namespace_stack* prefixes;
    /* Claimed subtrees contribute to ancestor literals but are never
     * interpreted as RDFa, even when no embedded grammar is available. */
    int (*start_embedded)(void*, raptor_xml_element*, raptor_sax2**);

@@ -156,12 +156,7 @@ void rdfa_init_context(rdfacontext* context)
 
 #ifdef LIBRDFA_IN_RAPTOR
 #define DECLARE_URI_MAPPING(context, prefix, value)                     \
-do {                                                                    \
-    raptor_namespace_stack* nstack = &context->sax2->namespaces;        \
-    raptor_namespace* ns = raptor_new_namespace(nstack,                 \
-      (const unsigned char *)prefix, (const unsigned char*)value, 0);   \
-    raptor_namespaces_start_namespace(nstack, ns);                      \
-    } while(0)
+  rdfa_update_uri_mappings(context, prefix, value)
 #else
 #define DECLARE_URI_MAPPING(context, prefix, value)                     \
   rdfa_update_mapping(context->uri_mappings, prefix, value,             \
@@ -381,17 +376,14 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
    rval->depth = parent_context->depth + 1;
 
    /* copy the URI mappings */
-#ifdef LIBRDFA_IN_RAPTOR
-   /* Raptor does this automatically for URIs */
-#else
-   rdfa_free_mapping(rval->uri_mappings, (free_mapping_value_fp)free);
-#endif
    rdfa_free_mapping(rval->term_mappings, (free_mapping_value_fp)free);
    rdfa_free_mapping(rval->list_mappings, (free_mapping_value_fp)rdfa_free_list);
    rdfa_free_mapping(rval->local_list_mappings, (free_mapping_value_fp)rdfa_free_list);
 #ifdef LIBRDFA_IN_RAPTOR
-   /* Raptor does this automatically for URIs */
+   /* Element contexts borrow the root prefix stack. */
+   rval->prefixes = parent_context->prefixes;
 #else
+   rdfa_free_mapping(rval->uri_mappings, (free_mapping_value_fp)free);
    rval->uri_mappings =
       rdfa_copy_mapping((void**)parent_context->uri_mappings,
          (copy_mapping_value_fp)rdfa_replace_string);

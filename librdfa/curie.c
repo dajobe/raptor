@@ -473,7 +473,7 @@ char* rdfa_resolve_curie(
             {
                raptor_namespace *nspace;
                raptor_uri* ns_uri;
-               nspace = raptor_namespaces_find_namespace(&context->sax2->namespaces,
+               nspace = raptor_namespaces_find_namespace(context->prefixes,
                                                          (const unsigned char*)prefix,
                                                          (int)strlen(prefix));
                if(nspace) {

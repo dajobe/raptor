@@ -490,6 +490,108 @@ check_scope(raptor_parser* parser, raptor_uri* base, int rdfxml)
   return failed;
 }
 
+/* RDFa prefix mappings can shadow CURIEs, never XML names. */
+static int
+check_prefix_scope(raptor_parser* parser, raptor_uri* base, int rdfxml)
+{
+  static const unsigned char doc[] =
+    SVG "<s:g prefix='r: http://www.w3.org/1999/02/22-rdf-syntax-ns# p: urn:p:'>"
+    "<s:metadata><r:RDF><r:Description r:about='x'><p:v>A</p:v>"
+    "</r:Description></r:RDF></s:metadata></s:g>"
+    "<s:g prefix='r: urn:other: p: urn:host:'>"
+    "<s:desc about='x' property='p:v'>host</s:desc>"
+    "<s:metadata><r:RDF><r:Description r:about='x' p:v='B'/>"
+    "</r:RDF></s:metadata></s:g>"
+    "<s:metadata><r:RDF><r:Description r:about='x'><p:v>C</p:v>"
+    "</r:Description></r:RDF></s:metadata>"
+    "<s:desc about='x' property='p:v'>after</s:desc></s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int failed;
+  int i;
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           raptor_parser_get_error_count(parser) || r.count != 2 + 3 * rdfxml;
+  for(i = 0; !failed && i < r.count; i++)
+    failed = !uri_is(r.statements[i]->predicate,
+                     i == rdfxml ? "urn:host:v" : "urn:p:v") ||
+             !uri_is(r.statements[i]->subject, "http://example.org/a/x");
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "RDFa prefix mapping changed XML names or escaped its scope\n");
+  return failed;
+}
+
+/* More than 128 mappings remain active without copying a fixed-size
+ * mapping table into each element. Check both kinds of shadowing. */
+static int
+check_prefix_stack(raptor_parser* parser, raptor_uri* base)
+{
+  static const char* predicates[] = {
+    "urn:first:v", "urn:xml:v", "urn:inner:v", "urn:xml:v",
+    "urn:first:v", "urn:last:v", "urn:p:v"
+  };
+  static const char tail[] =
+    "last: urn:last:'><s:desc property='p:v'>1</s:desc>"
+    "<s:g xmlns:p='urn:xml:'><s:desc property='p:v'>2</s:desc>"
+    "<s:desc prefix='p: urn:inner:' property='p:v'>3</s:desc>"
+    "<s:desc property='p:v'>4</s:desc></s:g>"
+    "<s:desc property='p:v'>5</s:desc>"
+    "<s:desc property='last:v'>6</s:desc></s:g>"
+    "<s:desc property='p:v'>7</s:desc></s:svg>";
+  char doc[4096] = SVG "<s:g prefix='p: urn:first: ";
+  result r = { { NULL }, 0, 0, 0 };
+  size_t len = strlen(doc);
+  int i;
+  int failed;
+  for(i = 0; i < 130; i++) {
+    int written = raptor_snprintf(doc + len, sizeof(doc) - len,
+                                  "x%d: urn:x%d: ", i, i);
+    if(written < 0 || (size_t)written >= sizeof(doc) - len)
+      return 1;
+    len += (size_t)written;
+  }
+  if(sizeof(tail) > sizeof(doc) - len)
+    return 1;
+  memcpy(doc + len, tail, sizeof(tail));
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, (const unsigned char*)doc,
+                                     len + sizeof(tail) - 1, 1) ||
+           raptor_parser_get_error_count(parser) || r.count != STATEMENTS;
+  for(i = 0; !failed && i < STATEMENTS; i++)
+    failed = !uri_is(r.statements[i]->predicate, predicates[i]);
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "Nested XML and RDFa prefix scope mismatch\n");
+  return failed;
+}
+
+static int
+check_literal_namespaces(raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    SVG "<s:g prefix='r: urn:wrong: s: urn:other: foo: urn:foo: xml: urn:bad:'>"
+    "<s:metadata property='p:v' datatype='rdf:XMLLiteral'><r:RDF/>"
+    "</s:metadata></s:g></s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int failed;
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           r.count != 1 || r.statements[0]->object->type != RAPTOR_TERM_TYPE_LITERAL;
+  if(!failed) {
+    const char* xml = (const char*)r.statements[0]->object->value.literal.string;
+    failed = !strstr(xml, "xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"") ||
+             !strstr(xml, "xmlns:s=\"http://www.w3.org/2000/svg\"") ||
+             strstr(xml, "xmlns:foo=") || strstr(xml, "xmlns:xml=");
+  }
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "RDFa prefix leaked into XML literal namespaces\n");
+  return failed;
+}
+
 int
 main(void)
 {
@@ -518,6 +620,9 @@ main(void)
     if(strcmp(syntaxes[i], "rdfa10")) {
       failed |= check_literals(parser, base, rdfxml, 1);
       failed |= check_metadata_language(parser, base);
+      failed |= check_prefix_scope(parser, base, rdfxml);
+      failed |= check_prefix_stack(parser, base);
+      failed |= check_literal_namespaces(parser, base);
     }
     if(rdfxml) {
       failed |= check_abort(world, parser, base);

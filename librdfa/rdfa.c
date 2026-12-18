@@ -894,27 +894,22 @@ static void start_element(void *parser_context, const char* name,
                atprefix = strtok_r(working_string, ":", &saveptr);
                while(atprefix != NULL)
                {
-                  /* find the prefix and IRI mappings while skipping whitespace */
-                  while((*saveptr == ' ' || *saveptr == '\n' ||
-                     *saveptr == '\r' || *saveptr == '\t' || *saveptr == '\f' ||
-                     *saveptr == '\v') && *saveptr != '\0')
+                  /* Some strtok_r implementations clear saveptr when the
+                   * final token has no delimiter. */
+                  iri = saveptr ? strtok_r(NULL, RDFA_WHITESPACE, &saveptr) : NULL;
+                  if(!iri || !*iri)
                   {
-                     saveptr++;
+#ifdef LIBRDFA_IN_RAPTOR
+                     raptor_parser_warning((raptor_parser*)context->callback_data,
+                        "Ignoring incomplete RDFa prefix mapping for %s", atprefix);
+#endif
+                     break;
                   }
-                  iri = strtok_r(NULL, RDFA_WHITESPACE, &saveptr);
-
-                  /* update the prefix mappings */
                   rdfa_update_uri_mappings(context, atprefix, iri);
 
                   if(!saveptr)
-                      break;
-
-                  while((*saveptr == ' ' || *saveptr == '\n' ||
-                     *saveptr == '\r' || *saveptr == '\t' || *saveptr == '\f' ||
-                     *saveptr == '\v') && *saveptr != '\0')
-                  {
-                     saveptr++;
-                  }
+                     break;
+                  saveptr += strspn(saveptr, RDFA_WHITESPACE);
 
                   /* get the next prefix to process */
                   atprefix = strtok_r(NULL, ":", &saveptr);
@@ -1845,6 +1840,8 @@ static void raptor_rdfa_end_element(void *user_data,
         root->end_embedded(root->callback_data);
     }
   }
+  raptor_namespaces_end_for_depth(root->prefixes,
+                                  raptor_sax2_get_depth(root->sax2));
 }
 
 static void raptor_rdfa_character_data(void *user_data,
@@ -1873,6 +1870,14 @@ static void raptor_rdfa_namespace_handler(void *user_data,
 {
   rdfacontext* context = (rdfacontext*)user_data;
 
+  /* SAX2 reports xmlns before the element's @prefix is processed.
+   * A later @prefix overrides it only for CURIE expansion. */
+  if(nspace->prefix &&
+     raptor_namespace_stack_start_namespace(context->prefixes, nspace,
+                                            nspace->depth)) {
+    raptor_parser_parse_abort((raptor_parser*)context->callback_data);
+    return;
+  }
   if(context->namespace_handler)
     (*context->namespace_handler)(context->namespace_handler_user_data,
                                   nspace);
@@ -1899,6 +1904,9 @@ int rdfa_parse_start(rdfacontext* context)
 #ifdef LIBRDFA_IN_RAPTOR
    context->sax2 = raptor_new_sax2(context->world, context->locator,
                                    context);
+   context->prefixes = raptor_new_namespaces(context->world, 0);
+   if(!context->sax2 || !context->prefixes)
+      return RDFA_PARSE_FAILED;
 #else
    /* init libxml2 */
    xmlInitParser();
@@ -2021,6 +2029,8 @@ void rdfa_parse_end(rdfacontext* context)
       raptor_free_uri(context->base_uri);
    raptor_free_sax2(context->sax2);
    context->sax2=NULL;
+   raptor_free_namespaces(context->prefixes);
+   context->prefixes=NULL;
 #else
    /* free parser */
    xmlFreeParserCtxt(context->parser);
