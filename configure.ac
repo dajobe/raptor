@@ -1127,7 +1127,7 @@ need_libcurl=0
 need_libxml_www=0
 need_libfetch=0
 
-if test "X$CURL_CONFIG" != X; then
+if test "$libcurl_source" != no; then
   CPPFLAGS="$CPPFLAGS $LIBCURL_CFLAGS"
   LIBS="$LIBS $LIBCURL_LIBS"
   AC_CHECK_HEADER(curl/curl.h)
