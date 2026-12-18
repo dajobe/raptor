@@ -202,58 +202,83 @@ raptor_librdfa_embedded_statement(void* data, raptor_statement* statement)
 #endif
 
 
+/* An RDFa-only binding identifies an attempted metadata boundary for
+ * diagnostics or skipping. It never authorizes RDF/XML processing. */
+static int
+raptor_librdfa_matches_name(raptor_namespace_stack* prefixes,
+                            raptor_qname* name, const char* local,
+                            const char* uri)
+{
+  const char* text = (const char*)name->local_name;
+  const raptor_namespace* ns = name->nspace;
+  if(!ns) {
+    const char* colon = strchr(text, ':');
+    if(!colon || strcmp(colon + 1, local))
+      return 0;
+    ns = raptor_namespaces_find_namespace(prefixes, name->local_name,
+                                           (int)(colon - text));
+    text = colon + 1;
+  }
+  return ns && ns->uri && !strcmp(text, local) &&
+    !strcmp((const char*)raptor_uri_as_string(ns->uri), uri);
+}
+
 static int
 raptor_librdfa_start_embedded(void* data, raptor_xml_element* element,
                               raptor_sax2** handlers)
 {
   raptor_qname* name = element->name;
   raptor_xml_element* parent = element->parent;
+  raptor_parser* parser = (raptor_parser*)data;
+  raptor_librdfa_parser_context* context =
+    (raptor_librdfa_parser_context*)parser->context;
+  raptor_namespace_stack* prefixes = context->context->prefixes;
 
-  if(!name->nspace || !name->nspace->is_rdf_ms ||
-     strcmp((const char*)name->local_name, "RDF") || !parent)
-    return 0;
-  name = parent->name;
-  if(!name->nspace || !name->nspace->uri ||
-     strcmp((const char*)name->local_name, "metadata") ||
-     strcmp((const char*)raptor_uri_as_string(name->nspace->uri),
-            "http://www.w3.org/2000/svg"))
+  if(!parent ||
+     !raptor_librdfa_matches_name(prefixes, name, "RDF",
+                                 (const char*)raptor_rdf_namespace_uri) ||
+     !raptor_librdfa_matches_name(prefixes, parent->name, "metadata",
+                                 "http://www.w3.org/2000/svg"))
     return 0;
 
-  /* Never reinterpret RDF/XML attributes as RDFa, even in a build
-   * without the RDF/XML parser. */
 #ifdef RAPTOR_PARSER_RDFXML
-  {
-    raptor_parser* parser = (raptor_parser*)data;
-    raptor_librdfa_parser_context* context =
-      (raptor_librdfa_parser_context*)parser->context;
-    if(parser->failed || (context->rdfxml && context->rdfxml->failed) ||
-       context->block == UINT_MAX) {
+  if(parser->failed)
+    return 1;
+  /* Dispatch precedes the host start-element handler's locator update. */
+  raptor_sax2_update_document_locator(context->context->sax2, &parser->locator);
+  if(!name->nspace || !parent->name->nspace) {
+    raptor_parser_error(parser, "Undeclared XML namespace in SVG metadata");
+    parser->failed = 1;
+    return 1;
+  }
+
+  if((context->rdfxml && context->rdfxml->failed) ||
+     context->block == UINT_MAX) {
+    parser->failed = 1;
+    return 1;
+  }
+  if(!context->rdfxml) {
+    raptor_parser* child = raptor_new_parser(parser->world, "rdfxml");
+    context->rdfxml = child;
+    if(!child || raptor_parser_copy_user_state(child, parser) ||
+       raptor_parser_parse_start(child, parser->base_uri)) {
+      raptor_parser_error(parser, "Failed to start embedded RDF/XML parser");
       parser->failed = 1;
       return 1;
     }
-    if(!context->rdfxml) {
-      raptor_parser* child = raptor_new_parser(parser->world, "rdfxml");
-      context->rdfxml = child;
-      if(!child || raptor_parser_copy_user_state(child, parser) ||
-         raptor_parser_parse_start(child, parser->base_uri)) {
-        raptor_parser_error(parser, "Failed to start embedded RDF/XML parser");
-        parser->failed = 1;
-        return 1;
-      }
-      child->emit_graph_marks = 0;
-      child->diagnostic_parent = parser;
-      raptor_parser_set_statement_handler(child, parser,
-                                           raptor_librdfa_embedded_statement);
-    }
-    /* Borrow the host's source identity for diagnostics. The child owns
-     * its base URI separately and SAX2 updates the position per event. */
-    context->rdfxml->locator = parser->locator;
-    context->block++;
-    *handlers = raptor_rdfxml_set_sax2_event_source(context->rdfxml,
-                                                    context->context->sax2);
+    child->emit_graph_marks = 0;
+    child->diagnostic_parent = parser;
+    raptor_parser_set_statement_handler(child, parser,
+                                         raptor_librdfa_embedded_statement);
   }
+  /* Borrow the host's source identity for diagnostics. The child owns
+   * its base URI separately and SAX2 updates the position per event. */
+  context->rdfxml->locator = parser->locator;
+  context->block++;
+  *handlers = raptor_rdfxml_set_sax2_event_source(context->rdfxml,
+                                                  context->context->sax2);
 #else
-  (void)data;
+  /* Skip metadata without validating it or interpreting it as RDFa. */
   (void)handlers;
 #endif
   return 1;

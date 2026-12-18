@@ -1781,6 +1781,7 @@ static void raptor_rdfa_start_element(void *user_data,
                                       raptor_xml_element* element)
 {
   rdfacontext* root = (rdfacontext*)user_data;
+  raptor_parser* parser = (raptor_parser*)root->callback_data;
   if(!root->embedded_root && root->start_embedded &&
      root->start_embedded(root->callback_data, element, &root->embedded)) {
     rdfalist* stack = root->context_stack;
@@ -1796,9 +1797,29 @@ static void raptor_rdfa_start_element(void *user_data,
     }
   }
 
+  /* Report unbound names before RDFa can emit start-tag statements. */
+  if(!root->embedded_root || root->embedded) {
+    unsigned int i;
+    for(i = 0; !parser->failed && i <= element->attribute_count; i++) {
+      raptor_qname* q = i ? element->attributes[i - 1] : element->name;
+      if(!q->nspace && strchr((const char*)q->local_name, ':')) {
+        raptor_sax2_update_document_locator(root->sax2, &parser->locator);
+        raptor_parser_error(parser, "Undeclared XML prefix in '%s'", q->local_name);
+        if(root->embedded)
+          raptor_parser_parse_abort(parser);
+      }
+    }
+  }
+
+  /* Even after an abort, balance the context popped by the end handler. */
   if(!root->embedded_root || root->capture_embedded)
     raptor_rdfa_start_host_element(user_data, element);
-  if(root->embedded && root->embedded->start_element_handler)
+  if(!root->embedded)
+    return;
+  if(parser->failed) {
+    if(root->end_embedded)
+      root->end_embedded(root->callback_data);
+  } else if(root->embedded->start_element_handler)
     root->embedded->start_element_handler(root->embedded->user_data, element);
 }
 
@@ -1907,6 +1928,7 @@ int rdfa_parse_start(rdfacontext* context)
    context->prefixes = raptor_new_namespaces(context->world, 0);
    if(!context->sax2 || !context->prefixes)
       return RDFA_PARSE_FAILED;
+   context->sax2->preserve_unbound_names = 1;
 #else
    /* init libxml2 */
    xmlInitParser();

@@ -592,6 +592,175 @@ check_literal_namespaces(raptor_parser* parser, raptor_uri* base)
   return failed;
 }
 
+static void
+record_error_line(void* data, raptor_log_message* message)
+{
+  if(message->level == RAPTOR_LOG_LEVEL_ERROR && message->locator)
+    *(int*)data = message->locator->line;
+}
+
+static void
+record_late_namespace(void* data, raptor_namespace* ns)
+{
+  const unsigned char* prefix = raptor_namespace_get_prefix(ns);
+  if(prefix && !strcmp((const char*)prefix, "extra"))
+    *(int*)data = 1;
+}
+
+/* Without RDF/XML, ignore the subtree even when only the initial RDFa
+ * context binds rdf. Resume RDFa processing at the following sibling. */
+static int
+check_skipped_metadata(raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    SVG "<s:metadata><rdf:RDF><s:desc property='p:ignored'>inside</s:desc>"
+    "</rdf:RDF></s:metadata><s:desc about='x' property='p:v'>after</s:desc>"
+    "</s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int failed;
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           raptor_parser_get_error_count(parser) || r.count != 1 ||
+           !uri_is(r.statements[0]->predicate, "urn:p:v") ||
+           !literal_is(r.statements[0]->object, "after", "fr");
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "Ignored metadata affected host RDFa processing\n");
+  return failed;
+}
+
+static int
+check_host_abort(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    SVG "<und:el about='x' typeof='p:T' vocab='urn:v:'/></s:svg>";
+  stop_state state = { parser, 0, 0, 0 };
+  callback_location seen = { parser, 0, 0 };
+  int line = 0;
+  int failed;
+
+  /* Aborting on the diagnostic must suppress even start-tag triples. */
+  raptor_world_set_log_handler(world, &state, abort_error);
+  raptor_parser_set_statement_handler(parser, &state, count_statement);
+  failed = raptor_parser_parse_start(parser, base) ||
+           !raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           state.starts != 1 || state.statements;
+
+  /* On reuse without an abort, callbacks must see the current count. */
+  raptor_world_set_log_handler(world, &line, record_error_line);
+  raptor_parser_set_statement_handler(parser, &seen, record_location);
+  failed |= raptor_parser_parse_start(parser, base) ||
+            raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+            !line || seen.errors != 1;
+  raptor_parser_set_statement_handler(parser, NULL, NULL);
+  raptor_world_set_log_handler(world, NULL, NULL);
+  if(failed)
+    fprintf(stderr, "Host diagnostic order: %d early statements, %d errors seen\n",
+            state.statements, seen.errors);
+  return failed;
+}
+
+/* Invalid host markup gets diagnostics, but local names alone must not
+ * cause an RDF/XML handoff or suppress subsequent host statements. */
+static int
+check_host_recovery(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    SVG "<s:g prefix='foo:'><s:desc prefix='ex: urn:ex: stray' property='ex:v'>"
+    "first</s:desc></s:g>"
+    "<s:metadata><cc:RDF><s:desc property='p:v'>second</s:desc></cc:RDF>"
+    "</s:metadata><x:metadata><r:RDF><s:desc property='p:v'>third</s:desc>"
+    "</r:RDF></x:metadata>"
+    "<s:desc property='p:lit' datatype='r:XMLLiteral'>"
+    "<und:el bad:attr='1'/></s:desc>"
+    "<s:desc foo:property='p:ignored'>ignored</s:desc>"
+    "<s:desc property='dc:title'>after</s:desc></s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int line = 0;
+  int failed;
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  raptor_world_set_log_handler(world, &line, record_error_line);
+  failed = raptor_parser_parse_start(parser, base) ||
+           raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
+           !line || raptor_parser_get_warning_count(parser) != 2 ||
+           r.count != 5 || !uri_is(r.statements[0]->predicate, "urn:ex:v") ||
+           !literal_is(r.statements[1]->object, "second", "fr") ||
+           !literal_is(r.statements[2]->object, "third", "fr") ||
+           r.statements[3]->object->type != RAPTOR_TERM_TYPE_LITERAL ||
+           !strstr((const char*)r.statements[3]->object->value.literal.string,
+                   "<und:el ") ||
+           !strstr((const char*)r.statements[3]->object->value.literal.string,
+                   "bad:attr=\"1\"") ||
+           !uri_is(r.statements[4]->predicate, "http://purl.org/dc/terms/title");
+  raptor_world_set_log_handler(world, NULL, NULL);
+  clear_result(parser, &r);
+  if(failed)
+    fprintf(stderr, "RDFa host recovery failed with %d statements\n", r.count);
+  return failed;
+}
+
+/* An empty local name must never turn the namespace URI into a predicate.
+ * XML readers may reject the input before it reaches the grammar. */
+static int
+check_empty_local_name(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const unsigned char doc[] =
+    SVG "<s:metadata><r:RDF><r:Description r:about='x' p:='1'>"
+    "<p:>val</p:></r:Description></r:RDF></s:metadata></s:svg>";
+  result r = { { NULL }, 0, 0, 0 };
+  int line = 0;
+  if(raptor_parser_parse_start(parser, base))
+    return 1;
+  raptor_world_set_log_handler(world, &line, record_error_line);
+  raptor_parser_set_statement_handler(parser, &r, collect);
+  raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1);
+  raptor_world_set_log_handler(world, NULL, NULL);
+  clear_result(parser, &r);
+  if(r.count)
+    fprintf(stderr, "Empty local names produced %d statements\n", r.count);
+  return r.count != 0;
+}
+
+static int
+check_unbound(raptor_world* world, raptor_parser* parser, raptor_uri* base)
+{
+  static const char* docs[] = {
+    SVG "\n<s:metadata>\n\n\n<rdf:RDF><rdf:Description rdf:about='x'><p:v>bad</p:v>"
+        "</rdf:Description></rdf:RDF></s:metadata></s:svg>",
+    SVG "<s:metadata><r:RDF><r:Description r:about='x'><dc:title>bad</dc:title>"
+        "</r:Description><r:Description xmlns:extra='urn:extra:' r:about='y'/>"
+        "</r:RDF></s:metadata></s:svg>",
+    SVG "<s:metadata prefix='ex: urn:ex:'><r:RDF>"
+        "<r:Description r:about='x' ex:v='bad'/></r:RDF></s:metadata></s:svg>"
+  };
+  size_t i;
+  int errors = 0;
+  for(i = 0; i < sizeof(docs) / sizeof(docs[0]); i++) {
+    result r = { { NULL }, 0, 0, 0 };
+    int failed;
+    int line = 0;
+    int late = 0;
+    raptor_world_set_log_handler(world, &line, record_error_line);
+    raptor_parser_set_namespace_handler(parser, &late, record_late_namespace);
+    raptor_parser_set_statement_handler(parser, &r, collect);
+    failed = raptor_parser_parse_start(parser, base) ||
+             !raptor_parser_parse_chunk(parser, (const unsigned char*)docs[i],
+                                        strlen(docs[i]), 1) ||
+             !raptor_parser_get_error_count(parser) || r.count ||
+             (i == 0 && line != 5) || late;
+    raptor_parser_set_namespace_handler(parser, NULL, NULL);
+    raptor_world_set_log_handler(world, NULL, NULL);
+    clear_result(parser, &r);
+    if(failed) {
+      fprintf(stderr, "Namespace case %d: line=%d late callback=%d\n",
+              (int)i, line, late);
+      errors++;
+    }
+  }
+  return errors != 0;
+}
+
 int
 main(void)
 {
@@ -623,8 +792,15 @@ main(void)
       failed |= check_prefix_scope(parser, base, rdfxml);
       failed |= check_prefix_stack(parser, base);
       failed |= check_literal_namespaces(parser, base);
+      failed |= check_host_recovery(world, parser, base);
+      failed |= check_host_abort(world, parser, base);
+      if(rdfxml)
+        failed |= check_unbound(world, parser, base);
+      else
+        failed |= check_skipped_metadata(parser, base);
     }
     if(rdfxml) {
+      failed |= check_empty_local_name(world, parser, base);
       failed |= check_abort(world, parser, base);
       failed |= check_stop(world, parser, base, 0);
       failed |= check_stop(world, parser, base, 1);

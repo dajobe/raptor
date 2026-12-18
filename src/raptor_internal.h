@@ -1194,6 +1194,8 @@ struct raptor_sax2_s {
 
   /* start of an element */
   raptor_sax2_start_element_handler start_element_handler;
+  /* Let the application diagnose undeclared prefixes at start element. */
+  int preserve_unbound_names;
   /* Borrowed name/value pairs including xml:* and namespace declarations.
    * Available only during the start-element callback for serialization. */
   const unsigned char** start_element_attributes;

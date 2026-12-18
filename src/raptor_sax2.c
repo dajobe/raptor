@@ -632,6 +632,22 @@ raptor_sax2_update_document_locator(raptor_sax2* sax2,
 }
 
 
+/* Readers that handle unresolved names themselves need the original
+ * spelling to distinguish an undeclared prefix from an unqualified name. */
+static raptor_qname*
+raptor_sax2_create_qname(raptor_sax2* sax2, const unsigned char* name,
+                         const unsigned char* value)
+{
+  if(sax2->preserve_unbound_names) {
+    const unsigned char* colon = (const unsigned char*)strchr((const char*)name, ':');
+    if(colon && !raptor_namespaces_find_namespace(&sax2->namespaces, name,
+                                                   (int)(colon - name)))
+      return raptor_new_qname_from_namespace_local_name(sax2->world, NULL,
+                                                        name, value);
+  }
+  return raptor_new_qname(&sax2->namespaces, name, value);
+}
+
 /* start of an element */
 void 
 raptor_sax2_start_element(void* user_data, const unsigned char *name,
@@ -776,7 +792,7 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
 
 
   /* Create new element structure */
-  el_name = raptor_new_qname(&sax2->namespaces, name, NULL);
+  el_name = raptor_sax2_create_qname(sax2, name, NULL);
   if(!el_name)
     goto fail;
 
@@ -820,7 +836,7 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
         continue;
 
       /* namespace-name[i] stored in named_attrs[i] */
-      attr = raptor_new_qname(&sax2->namespaces, atts[i<<1], atts[(i<<1)+1]);
+      attr = raptor_sax2_create_qname(sax2, atts[i<<1], atts[(i<<1)+1]);
       if(!attr) { /* failed - tidy up and return */
         int j;
 
