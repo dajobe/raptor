@@ -38,7 +38,27 @@ OPTION(RAPTOR_REGENERATE_PARSERS
 
 # Third-party libraries/dependencies
 
-FIND_PACKAGE(CURL)
+SET(RAPTOR_WWW auto CACHE STRING "WWW library (auto, curl or none)")
+SET_PROPERTY(CACHE RAPTOR_WWW PROPERTY STRINGS auto curl none)
+IF(RAPTOR_WWW STREQUAL "auto")
+    FIND_PACKAGE(CURL 7.12.0)
+    IF(CURL_FOUND)
+        SET(RAPTOR_WWW curl)
+    ELSE()
+        SET(RAPTOR_WWW none)
+    ENDIF()
+ELSEIF(RAPTOR_WWW STREQUAL "curl")
+    FIND_PACKAGE(CURL 7.12.0 REQUIRED)
+ELSEIF(RAPTOR_WWW MATCHES "^(xml|libxml|libxml2|fetch|libfetch)$")
+    MESSAGE(FATAL_ERROR "WWW backend '${RAPTOR_WWW}' was removed. Use -DRAPTOR_WWW=auto, curl or none.")
+ELSEIF(NOT RAPTOR_WWW STREQUAL "none")
+    MESSAGE(FATAL_ERROR "Unsupported RAPTOR_WWW=${RAPTOR_WWW}. Use auto, curl or none.")
+ENDIF()
+MESSAGE(STATUS "WWW library: ${RAPTOR_WWW}")
+IF(RAPTOR_WWW STREQUAL "curl")
+    INCLUDE_DIRECTORIES(${CURL_INCLUDE_DIRS})
+ENDIF()
+
 FIND_PACKAGE(LibXml2)
 FIND_PACKAGE(LibXslt)
 FIND_PACKAGE(YAJL)
@@ -71,9 +91,6 @@ ELSE()
   MESSAGE(STATUS "Raptor: using the pre-generated parser sources in src/ (-DRAPTOR_REGENERATE_PARSERS=ON forces regeneration)")
 ENDIF()
 
-if(EXISTS ${CURL_INCLUDE_DIRS})
-  INCLUDE_DIRECTORIES(${CURL_INCLUDE_DIRS})
-endif(EXISTS ${CURL_INCLUDE_DIRS})
 
 if(EXISTS ${EXPAT_INCLUDE_DIRS})
   INCLUDE_DIRECTORIES(${EXPAT_INCLUDE_DIRS})
@@ -261,18 +278,6 @@ int main(void){ htmlParserOption foo; foo = HTML_PARSE_NONET; return 0; }"
 		RAPTOR_LIBXML_HTML_PARSE_NONET
 	)
 
-	# libxml 2.15 removed the HTTP client and earlier versions can be
-	# built without it; nanohttp.h may still exist in both cases
-	CHECK_C_SOURCE_COMPILES("
-#include <libxml/xmlversion.h>
-#include <libxml/nanohttp.h>
-#ifndef LIBXML_HTTP_ENABLED
-#error libxml HTTP support is not enabled
-#endif
-int main(void){ void *(*method)(const char *, const char *, const char *, char **, const char *, int) = xmlNanoHTTPMethod; return method == 0; }"
-		RAPTOR_LIBXML_HTTP
-	)
-
 	SET(CMAKE_REQUIRED_INCLUDES)
 	SET(CMAKE_REQUIRED_LIBRARIES)
 
@@ -307,27 +312,11 @@ IF(RAPTOR_XML STREQUAL "libxml")
 	SET(RAPTOR_XML_DEFINE RAPTOR_XML_LIBXML)
 ENDIF(RAPTOR_XML STREQUAL "libxml")
 
-SET(RAPTOR_WWW_INIT none)
-IF(LIBXML2_FOUND AND RAPTOR_LIBXML_HTTP)
-	SET(RAPTOR_WWW_INIT xml)
-ENDIF(LIBXML2_FOUND AND RAPTOR_LIBXML_HTTP)
-IF(CURL_FOUND)
-	SET(RAPTOR_WWW_INIT curl)
-ENDIF(CURL_FOUND)
-
-SET(RAPTOR_WWW ${RAPTOR_WWW_INIT} CACHE STRING
-	"Which WWW library to use (any of \"curl\", \"xml\", \"none\").")
-
-IF(RAPTOR_WWW STREQUAL "xml" AND NOT (LIBXML2_FOUND AND RAPTOR_LIBXML_HTTP))
-	MESSAGE(FATAL_ERROR "RAPTOR_WWW=xml needs libxml2 with its HTTP client, which libxml2 2.15 and later do not have; use RAPTOR_WWW=curl or none")
-ENDIF()
-
-SET(RAPTOR_WWW_DEFINE RAPTOR_WWW_NONE)
 IF(RAPTOR_WWW STREQUAL "curl")
 	SET(RAPTOR_WWW_DEFINE RAPTOR_WWW_LIBCURL)
-ELSEIF(RAPTOR_WWW STREQUAL "xml")
-	SET(RAPTOR_WWW_DEFINE RAPTOR_WWW_LIBXML)
-ENDIF(RAPTOR_WWW STREQUAL "curl")
+ELSE()
+	SET(RAPTOR_WWW_DEFINE RAPTOR_WWW_NONE)
+ENDIF()
 
 SET(RAPTOR_XML_1_1 FALSE CACHE BOOL
 	"Use XML version 1.1 name checking.")

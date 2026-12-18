@@ -1030,12 +1030,6 @@ int raptor_unicode_is_namechar(raptor_unichar c);
 int raptor_unicode_check_utf8_nfc_string(const unsigned char *input, size_t length);
 
 /* raptor_www*.c */
-#ifdef RAPTOR_WWW_LIBXML
-#include <libxml/parser.h>
-#include <libxml/xmlerror.h>
-#include <libxml/nanohttp.h>
-#endif
-
 #ifdef RAPTOR_WWW_LIBCURL
 #include <curl/curl.h>
 #include <curl/easy.h>
@@ -1062,12 +1056,6 @@ struct  raptor_www_s {
   char error_buffer[CURL_ERROR_SIZE];
   int curl_init_here;
   int ssl_config_failed; /* A partially configured handle cannot be reused. */
-#endif
-
-#ifdef RAPTOR_WWW_LIBXML
-  void *ctxt;
-  int is_end;
-  void *old_xmlGenericErrorContext;
 #endif
 
   char buffer[RAPTOR_WWW_BUFFER_SIZE + 1];
@@ -1106,10 +1094,6 @@ struct  raptor_www_s {
 
 
 /* internal */
-void raptor_www_libxml_init(raptor_www *www);
-void raptor_www_libxml_free(raptor_www *www);
-int raptor_www_libxml_fetch(raptor_www *www);
-
 void raptor_www_error(raptor_www *www, const char *message, ...) RAPTOR_PRINTF_FORMAT(2, 3);
 
 int raptor_www_curl_init(raptor_www *www);
@@ -1119,10 +1103,6 @@ RAPTOR_INTERNAL_API size_t raptor_www_curl_receive(raptor_www* www, const char* 
 RAPTOR_INTERNAL_API size_t raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb, void* userdata);
 int raptor_www_curl_set_ssl_cert_options(raptor_www* www, const char* cert_filename, const char* cert_type, const char* cert_passphrase);
 int raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer, int verify_host);
-
-void raptor_www_libfetch_init(raptor_www *www);
-void raptor_www_libfetch_free(raptor_www *www);
-int raptor_www_libfetch_fetch(raptor_www *www);
 
 /* raptor_set.c */
 RAPTOR_INTERNAL_API raptor_id_set* raptor_new_id_set(raptor_world* world);

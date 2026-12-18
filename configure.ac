@@ -29,6 +29,16 @@ AC_CONFIG_SRCDIR([src/raptor_general.c])
 AC_CONFIG_HEADERS([src/raptor_config.h])
 AC_CONFIG_AUX_DIR(build)
 AC_CONFIG_MACRO_DIR(build)
+
+AC_ARG_WITH(www, [  --with-www=NAME           WWW library: auto (default), curl or none], www="$withval", www=auto)
+case "$www" in
+  auto|curl|none) ;;
+  no) www=none ;;
+  xml|libxml|libxml2|fetch|libfetch)
+    AC_MSG_ERROR([WWW backend '$www' was removed; use --with-www=auto, curl or none]) ;;
+  *) AC_MSG_ERROR([Unknown WWW backend '$www'; use --with-www=auto, curl or none]) ;;
+esac
+
 AM_INIT_AUTOMAKE([1.11 tar-ustar check-news subdir-objects std-options -Wobsolete -Wportability -Wsyntax -Wunsupported -Wextra-portability])
 
 libxml_min_version=2.6.8
@@ -323,15 +333,6 @@ CPPFLAGS="$extra_compiler_cflags $CPPFLAGS"
 dnl Checks for header files.
 AC_CHECK_HEADERS(errno.h fcntl.h getopt.h limits.h setjmp.h stddef.h stdlib.h strings.h string.h sys/param.h sys/stat.h sys/time.h time.h unistd.h)
 AC_CHECK_FUNCS(stat)
-dnl FreeBSD fetch.h needs stdio.h and sys/param.h first
-AC_CHECK_HEADERS(fetch.h,,,
-  [#include <stdio.h>
-#ifdef HAVE_SYS_PARAM_H
-#include <sys/param.h>
-#endif
-])
-
-
 
 dnl Checks for typedefs, structures, and compiler characteristics.
 AC_C_CONST
@@ -731,7 +732,6 @@ fi
 
 
 have_libxml=0
-have_libxml_http=0
 need_libxml=0
 
 oCPPFLAGS="$CPPFLAGS"
@@ -753,7 +753,6 @@ if test "X$libxml_source" != X; then
     AC_MSG_RESULT(no)
   fi
 
-  AC_CHECK_HEADERS(libxml/nanohttp.h)
   AC_CHECK_HEADERS(libxml/parser.h)
   AC_CHECK_HEADERS(libxml/hash.h libxml/SAX2.h,,,
   [#ifdef HAVE_LIBXML_PARSER_H
@@ -834,20 +833,6 @@ if test "X$libxml_source" != X; then
 ]], [[htmlParserOption foo; foo = HTML_PARSE_NONET]])],
                 [AC_MSG_RESULT(yes)
 		AC_DEFINE([RAPTOR_LIBXML_HTML_PARSE_NONET], [1], [does libxml have HTML_PARSE_NONET])],
-		[AC_MSG_RESULT(no)])
-
-    dnl libxml 2.15 removed the HTTP client and earlier versions can
-    dnl be built without it; nanohttp.h may still exist in both cases
-    AC_MSG_CHECKING(if libxml has the HTTP client)
-    AC_LINK_IFELSE([AC_LANG_PROGRAM([[
-#include <libxml/xmlversion.h>
-#include <libxml/nanohttp.h>
-#ifndef LIBXML_HTTP_ENABLED
-#error libxml HTTP support is not enabled
-#endif
-]], [[void *(*method)(const char *, const char *, const char *, char **, const char *, int) = xmlNanoHTTPMethod; return method == 0;]])],
-                [AC_MSG_RESULT(yes)
-		have_libxml_http=1],
 		[AC_MSG_RESULT(no)])
   fi
 
@@ -1122,11 +1107,6 @@ AC_MSG_RESULT($xml_names)
 
 
 have_libcurl=0
-have_libfetch=0
-need_libcurl=0
-need_libxml_www=0
-need_libfetch=0
-
 if test "$libcurl_source" != no; then
   CPPFLAGS="$CPPFLAGS $LIBCURL_CFLAGS"
   LIBS="$LIBS $LIBCURL_LIBS"
@@ -1156,90 +1136,17 @@ if test "X$ac_cv_header_curl_curl_h" = Xyes; then
   AC_DEFINE([HAVE_CURL_CURL_H], 1, [Have curl/curl.h])
 fi
 
-if test $ac_cv_header_fetch_h = yes; then
-  AC_CHECK_LIB(fetch, fetchXGetURL, have_libfetch=1)
-  LIBS="$oLIBS"
+if test "$www" = curl && test $have_libcurl = 0; then
+  AC_MSG_ERROR([--with-www=curl requires libcurl $libcurl_min_version or newer])
 fi
-
-
-AC_ARG_WITH(www, [  --with-www=NAME           Use WWW library - curl (default), xml, libfetch, none], www="$withval", www="curl") 
-
-for www_name in $www curl xml libfetch none; do
-  case $www_name in
-    curl)
-      if test $have_libcurl = 1; then
-        need_libcurl=1
-        AC_DEFINE([RAPTOR_WWW_LIBCURL], 1, [Have libcurl WWW library])
-        break
-      fi
-      ;;
-
-    xml)
-      if test $have_libxml = 1 -a $have_libxml_http = 1; then
-        need_libxml=1
-        need_libxml_www=1
-	AC_DEFINE([RAPTOR_WWW_LIBXML], 1, [Have libxml available as a WWW library])
-        break
-      fi
-      ;;
-
-    libfetch)
-      if test $have_libfetch = 1; then
-        need_libfetch=1
-	AC_DEFINE([RAPTOR_WWW_LIBFETCH], 1, [Have libfetch WWW library])
-        break
-      fi
-      ;;
-
-    none|no)
-      need_libcurl=0
-      need_libxml_www=0
-      AC_DEFINE([RAPTOR_WWW_NONE], 1, [No WWW library])
-      break
-      ;;
-
-    *)
-      AC_MSG_ERROR(No such WWW library $www_name)
-      ;;
-esac
-done
-
-AC_MSG_CHECKING(WWW libraries available)
-www_libraries_available=
-if test $have_libcurl = 1; then
-  www_libraries_available="$www_libraries_available libcurl $LIBCURL_VERSION"
-fi
-if test $have_libxml = 1 -a $have_libxml_http = 1; then
-  www_libraries_available="$www_libraries_available libxml $LIBXML_VERSION"
-fi
-if test $have_libfetch = 1; then
-  www_libraries_available="$www_libraries_available libfetch"
-fi
-AC_MSG_RESULT($www_libraries_available)
-
 
 AC_MSG_CHECKING(WWW library to use)
-www_library=
-RAPTOR_WWW_LIBRARY=none
-if test $need_libcurl = 1; then
-  www_library="libcurl $LIBCURL_VERSION via $libcurl_source"
+need_libcurl=0
+if test "$www" != none && test $have_libcurl = 1; then
+  need_libcurl=1
+  AC_DEFINE([RAPTOR_WWW_LIBCURL], 1, [Have libcurl WWW library])
   RAPTOR_WWW_LIBRARY=libcurl
-elif test $need_libxml_www = 1; then
-  www_library="libxml $LIBXML_VERSION via $libxml_source"
-  RAPTOR_WWW_LIBRARY=libxml
-elif test $need_libfetch = 1; then
-  www_library="libfetch"
-  RAPTOR_WWW_LIBRARY=libfetch
-else
-  www_library=none
-fi
-AC_MSG_RESULT($www_library)
-if test "X$www_library" = Xnone; then
-  AC_MSG_WARN([No WWW library in use - only file: URLs will work])
-  AC_MSG_WARN([Install libcurl, libxml2 or BSD libfetch for WWW access])
-fi
-
-if test $need_libcurl = 1; then
+  www_library="libcurl $LIBCURL_VERSION via $libcurl_source"
   CPPFLAGS="$CPPFLAGS $LIBCURL_CFLAGS"
   RAPTOR_LDFLAGS="$RAPTOR_LDFLAGS $LIBCURL_LIBS"
 
@@ -1249,10 +1156,16 @@ if test $need_libcurl = 1; then
     fi
     PKG_CONFIG_REQUIRES="$PKG_CONFIG_REQUIRES libcurl >= $libcurl_min_version"
   fi
+else
+  AC_DEFINE([RAPTOR_WWW_NONE], 1, [No WWW library])
+  RAPTOR_WWW_LIBRARY=none
+  www_library=none
+fi
+AC_MSG_RESULT($www_library)
+if test "$www" = auto && test $need_libcurl = 0; then
+  AC_MSG_WARN([No libcurl available - only file: URLs will work])
 fi
 AM_CONDITIONAL(RAPTOR_WWW_LIBCURL, test $need_libcurl = 1)
-AM_CONDITIONAL(RAPTOR_WWW_LIBXML, test $need_libxml_www = 1)
-AM_CONDITIONAL(RAPTOR_WWW_LIBFETCH, test $need_libfetch = 1)
 
 
 dnl ICU for NFC check
@@ -1326,10 +1239,6 @@ if test $raptor_parsedate_needed = yes; then
   AC_DEFINE([HAVE_RAPTOR_PARSE_DATE], 1, [Raptor raptor_parse_date available])
 fi
 
-
-if test $need_libfetch = 1; then
-  RAPTOR_LDFLAGS="$RAPTOR_LDFLAGS -lfetch"
-fi
 
 
 RAPTOR_XML_PARSER=none

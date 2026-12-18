@@ -90,12 +90,6 @@ endif
 if RAPTOR_WWW_LIBCURL
 libraptor2_impl_la_SOURCES += raptor_www_curl.c
 endif
-if RAPTOR_WWW_LIBXML
-libraptor2_impl_la_SOURCES += raptor_www_libxml.c
-endif
-if RAPTOR_WWW_LIBFETCH
-libraptor2_impl_la_SOURCES += raptor_www_libfetch.c
-endif
 if RAPTOR_NFC_ICU
 libraptor2_impl_la_SOURCES += raptor_nfc_icu.c
 endif

@@ -141,12 +141,6 @@ raptor_new_www_with_connection(raptor_world* world, void *connection)
     www = NULL;
   }
 #endif
-#ifdef RAPTOR_WWW_LIBXML
-  raptor_www_libxml_init(www);
-#endif
-#ifdef RAPTOR_WWW_LIBFETCH
-  raptor_www_libfetch_init(www);
-#endif
 
   return www;
 }
@@ -209,12 +203,6 @@ raptor_free_www(raptor_www* www)
 
 #ifdef RAPTOR_WWW_LIBCURL
   raptor_www_curl_free(www);
-#endif
-#ifdef RAPTOR_WWW_LIBXML
-  raptor_www_libxml_free(www);
-#endif
-#ifdef RAPTOR_WWW_LIBFETCH
-  raptor_www_libfetch_free(www);
 #endif
 
   if(www->uri)
@@ -626,9 +614,7 @@ raptor_www_set_ssl_verify_options(raptor_www* www, int verify_peer,
  *
  * Get WWW library connection object.
  * 
- * Return the internal WWW connection handle.  For libcurl, this
- * returns the CURL handle and for libxml the context.  Otherwise
- * it returns NULL.
+ * Return the libcurl CURL handle, or NULL when built without libcurl.
  *
  * Return value: connection pointer
  **/
@@ -637,8 +623,6 @@ raptor_www_get_connection(raptor_www* www)
 {
 #if defined(RAPTOR_WWW_LIBCURL)
   return www->curl_handle;
-#elif defined(RAPTOR_WWW_LIBXML)
-  return www->ctxt;
 #else
   return NULL;
 #endif
@@ -801,27 +785,13 @@ raptor_www_fetch(raptor_www *www, raptor_uri *uri)
       return rc;
   }
   
-#ifdef RAPTOR_WWW_NONE
-  status = raptor_www_file_fetch(www);
-#else
-
-  if(raptor_uri_uri_string_is_file_uri(raptor_uri_as_string(www->uri)))
-    status = raptor_www_file_fetch(www);
-  else {
 #ifdef RAPTOR_WWW_LIBCURL
+  if(!raptor_uri_uri_string_is_file_uri(raptor_uri_as_string(www->uri)))
     status = raptor_www_curl_fetch(www);
+  else
 #endif
+    status = raptor_www_file_fetch(www);
 
-#ifdef RAPTOR_WWW_LIBXML
-    status = raptor_www_libxml_fetch(www);
-#endif
-
-#ifdef RAPTOR_WWW_LIBFETCH
-    status = raptor_www_libfetch_fetch(www);
-#endif
-  }
-  
-#endif
   if(!status && www->status_code && www->status_code != 200){
     raptor_www_error(www, "Resolving URI failed with HTTP status %d",
                      www->status_code);
