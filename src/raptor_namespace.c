@@ -1145,13 +1145,14 @@ main(int argc, char *argv[])
   const char *program = raptor_basename(argv[0]);
   raptor_namespace_stack namespaces; /* static */
   raptor_namespace* ns;
+  int failed = 1;
 
   world = raptor_new_world();
   if(!world || raptor_world_open(world))
     exit(1);
 
   raptor_namespaces_init(world, &namespaces, 1);
-  
+
   raptor_namespaces_start_namespace_full(&namespaces,
                                          (const unsigned char*)"ex1",
                                          (const unsigned char*)"http://example.org/ns1",
@@ -1165,7 +1166,7 @@ main(int argc, char *argv[])
   if(raptor_namespaces_find_namespace(&namespaces, NULL, 0)) {
       fprintf(stderr, "%s: Default namespace found when should not be found, returning error\n", 
               program);
-    return(1);
+    goto cleanup;
   }
 
   raptor_namespaces_start_namespace_full(&namespaces,
@@ -1177,14 +1178,14 @@ main(int argc, char *argv[])
   if(!ns) {
     fprintf(stderr, "%s: Default namespace not found when should not be found, returning error\n", 
             program);
-    return(1);
+    goto cleanup;
   }
 
   ns = raptor_namespaces_find_namespace(&namespaces, (const unsigned char*)"ex2", 3);
   if(!ns) {
     fprintf(stderr, "%s: namespace ex2 not found when should not be found, returning error\n", 
             program);
-    return(1);
+    goto cleanup;
   }
 
   raptor_namespaces_end_for_depth(&namespaces, 2);
@@ -1193,12 +1194,13 @@ main(int argc, char *argv[])
 
   raptor_namespaces_end_for_depth(&namespaces, 0);
 
+  failed = 0;
+cleanup:
   raptor_namespaces_clear(&namespaces);
 
   raptor_free_world(world);
 
-  /* keep gcc -Wall happy */
-  return(0);
+  return failed;
 }
 
 #endif
