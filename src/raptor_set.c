@@ -149,6 +149,13 @@ raptor_free_id_set(raptor_id_set *set)
 
 
 
+static int
+raptor_id_set_compare(const void* a, const void* b)
+{
+  return strcmp((const char*)a, (const char*)b);
+}
+
+
 /**
  * raptor_id_set_add:
  * @set: #raptor_id_set
@@ -191,8 +198,8 @@ raptor_id_set_add(raptor_id_set* set, raptor_uri *base_uri,
       return -1;
     }
 
-    base->tree = raptor_new_avltree((raptor_data_compare_handler)strcmp,
-                                    free, 0);
+    base->tree = raptor_new_avltree(raptor_id_set_compare,
+                                    raptor_free_memory, 0);
     if(!base->tree) {
       raptor_free_base_id_set(base);
       return -1;

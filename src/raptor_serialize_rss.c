@@ -121,7 +121,7 @@ typedef struct {
 
 
 static void
-raptor_free_group_map(raptor_rss_group_map* gm) 
+raptor_free_group_map(raptor_rss_group_map* gm)
 {
   if(gm->term)
     raptor_free_term(gm->term);
@@ -130,11 +130,33 @@ raptor_free_group_map(raptor_rss_group_map* gm)
 }
 
 
+static void
+raptor_rss_group_map_free_handler(void* data)
+{
+  raptor_free_group_map((raptor_rss_group_map*)data);
+}
+
+
 static int
-raptor_rss_group_map_compare(raptor_rss_group_map* gm1,
-                             raptor_rss_group_map* gm2)
+raptor_rss_group_map_compare(const raptor_rss_group_map* gm1,
+                             const raptor_rss_group_map* gm2)
 {
   return raptor_term_compare(gm1->term, gm2->term);
+}
+
+
+static int
+raptor_rss_group_map_compare_handler(const void* a, const void* b)
+{
+  return raptor_rss_group_map_compare((const raptor_rss_group_map*)a,
+                                      (const raptor_rss_group_map*)b);
+}
+
+
+static void
+raptor_rss10_free_rss_item_handler(void* data)
+{
+  raptor_free_rss_item((raptor_rss_item*)data);
 }
 
 
@@ -196,16 +218,17 @@ raptor_rss10_serialize_init(raptor_serializer* serializer, const char *name)
   raptor_rss_common_init(serializer->world);
   raptor_rss_model_init(serializer->world, &rss_serializer->model);
 
-  rss_serializer->triples = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement, (raptor_data_print_handler)raptor_statement_print);
+  rss_serializer->triples = raptor_new_sequence(raptor_statement_free_handler, raptor_statement_print_handler);
 
-  rss_serializer->items = raptor_new_sequence((raptor_data_free_handler)raptor_free_rss_item, (raptor_data_print_handler)NULL);
+  rss_serializer->items = raptor_new_sequence(raptor_rss10_free_rss_item_handler, NULL);
 
-  rss_serializer->enclosures = raptor_new_sequence((raptor_data_free_handler)raptor_free_rss_item, (raptor_data_print_handler)NULL);
+  rss_serializer->enclosures = raptor_new_sequence(raptor_rss10_free_rss_item_handler, NULL);
 
-  rss_serializer->group_map = raptor_new_avltree((raptor_data_compare_handler)raptor_rss_group_map_compare,
-                                                 (raptor_data_free_handler)raptor_free_group_map, 0);
+  rss_serializer->group_map =
+    raptor_new_avltree(raptor_rss_group_map_compare_handler,
+                       raptor_rss_group_map_free_handler, 0);
 
-  rss_serializer->user_namespaces = raptor_new_sequence((raptor_data_free_handler)raptor_free_namespace, NULL);
+  rss_serializer->user_namespaces = raptor_new_sequence(raptor_namespace_free_handler, NULL);
 
   rss_serializer->is_atom = !(strcmp(name,"atom"));
 

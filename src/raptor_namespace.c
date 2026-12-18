@@ -695,6 +695,13 @@ raptor_free_namespace(raptor_namespace *ns)
 }
 
 
+RAPTOR_INTERNAL_API void
+raptor_namespace_free_handler(void* data)
+{
+  raptor_free_namespace((raptor_namespace*)data);
+}
+
+
 /**
  * raptor_namespace_get_uri:
  * @ns: namespace object
