@@ -28,9 +28,7 @@ Details of upgrading from Raptor 1 are described in the [Upgrading
 document](https://librdf.org/raptor/UPGRADING.html).
 
 - Designed to integrate well with [Redland](https://librdf.org/)
-- Parses content on the web if [libcurl](https://curl.se/libcurl/),
-  [libxml2](https://gitlab.gnome.org/GNOME/libxml2/-/wikis/home) or BSD libfetch
-  is available.
+- Parses content on the web when built with [libcurl](https://curl.se/libcurl/).
 - Supports all RDF terms including datatyped and XML literals
 - Optional features including parsers and serialisers can be selected at
   configure time.

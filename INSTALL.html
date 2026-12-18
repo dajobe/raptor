@@ -94,7 +94,7 @@ and x86 OSX but is also tested on other systems occasionally.
 <p>Raptor has several optional libraries:</p>
 <ul>
   <li>The libxml2 XML library (2.6.8 or newer) for parsing XML syntaxes.</li>
-  <li>Libcurl, libxml2 or libfetch for retrieving URIs.</li>
+  <li>Libcurl for retrieving remote URIs.</li>
   <li>libxslt (requiring libxml2 also) to provide the XSLT functionality for the
     GRDDL and microformats parser.</li>
   <li><a href="https://lloyd.github.com/yajl/">YAJL</a> to provide JSON
@@ -209,11 +209,11 @@ memory was allocated in the same library.
 </p></dd>
 
 <dt><tt>--with-www=NAME</tt><br /></dt>
-<dd><p>Pick a WWW library to use - either <tt>curl</tt>,
-<tt>xml</tt> (for libxml), <tt>libfetch</tt> for BSD libfetch or
-<tt>none</tt> to disable it.
-<tt>xml</tt> needs a libxml built with its HTTP client, which
-libxml 2.15 and later do not have.
+<dd><p>The default <tt>auto</tt> uses libcurl when available and otherwise
+supports only local files. Use <tt>curl</tt> to require libcurl or
+<tt>none</tt> for local files only. The equivalent CMake option is
+<tt>-DRAPTOR_WWW=auto|curl|none</tt>.
+The former <tt>xml</tt> and <tt>libfetch</tt> backends have been removed.
 </p></dd>
 
 <dt><tt>--with-xml2-config=NAME</tt><br /></dt>
