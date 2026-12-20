@@ -164,7 +164,8 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
     
   attr_name = (unsigned char *)"resource";
 
-  if(RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
+  if(!context->is_xmp &&
+     RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
     /* newly allocated string */
     attr_value = raptor_uri_to_relative_uri_string(serializer->base_uri, uri);
   else
@@ -175,7 +176,8 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
                                                         attr_name, 
                                                         attr_value);
       
-  if(RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
+  if(!context->is_xmp &&
+     RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
     RAPTOR_FREE(char*, attr_value);
 
   if(!attrs[0]) {
@@ -1249,7 +1251,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
     raptor_xml_element_declare_namespace(context->rdf_RDF_element, ns);
   }
 
-  if(base_uri &&
+  if(!context->is_xmp && base_uri &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_WRITE_BASE_URI)) {
     const unsigned char* base_uri_string;
 
