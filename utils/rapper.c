@@ -238,7 +238,8 @@ rapper_log_handler(void *data, raptor_log_message *message)
         raptor_locator_print(message->locator, stderr);
         fprintf(stderr, " - %s\n", message->text);
         
-        raptor_parser_parse_abort(parser);
+        if(parser)
+          raptor_parser_parse_abort(parser);
       }
       
       error_count++;
@@ -938,6 +939,8 @@ main(int argc, char *argv[])
     }
   }
 
+  /* Buffered serializers can still report errors after parsing ends. */
+  raptor_world_set_log_handler(world, NULL, rapper_log_handler);
   raptor_free_parser(rdf_parser);
 
   if(serializer) {
