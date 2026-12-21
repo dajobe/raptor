@@ -44,8 +44,11 @@ write_statement(raptor_world *world, raptor_serializer *serializer,
         world, (const unsigned char*)"b");
   statement.predicate = raptor_new_term_from_uri_string(
       world, (const unsigned char*)predicate);
-  statement.object = raptor_new_term_from_literal(
-      world, (const unsigned char*)value, NULL, NULL);
+  if(value)
+    statement.object = raptor_new_term_from_literal(
+        world, (const unsigned char*)value, NULL, NULL);
+  else
+    statement.object = raptor_new_term_from_blank(world, (const unsigned char*)"b");
   if(statement.subject && statement.predicate && statement.object)
     rc = raptor_serializer_serialize_statement(serializer, &statement);
   raptor_statement_clear(&statement);
@@ -70,6 +73,10 @@ test_reuse(raptor_world *world, const char *syntax)
   if(!rc) {
     rc = write_statement(world, serializer, "http://example.org/one",
                          FIRST_NS "name", "first resource");
+    /* In XMP the blank must belong to the packet's single resource. */
+    if(!strcmp(syntax, "rdfxml-xmp"))
+      rc |= write_statement(world, serializer, "http://example.org/one",
+                            KEEP_NS "child", NULL);
     rc |= write_statement(world, serializer, NULL, KEEP_NS "name",
                           "first blank");
     rc |= raptor_serializer_serialize_end(serializer);

@@ -1,0 +1,95 @@
+/* -*- Mode: c; c-basic-offset: 2 -*-
+ *
+ * raptor_xmp.c - Graph and property rules for XMP packets
+ *
+ * This package is Free Software and part of Redland http://librdf.org/
+ *
+ * It is licensed under the following three licenses as alternatives:
+ *   1. GNU Lesser General Public License (LGPL) V2.1 or any newer version
+ *   2. GNU General Public License (GPL) V2 or any newer version
+ *   3. Apache License, V2.0 or any newer version
+ *
+ * You may not use this file except in compliance with at least one of
+ * the above three licenses.
+ *
+ * See LICENSE.html or LICENSE.txt at the top of this package for the
+ * complete terms and further detail along with the license texts for
+ * the licenses in COPYING.LIB, COPYING and LICENSE-2.0.txt respectively.
+ *
+ */
+
+#ifdef HAVE_CONFIG_H
+#include <raptor_config.h>
+#endif
+
+#include <stdio.h>
+#include <string.h>
+#include "raptor2.h"
+#include "raptor_internal.h"
+
+
+/* Check the graph is a tree with one root.  XMP has no rdf:nodeID so a
+ * blank node must be written inside the single property that refers to
+ * it.
+ */
+int
+raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects,
+                       raptor_avltree* nodes)
+{
+  int roots = raptor_avltree_size(subjects);
+  raptor_avltree_iterator* iter;
+
+  iter = raptor_new_avltree_iterator(nodes, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+
+  while(!raptor_avltree_iterator_is_end(iter)) {
+    raptor_abbrev_node* node = (raptor_abbrev_node*)raptor_avltree_iterator_get(iter);
+
+    if(node->term->type == RAPTOR_TERM_TYPE_BLANK &&
+       !raptor_abbrev_node_can_inline(node)) {
+      if(node->count_as_object) {
+        raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                         node->count_as_subject ?
+                         "XMP cannot represent shared or cyclic blank nodes" :
+                         "XMP cannot represent a blank node requiring rdf:nodeID");
+        raptor_free_avltree_iterator(iter);
+        return 1;
+      }
+      if(node->count_as_subject)
+        roots++;
+    }
+
+    raptor_avltree_iterator_next(iter);
+  }
+  raptor_free_avltree_iterator(iter);
+
+  if(roots > 1) {
+    raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                     "XMP cannot merge multiple top-level subjects");
+    return 1;
+  }
+
+  return 0;
+}
+
+
+/* XMP requires the root element to be rdf:Description. */
+int
+raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes,
+                           raptor_abbrev_subject* subject, int depth)
+{
+  raptor_abbrev_node* type;
+
+  if(depth || !subject->node_type)
+    return 0;
+
+  type = raptor_abbrev_node_lookup(nodes, RAPTOR_RDF_type_term(world));
+  if(!type || raptor_abbrev_subject_add_property(subject, type,
+                                                subject->node_type) < 0)
+    return 1;
+
+  raptor_free_abbrev_node(subject->node_type);
+  subject->node_type = NULL;
+  return 0;
+}

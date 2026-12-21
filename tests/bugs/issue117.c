@@ -13,11 +13,21 @@
 #define TYPE RDF "type"
 #define U(s) ((const unsigned char*)(s))
 
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+typedef struct {
+  int count;
+  char message[256];
+} error_log;
+
 static void
 count_errors(void* data, raptor_log_message* message)
 {
-  if(message->level >= RAPTOR_LOG_LEVEL_ERROR)
-    (*(int*)data)++;
+  error_log* errors = (error_log*)data;
+  if(message->level >= RAPTOR_LOG_LEVEL_ERROR) {
+    errors->count++;
+    raptor_snprintf(errors->message, sizeof(errors->message), "%s", message->text);
+  }
 }
 
 static int
@@ -71,17 +81,139 @@ check_abbrev(raptor_world* world, int* errors)
   return rc;
 }
 
+static int
+once(const char* xml, const char* part)
+{
+  const char* match = strstr(xml, part);
+  return match && !strstr(match + strlen(part), part);
+}
+
+typedef struct {
+  const char* subject;
+  const char* predicate;
+  const char* value;
+  const char* language;
+} triple;
+
+typedef enum { PACKET, GRAPH_ERROR, PROPERTY_ERROR } graph_result;
+
+typedef struct {
+  const char* name;
+  triple input[16];
+  graph_result result;
+  /* Ordered, unique XML fragments or a substring of the expected error. */
+  const char* expected[8];
+} graph_test;
+
+static const graph_test graphs[] = {
+  { "empty graph", { { NULL, NULL, NULL, NULL } },
+    PACKET, { "<?xpacket begin", "<rdf:RDF", "<?xpacket end" } },
+  { "typed resource",
+    { { EX "doc", TYPE, EX "Article", NULL } },
+    PACKET, { "<rdf:Description", "<rdf:type", EX "Article" } },
+  { "two URI subjects",
+    { { EX "doc", EX "p", "one", NULL },
+      { EX "other", EX "q", "two", NULL } },
+    GRAPH_ERROR, { "multiple top-level subjects" } },
+  { "URI and blank roots",
+    { { EX "doc", EX "p", "one", NULL },
+      { "_:b", EX "q", "two", NULL } },
+    GRAPH_ERROR, { "multiple top-level subjects" } },
+  { "two blank roots",
+    { { "_:a", EX "p", "one", NULL },
+      { "_:b", EX "q", "two", NULL } },
+    GRAPH_ERROR, { "multiple top-level subjects" } },
+  { "shared blank",
+    { { EX "doc", EX "p", "_:b", NULL },
+      { EX "doc", EX "q", "_:b", NULL },
+      { "_:b", EX "name", "shared", NULL } },
+    GRAPH_ERROR, { "shared or cyclic blank nodes" } },
+  { "cycle", { { "_:b", EX "child", "_:b", NULL } },
+    GRAPH_ERROR, { "shared or cyclic blank nodes" } },
+  { "missing blank", { { EX "doc", EX "p", "_:b", NULL } },
+    GRAPH_ERROR, { "requiring rdf:nodeID" } },
+  { "unsplittable predicate",
+    { { EX "doc", EX "123", "bad", NULL } },
+    PROPERTY_ERROR, { "Cannot split URI" } }
+};
+
+static int
+check_graph(raptor_world* world, raptor_serializer* s, const graph_test* test,
+            error_log* errors)
+{
+  void* buffer = NULL;
+  const char* xml;
+  size_t i;
+  int rc = 0;
+  int status;
+
+  errors->count = 0;
+  errors->message[0] = '\0';
+  if(raptor_serializer_start_to_string(s, NULL, &buffer, NULL))
+    return 1;
+  for(i = 0; i < COUNT(test->input) && test->input[i].subject; i++) {
+    const triple* t = &test->input[i];
+    rc |= add_from(world, s, t->subject, t->predicate, t->value, t->language);
+  }
+  status = raptor_serializer_serialize_end(s);
+  xml = buffer ? (const char*)buffer : "";
+  if(test->result != PACKET) {
+    rc |= !status || errors->count != 1 ||
+          !strstr(errors->message, test->expected[0]);
+    if(test->result == GRAPH_ERROR && *xml)
+      rc = 1;
+  } else {
+    const char* pos = xml;
+    rc |= status || errors->count || !buffer || strstr(xml, "rdf:nodeID") ||
+          strstr(xml, "xml:base=");
+    for(i = 0; i < COUNT(test->expected) && test->expected[i]; i++) {
+      const char* part = test->expected[i];
+      pos = strstr(pos, part);
+      if(!pos || !once(xml, part)) {
+        rc = 1;
+        break;
+      }
+      pos += strlen(part);
+    }
+  }
+  if(rc)
+    fprintf(stderr, "XMP graph failed (%s) %s\n%s\n", test->name,
+            errors->message, xml);
+  if(buffer)
+    raptor_free_memory(buffer);
+  return rc;
+}
+
 int
 main(void)
 {
   raptor_world* world = raptor_new_world();
-  int errors = 0;
-  int rc;
+  raptor_serializer* serializer;
+  raptor_uri* base;
+  raptor_uri* dc;
+  error_log errors = { 0, "" };
+  int rc = 1;
 
   if(!world || raptor_world_open(world))
     return 1;
   raptor_world_set_log_handler(world, &errors, count_errors);
-  rc = check_abbrev(world, &errors);
+  serializer = raptor_new_serializer(world, "rdfxml-xmp");
+  base = raptor_new_uri(world, U(EX));
+  dc = raptor_new_uri(world, U(DC));
+  if(serializer && base && dc &&
+     !raptor_serializer_set_namespace(serializer, dc, U("dc")) &&
+     !raptor_serializer_set_namespace(serializer, base, U("ex"))) {
+    size_t i;
+    rc = check_abbrev(world, &errors.count);
+    for(i = 0; i < COUNT(graphs); i++)
+      rc |= check_graph(world, serializer, &graphs[i], &errors);
+  }
+  if(dc)
+    raptor_free_uri(dc);
+  if(base)
+    raptor_free_uri(base);
+  if(serializer)
+    raptor_free_serializer(serializer);
   raptor_free_world(world);
   return rc;
 }

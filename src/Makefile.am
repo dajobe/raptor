@@ -154,7 +154,7 @@ endif
 endif
 
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
-libraptor2_impl_la_SOURCES += raptor_serialize_rdfxmla.c
+libraptor2_impl_la_SOURCES += raptor_serialize_rdfxmla.c raptor_xmp.c
 endif
 if RAPTOR_SERIALIZER_TURTLE
 libraptor2_impl_la_SOURCES += raptor_serialize_turtle.c

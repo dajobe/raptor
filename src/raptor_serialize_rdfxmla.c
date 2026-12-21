@@ -57,9 +57,9 @@ typedef struct {
   raptor_avltree *nodes;                /* nodes */
   raptor_abbrev_node *rdf_type;         /* rdf:type uri */
 
-  /* non-zero if is Adobe XMP abbreviated form */
-  int is_xmp;
-
+  /* Syntax features selected at initialization. */
+  int embedded_packet;   /* packet wrappers, empty about and absolute URIs */
+  int xmp_properties;    /* validate and prepare the graph before writing */
   int fail_on_bad_qname; /* otherwise skip the affected property or subject */
 
   /* non zero if rdf:RDF has been written (and thus no new namespaces
@@ -170,7 +170,7 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
     
   attr_name = raptor_rdfxmla_rdf_name(RDF_NS_resource);
 
-  if(!context->is_xmp &&
+  if(!context->embedded_packet &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
     /* newly allocated string */
     attr_value = raptor_uri_to_relative_uri_string(serializer->base_uri, uri);
@@ -182,7 +182,7 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
                                                         attr_name, 
                                                         attr_value);
       
-  if(!context->is_xmp &&
+  if(!context->embedded_packet &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
     RAPTOR_FREE(char*, attr_value);
 
@@ -615,6 +615,10 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   }
   
 
+  if(context->xmp_properties &&
+     raptor_xmp_prepare_subject(serializer->world, context->nodes, subject, depth))
+    return 1;
+
   if(subject->node_type && context->write_typed_nodes) {
     /* if rdf:type was associated with this subject */
     qname = raptor_new_qname_from_resource(context->namespaces,
@@ -659,7 +663,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   /* emit the subject node */
   if(subject_term->type == RAPTOR_TERM_TYPE_URI) {
     attr_name = raptor_rdfxmla_rdf_name(RDF_NS_about);
-    if(context->is_xmp) {
+    if(context->embedded_packet) {
       /* XML rdf:about value is always "" */
       attr_value = RAPTOR_CALLOC(unsigned char*, 1, sizeof(unsigned char));
       if(!attr_value) {
@@ -823,11 +827,13 @@ raptor_rdfxmla_serialize_init(raptor_serializer* serializer, const char *name)
     return 1;
   }
 
-  context->is_xmp=!strncmp(name, "rdfxml-xmp", 10);
-  context->fail_on_bad_qname = context->is_xmp;
-  if(context->is_xmp)
+  if(!strcmp(name, "rdfxml-xmp")) {
+    context->embedded_packet = 1;
+    context->xmp_properties = 1;
+    context->fail_on_bad_qname = 1;
     RAPTOR_OPTIONS_SET_NUMERIC(serializer,
                                RAPTOR_OPTION_WRITER_XML_DECLARATION, 0);
+  }
 
   /* Note: item 0 in the list is rdf:RDF's namespace */
   if(raptor_sequence_push(context->namespaces, context->rdf_nspace)) {
@@ -1173,7 +1179,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
   }
   
   xml_writer = context->xml_writer;
-  if(context->is_xmp)
+  if(context->embedded_packet)
     raptor_xml_writer_raw(xml_writer,
                           (const unsigned char*)"<?xpacket begin='﻿' id='W5M0MpCehiHzreSzNTczkc9d'?>\n<x:xmpmeta xmlns:x='adobe:ns:meta/'>\n");
   
@@ -1203,7 +1209,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
     raptor_xml_element_declare_namespace(context->rdf_RDF_element, ns);
   }
 
-  if(!context->is_xmp && base_uri &&
+  if(!context->embedded_packet && base_uri &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_WRITE_BASE_URI)) {
     const unsigned char* base_uri_string;
 
@@ -1310,7 +1316,14 @@ raptor_rdfxmla_serialize_statement(raptor_serializer* serializer,
     } else {
       int add_property = 1;
 
-      if(context->is_xmp && predicate->ref_count > 1) {
+      if(context->xmp_properties && subject->node_type &&
+         raptor_abbrev_node_equals(predicate, context->rdf_type)) {
+        raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                         "Multiple XMP types require an array");
+        return 1;
+      }
+
+      if(context->xmp_properties && predicate->ref_count > 1) {
         raptor_avltree_iterator* iter = NULL;
         for((iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1));
             iter && !rv;
@@ -1380,7 +1393,11 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
   int declared_namespaces = raptor_sequence_size(context->namespaces);
 
   if(xml_writer) {
-    rv = raptor_rdfxmla_ensure_writen_header(serializer, context);
+    if(context->xmp_properties)
+      rv = raptor_xmp_check_graph(serializer->world, context->subjects,
+                                  context->nodes);
+    if(!rv)
+      rv = raptor_rdfxmla_ensure_writen_header(serializer, context);
     if(!rv) {
       rv = raptor_rdfxmla_emit(serializer);
 
@@ -1398,7 +1415,7 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
     context->rdf_RDF_element = NULL;
   }
 
-  if(context->is_xmp && xml_writer)
+  if(context->embedded_packet && context->written_header && xml_writer)
     raptor_xml_writer_raw(xml_writer, 
                           (const unsigned char*)"</x:xmpmeta>\n<?xpacket end='r'?>\n");
 

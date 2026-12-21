@@ -136,7 +136,7 @@ IF(RAPTOR_SERIALIZER_RDFXML_ABBREV OR RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALI
 	SET(raptor_serializer_abbrev_sources raptor_abbrev.c)
 ENDIF(RAPTOR_SERIALIZER_RDFXML_ABBREV OR RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
 IF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
-	SET(raptor_serializer_rdfxml_abbrev_sources raptor_serialize_rdfxmla.c)
+	SET(raptor_serializer_rdfxml_abbrev_sources raptor_serialize_rdfxmla.c raptor_xmp.c)
 ENDIF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
 IF(RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
 	SET(raptor_serializer_turtle_sources raptor_serialize_turtle.c)

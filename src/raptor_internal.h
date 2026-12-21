@@ -1368,6 +1368,11 @@ int raptor_abbrev_subject_valid(raptor_abbrev_subject *subject);
 int raptor_abbrev_subject_invalidate(raptor_abbrev_subject *subject);
 
 
+/* raptor_xmp.c */
+int raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects, raptor_avltree* nodes);
+int raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes, raptor_abbrev_subject* subject, int depth);
+
+
 /* avltree */
 #ifdef RAPTOR_DEBUG
 int raptor_avltree_dump(raptor_avltree* tree, FILE* stream);
