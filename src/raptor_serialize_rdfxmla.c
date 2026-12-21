@@ -60,6 +60,8 @@ typedef struct {
   /* non-zero if is Adobe XMP abbreviated form */
   int is_xmp;
 
+  int fail_on_bad_qname; /* otherwise skip the affected property or subject */
+
   /* non zero if rdf:RDF has been written (and thus no new namespaces
    * can be declared).
    */
@@ -338,6 +340,8 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
 
+  int rv = 0;
+
   RAPTOR_DEBUG_ABBREV_NODE("Emitting blank node", node);
 
   if(node->term->type != RAPTOR_TERM_TYPE_BLANK)
@@ -351,7 +355,7 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
     blank = raptor_abbrev_subject_find(context->blanks, node->term);
           
     if(blank) {
-      raptor_rdfxmla_emit_subject(serializer, blank, depth + 1);
+      rv = raptor_rdfxmla_emit_subject(serializer, blank, depth + 1);
       raptor_abbrev_subject_invalidate(blank);
     }
           
@@ -377,8 +381,8 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
   raptor_xml_writer_end_element(context->xml_writer, element);
 
   RAPTOR_DEBUG_ABBREV_NODE("Emitted blank node", node);
-  
-  return 0;
+
+  return rv;
 }
 
 
@@ -527,9 +531,10 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
   }
 
 
-  for(iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
-      iter && !rv;
-      (rv = raptor_avltree_iterator_next(iter))) {
+  iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+  if(!iter)
+    goto oom;
+  while(!rv) {
     raptor_uri *base_uri = NULL;
     raptor_qname *qname;
     raptor_xml_element *element;
@@ -542,6 +547,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       break;
     predicate= nodes[0];
     object= nodes[1];
+    raptor_avltree_iterator_next(iter);
     
     qname = raptor_new_qname_from_resource(context->namespaces,
                                            context->nstack,
@@ -551,7 +557,10 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                                  "Cannot split URI '%s' into an XML qname",
                                  raptor_uri_as_string(predicate->term->value.uri));
-      continue;
+      if(!context->fail_on_bad_qname)
+        continue;
+      rv = 1;
+      break;
     }
     
     if(serializer->base_uri)
@@ -588,10 +597,6 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
                                    object->term->type);
         break;
     }    
-
-    /* Return error if emitting something failed above */
-    if(rv)
-      break;
 
     raptor_free_xml_element(element);
     
@@ -633,6 +638,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   unsigned char *attr_value;
   raptor_uri *base_uri = NULL;
   int subject_is_single_node;
+  int rv = 0;
   raptor_term *subject_term = subject->node->term;
   
   if(!raptor_abbrev_subject_valid(subject))
@@ -666,7 +672,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
                                  RAPTOR_LOG_LEVEL_ERROR, NULL,
                                  "Cannot split URI '%s' into an XML qname",
                                  raptor_uri_as_string(subject->node_type->term->value.uri));
-      return 1;
+      return context->fail_on_bad_qname;
     }
     
   } else {
@@ -744,14 +750,14 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
     
   if(!subject_is_single_node) {
     raptor_xml_writer_start_element(context->xml_writer, element);
-    raptor_rdfxmla_emit_subject_properties(serializer, subject, depth + 1);
+    rv = raptor_rdfxmla_emit_subject_properties(serializer, subject, depth + 1);
     raptor_xml_writer_end_element(context->xml_writer, element);
   } else
-    raptor_rdfxmla_emit_subject_properties(serializer, subject, depth);
+    rv = raptor_rdfxmla_emit_subject_properties(serializer, subject, depth);
     
   raptor_free_xml_element(element);
     
-  return 0;
+  return rv;
 
   oom:
   if(element)
@@ -762,50 +768,40 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
 }
 
 
-/*
- * raptor_rdfxmla_emit - 
- * @serializer: #raptor_serializer object
- * 
- * Emit RDF/XML for all stored triples.
- * 
- * Return value: non-0 on failure
- **/
+/* Write a tree of subjects, stopping only on a serialization failure. */
 static int
-raptor_rdfxmla_emit(raptor_serializer *serializer)
+raptor_rdfxmla_emit_subjects(raptor_serializer* serializer,
+                             raptor_avltree* subjects, int depth)
+{
+  raptor_avltree_iterator* iter;
+  int rv = 0;
+
+  iter = raptor_new_avltree_iterator(subjects, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+  while(!rv && !raptor_avltree_iterator_is_end(iter)) {
+    raptor_abbrev_subject* subject;
+    subject = (raptor_abbrev_subject*)raptor_avltree_iterator_get(iter);
+    rv = raptor_rdfxmla_emit_subject(serializer, subject, depth);
+    raptor_avltree_iterator_next(iter);
+  }
+  raptor_free_avltree_iterator(iter);
+  return rv;
+}
+
+
+static int
+raptor_rdfxmla_emit(raptor_serializer* serializer)
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
-  raptor_abbrev_subject* subject;
-  raptor_abbrev_subject* blank;
-  raptor_avltree_iterator* iter = NULL;
+  int rv;
 
-  iter = raptor_new_avltree_iterator(context->subjects, NULL, NULL, 1);
-  while(iter) {
-    subject = (raptor_abbrev_subject*)raptor_avltree_iterator_get(iter);
-    if(subject) {
-      raptor_rdfxmla_emit_subject(serializer, subject, context->starting_depth);
-    }
-    if(raptor_avltree_iterator_next(iter))
-      break;
-  }
-  if(iter) 
-    raptor_free_avltree_iterator(iter);
-  
-  if(!context->single_node) {
-    /* Emit any remaining blank nodes */
-    iter = raptor_new_avltree_iterator(context->blanks, NULL, NULL, 1);
-    while(iter) {
-      blank = (raptor_abbrev_subject*)raptor_avltree_iterator_get(iter);
-      if(blank) {
-	raptor_rdfxmla_emit_subject(serializer, blank, context->starting_depth);
-      }
-      if(raptor_avltree_iterator_next(iter))
-	break;
-    }
-    if(iter) 
-      raptor_free_avltree_iterator(iter);
-  }
-    
-  return 0;
+  rv = raptor_rdfxmla_emit_subjects(serializer, context->subjects,
+                                    context->starting_depth);
+  if(!rv && !context->single_node)
+    rv = raptor_rdfxmla_emit_subjects(serializer, context->blanks,
+                                      context->starting_depth);
+  return rv;
 }
 
 
@@ -873,6 +869,7 @@ raptor_rdfxmla_serialize_init(raptor_serializer* serializer, const char *name)
   }
 
   context->is_xmp=!strncmp(name, "rdfxml-xmp", 10);
+  context->fail_on_bad_qname = context->is_xmp;
   if(context->is_xmp)
     RAPTOR_OPTIONS_SET_NUMERIC(serializer,
                                RAPTOR_OPTION_WRITER_XML_DECLARATION, 0);
@@ -1424,12 +1421,13 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
 
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   raptor_xml_writer* xml_writer = context->xml_writer;
+  int rv = 0;
   int declared_namespaces = raptor_sequence_size(context->namespaces);
 
   if(xml_writer) {
-    if(!raptor_rdfxmla_ensure_writen_header(serializer, context)) {
-
-      raptor_rdfxmla_emit(serializer);  
+    rv = raptor_rdfxmla_ensure_writen_header(serializer, context);
+    if(!rv) {
+      rv = raptor_rdfxmla_emit(serializer);
 
       if(context->write_rdf_RDF) {
         /* ensure_writen_header() returned success, can assume context->rdf_RDF_element is non-NULL */
@@ -1471,8 +1469,8 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
   }
 
   context->written_header = 0;
-  
-  return 0;
+
+  return rv;
 }
 
 

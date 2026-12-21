@@ -944,7 +944,12 @@ main(int argc, char *argv[])
   raptor_free_parser(rdf_parser);
 
   if(serializer) {
-    raptor_serializer_serialize_end(serializer);
+    int before = error_count;
+    if(raptor_serializer_serialize_end(serializer)) {
+      if(!ignore_errors && error_count == before)
+        fprintf(stderr, "%s: Failed to finish serialization\n", program);
+      rc = 1;
+    }
     raptor_free_serializer(serializer);
   }
   

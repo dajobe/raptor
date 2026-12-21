@@ -49,6 +49,22 @@ IF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
 	)
 	TARGET_LINK_LIBRARIES(raptor_issue116_test raptor2)
 	ADD_TEST(bugs.issue116 raptor_issue116_test)
+	ADD_EXECUTABLE(raptor_issue117_test issue117.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue117_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue117_test raptor2)
+	ADD_TEST(bugs.issue117 raptor_issue117_test)
+	IF(RAPTOR_PARSER_NTRIPLES)
+		# Exercise late logging and the return code with logging suppressed.
+		RAPPER_EXPECT_FAIL_TEST(bugs.issue117-rapper
+			"${RAPPER} -q -i ntriples -o rdfxml-xmp file:${CMAKE_CURRENT_SOURCE_DIR}/issue117.nt"
+		)
+		RAPPER_EXPECT_FAIL_TEST(bugs.issue117-rapper-quiet
+			"${RAPPER} -q -e -i ntriples -o rdfxml-xmp file:${CMAKE_CURRENT_SOURCE_DIR}/issue117.nt"
+		)
+	ENDIF()
 ENDIF()
 
 IF(RAPTOR_PARSER_NTRIPLES)

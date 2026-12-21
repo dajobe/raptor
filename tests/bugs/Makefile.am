@@ -17,6 +17,7 @@ endif
 
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
 TESTS += raptor_issue116_test$(EXEEXT)
+TESTS += raptor_issue117_test$(EXEEXT)
 endif
 
 AM_CPPFLAGS=-I$(top_srcdir)/src
@@ -33,7 +34,22 @@ EXTRA_PROGRAMS=$(TESTS)
 
 CLEANFILES=$(TESTS)
 
-EXTRA_DIST=CMakeLists.txt
+EXTRA_DIST=CMakeLists.txt issue117.nt
+
+if RAPTOR_SERIALIZER_RDFXML_ABBREV
+if RAPTOR_PARSER_NTRIPLES
+check-local:
+	@$(MAKE) -C $(top_builddir)/utils rapper$(EXEEXT)
+	@for flags in "-q" "-q -e"; do \
+	  status=0; \
+	  $(top_builddir)/utils/rapper$(EXEEXT) $$flags -i ntriples -o rdfxml-xmp \
+	    "$(srcdir)/issue117.nt" >/dev/null 2>&1 || status=$$?; \
+	  if test $$status != 1; then \
+	    echo "Expected rapper $$flags to exit 1, got $$status"; exit 1; \
+	  fi; \
+	done
+endif
+endif
 
 raptor_issue70a_test_SOURCES=issue70a.c
 raptor_issue70a_test_LDADD=$(RAPTOR_IMPL_LIBS)
@@ -49,6 +65,8 @@ raptor_issue113_test_SOURCES=issue113.c
 raptor_issue113_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue116_test_SOURCES=issue116.c
 raptor_issue116_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue117_test_SOURCES=issue117.c
+raptor_issue117_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue121_test_SOURCES=issue121.c
 raptor_issue121_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue122_test_SOURCES=issue122.c
