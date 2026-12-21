@@ -107,13 +107,13 @@ static int raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
 static int raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
                                      raptor_xml_element *element,
                                      raptor_abbrev_node* node,
-                                     int depth);
+                                     raptor_uri* property, int depth);
 static int raptor_rdfxmla_emit_subject_properties(raptor_serializer *serializer,
                                                   raptor_abbrev_subject* subject,
                                                   int depth);
 static int raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
                                        raptor_abbrev_subject* subject,
-                                       int depth);
+                                       raptor_uri* property, int depth);
 static int raptor_rdfxmla_emit(raptor_serializer *serializer);
 
 static int raptor_rdfxmla_serialize_init(raptor_serializer* serializer,
@@ -333,6 +333,7 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
  * @serializer: #raptor_serializer object
  * @element: XML Element
  * @node: blank node
+ * @property: containing property URI or NULL for a top-level subject
  * @depth: depth into tree
  * 
  * Emit a description of a blank node using an XML Element
@@ -342,7 +343,7 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
 static int
 raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
                           raptor_xml_element *element, raptor_abbrev_node* node,
-                          int depth) 
+                          raptor_uri* property, int depth)
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
 
@@ -361,7 +362,7 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
     blank = raptor_abbrev_subject_find(context->blanks, node->term);
           
     if(blank) {
-      rv = raptor_rdfxmla_emit_subject(serializer, blank, depth + 1);
+      rv = raptor_rdfxmla_emit_subject(serializer, blank, property, depth + 1);
       raptor_abbrev_subject_invalidate(blank);
     }
           
@@ -395,7 +396,8 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
 static int
 raptor_rdfxmla_emit_object(raptor_serializer* serializer,
                             raptor_xml_element* element,
-                            raptor_abbrev_node* object, int depth)
+                            raptor_abbrev_node* object, raptor_uri* property,
+                            int depth)
 {
   switch(object->term->type) {
     case RAPTOR_TERM_TYPE_URI:
@@ -404,7 +406,8 @@ raptor_rdfxmla_emit_object(raptor_serializer* serializer,
       return raptor_rdfxmla_emit_literal(serializer, element, object,
                                         object->term->value.literal.language);
     case RAPTOR_TERM_TYPE_BLANK:
-      return raptor_rdfxmla_emit_blank(serializer, element, object, depth);
+      return raptor_rdfxmla_emit_blank(serializer, element, object, property,
+                                        depth);
     case RAPTOR_TERM_TYPE_UNKNOWN:
     default:
       raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR,
@@ -440,7 +443,8 @@ raptor_rdfxmla_emit_list_items(raptor_serializer* serializer,
        !object->term->value.literal.language)
       rv = raptor_rdfxmla_emit_literal(serializer, element, object, default_language);
     else
-      rv = raptor_rdfxmla_emit_object(serializer, element, object, depth);
+      rv = raptor_rdfxmla_emit_object(serializer, element, object,
+                                        RAPTOR_RDF_li_URI(serializer->world), depth);
     raptor_free_xml_element(element);
     if(rv)
       return rv;
@@ -588,7 +592,8 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
         rv = raptor_rdfxmla_emit_array(serializer, element, &array, depth + 1);
         raptor_free_sequence(array.items);
       } else
-        rv = raptor_rdfxmla_emit_object(serializer, element, object, depth + 1);
+        rv = raptor_rdfxmla_emit_object(serializer, element, object,
+                                          predicate->term->value.uri, depth + 1);
     }
     raptor_free_xml_element(element);
     
@@ -611,6 +616,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
  * raptor_rdfxmla_emit_subject:
  * @serializer: #raptor_serializer object
  * @subject: subject node
+ * @property: containing property URI or NULL for a top-level subject
  * @depth: depth into tree
  * 
  * Emit a subject node
@@ -620,7 +626,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
 static int
 raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
                             raptor_abbrev_subject* subject,
-                            int depth) 
+                            raptor_uri* property, int depth)
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;  
   raptor_qname *qname = NULL;    
@@ -653,7 +659,8 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   
 
   if(context->xmp_properties &&
-     raptor_xmp_prepare_subject(serializer->world, context->nodes, subject, depth))
+     raptor_xmp_prepare_subject(serializer->world, context->nodes, subject,
+                                property))
     return 1;
 
   if(subject->node_type && context->write_typed_nodes) {
@@ -778,7 +785,7 @@ raptor_rdfxmla_emit_subjects(raptor_serializer* serializer,
   while(!rv && !raptor_avltree_iterator_is_end(iter)) {
     raptor_abbrev_subject* subject;
     subject = (raptor_abbrev_subject*)raptor_avltree_iterator_get(iter);
-    rv = raptor_rdfxmla_emit_subject(serializer, subject, depth);
+    rv = raptor_rdfxmla_emit_subject(serializer, subject, NULL, depth);
     raptor_avltree_iterator_next(iter);
   }
   raptor_free_avltree_iterator(iter);

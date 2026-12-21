@@ -77,27 +77,6 @@ raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects,
 }
 
 
-/* XMP requires the root element to be rdf:Description. */
-int
-raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes,
-                           raptor_abbrev_subject* subject, int depth)
-{
-  raptor_abbrev_node* type;
-
-  if(depth || !subject->node_type)
-    return 0;
-
-  type = raptor_abbrev_node_lookup(nodes, RAPTOR_RDF_type_term(world));
-  if(!type || raptor_abbrev_subject_add_property(subject, type,
-                                                subject->node_type) < 0)
-    return 1;
-
-  raptor_free_abbrev_node(subject->node_type);
-  subject->node_type = NULL;
-  return 0;
-}
-
-
 /* Array types of the Dublin Core properties that XMP defines as arrays */
 static const struct {
   const char* name;
@@ -191,6 +170,199 @@ raptor_xmp_check_languages(raptor_world* world, raptor_sequence* values)
 }
 
 
+/* RDF container classes that are XMP arrays */
+static const raptor_rdf_ns_term_id raptor_xmp_array_types[] = {
+  RDF_NS_Bag, RDF_NS_Seq, RDF_NS_Alt
+};
+
+/* Get the array type that an RDF container class names.
+ *
+ * Return value: RDF namespace term ID or <0 if @node is not such a class
+ */
+static int
+raptor_xmp_class_array_type(raptor_world* world, raptor_abbrev_node* node)
+{
+  size_t i;
+
+  if(!node || node->term->type != RAPTOR_TERM_TYPE_URI)
+    return -1;
+
+  for(i = 0; i < RAPTOR_XMP_COUNT(raptor_xmp_array_types); i++) {
+    raptor_rdf_ns_term_id term = raptor_xmp_array_types[i];
+
+    if(raptor_uri_equals(node->term->value.uri, world->concepts[term]))
+      return (int)term;
+  }
+
+  return -1;
+}
+
+
+/* Get the n of a container membership property rdf:_n
+ *
+ * Return value: n or <1 if @uri is not a membership property
+ */
+static int
+raptor_xmp_member_ordinal(raptor_uri* uri)
+{
+  const unsigned char* name = raptor_uri_as_string(uri);
+
+  if(strncmp((const char*)name, (const char*)raptor_rdf_namespace_uri,
+             raptor_rdf_namespace_uri_len))
+    return -1;
+  name += raptor_rdf_namespace_uri_len;
+
+  /* raptor_check_ordinal() allows leading zeros */
+  if(name[0] != '_' || name[1] == '0')
+    return -1;
+
+  return raptor_check_ordinal(name + 1);
+}
+
+
+/* Check the items of an explicit language alternative array, which keep
+ * the order they were given in.
+ */
+static int
+raptor_xmp_check_alternatives(raptor_world* world,
+                              raptor_sequence* items, int require_language)
+{
+  raptor_sequence* languages = raptor_new_sequence(NULL, NULL);
+  int rc = 0;
+  int i;
+
+  if(!languages)
+    return 1;
+
+  for(i = 0; !rc && i < raptor_sequence_size(items); i++) {
+    raptor_abbrev_node* item = (raptor_abbrev_node*)raptor_sequence_get_at(items, i);
+
+    if(item->term->type != RAPTOR_TERM_TYPE_LITERAL ||
+       !item->term->value.literal.language) {
+      if(require_language) {
+        raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                         "XMP language alternatives require tagged literals");
+        rc = 1;
+      }
+      continue;
+    }
+
+    if(i && !raptor_strcasecmp((const char*)raptor_xmp_language(item),
+                               RAPTOR_XMP_DEFAULT_LANGUAGE)) {
+      raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR,
+                                 NULL,
+                                 "Explicit XMP alternatives must put %s first",
+                                 RAPTOR_XMP_DEFAULT_LANGUAGE);
+      rc = 1;
+    } else
+      rc = raptor_sequence_push(languages, item);
+  }
+
+  if(!rc)
+    rc = raptor_xmp_check_languages(world, languages);
+
+  raptor_free_sequence(languages);
+
+  return rc;
+}
+
+
+/* XMP requires rdf:li in sequence order.  The property tree orders the
+ * membership properties lexically, placing rdf:_10 before rdf:_2, so move
+ * the members of an explicit array into the list items of its subject.
+ * Validate ordinals against the member count before using them as
+ * indexes.
+ */
+static int
+raptor_xmp_collect_members(raptor_world* world,
+                           raptor_abbrev_subject* subject)
+{
+  int count = raptor_avltree_size(subject->properties);
+  raptor_avltree_iterator* iter;
+  int rc = 0;
+
+  iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+
+  while(!rc && !raptor_avltree_iterator_is_end(iter)) {
+    raptor_abbrev_node** pair = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
+    raptor_uri* property = pair[0]->term->value.uri;
+    int n = raptor_xmp_member_ordinal(property);
+
+    if(n < 1) {
+      if(raptor_uri_equals(property, RAPTOR_RDF_type_URI(world)))
+        raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                         "XMP arrays must have a single container type");
+      else
+        raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                                   "XMP array predicate is not a membership property: %s",
+                                   raptor_uri_as_string(property));
+      rc = 1;
+    } else if(n > count || raptor_sequence_get_at(subject->list_items, n - 1)) {
+      raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                       "XMP arrays require unique consecutive members starting at rdf:_1");
+      rc = 1;
+    } else {
+      pair[1]->ref_count++;
+      rc = raptor_sequence_set_at(subject->list_items, n - 1, pair[1]);
+    }
+
+    raptor_avltree_iterator_next(iter);
+  }
+  raptor_free_avltree_iterator(iter);
+
+  /* The list items now hold every property of the subject */
+  if(!rc)
+    raptor_avltree_trim(subject->properties);
+
+  return rc;
+}
+
+
+/* Normalize an explicit array or restore the type of a root description. */
+int
+raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes,
+                           raptor_abbrev_subject* subject, raptor_uri* property)
+{
+  raptor_abbrev_node* type;
+
+  if(property) {
+    int expected = raptor_xmp_property_array_type(property);
+    int actual = raptor_xmp_class_array_type(world, subject->node_type);
+
+    if(expected >= 0 && actual != expected) {
+      raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                                 "Expected rdf:%s for %s",
+                                 raptor_rdf_ns_terms_info[expected].name,
+                                 raptor_uri_as_string(property));
+      return 1;
+    }
+    if(actual < 0)
+      return 0;
+    if(raptor_xmp_collect_members(world, subject))
+      return 1;
+    if(actual == RDF_NS_Alt)
+      return raptor_xmp_check_alternatives(world, subject->list_items,
+                                            expected == RDF_NS_Alt);
+    return 0;
+  }
+
+  /* XMP requires rdf:Description at the top level. */
+  if(!subject->node_type)
+    return 0;
+
+  type = raptor_abbrev_node_lookup(nodes, RAPTOR_RDF_type_term(world));
+  if(!type || raptor_abbrev_subject_add_property(subject, type,
+                                                subject->node_type) < 0)
+    return 1;
+
+  raptor_free_abbrev_node(subject->node_type);
+  subject->node_type = NULL;
+  return 0;
+}
+
+
 /* The caller has advanced @iter past @object. Consume the remaining
  * values for @predicate, leaving @iter at the next property or the end.
  * On success array->items is NULL for a scalar, otherwise the caller owns the
@@ -223,14 +395,16 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
                                raptor_uri_as_string(uri));
     return 1;
   }
-  if(!repeated && (type < 0 || object->term->type == RAPTOR_TERM_TYPE_BLANK))
-    return 0;
-
-  values = raptor_new_sequence(NULL, NULL);
-  if(!values)
-    return 1;
+  values = NULL;
   for(;;) {
     raptor_term* term = object->term;
+    if(is_type && raptor_xmp_class_array_type(world, object) >= 0) {
+      raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                       "XMP arrays must be nested and have a single container type");
+      goto fail;
+    }
+    if(!repeated && (type < 0 || term->type == RAPTOR_TERM_TYPE_BLANK))
+      return 0;
     if(term->type == RAPTOR_TERM_TYPE_BLANK ||
        (type == RDF_NS_Alt && (term->type != RAPTOR_TERM_TYPE_LITERAL ||
                                term->value.literal.datatype))) {
@@ -239,7 +413,9 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
                                  raptor_uri_as_string(uri));
       goto fail;
     }
-    if(raptor_sequence_push(values, object))
+    if(!values)
+      values = raptor_new_sequence(NULL, NULL);
+    if(!values || raptor_sequence_push(values, object))
       goto fail;
     if(!next || next[0] != predicate)
       break;
@@ -257,6 +433,7 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
   return 0;
 
 fail:
-  raptor_free_sequence(values);
+  if(values)
+    raptor_free_sequence(values);
   return 1;
 }
