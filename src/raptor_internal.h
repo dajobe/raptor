@@ -1368,9 +1368,17 @@ int raptor_abbrev_subject_valid(raptor_abbrev_subject *subject);
 int raptor_abbrev_subject_invalidate(raptor_abbrev_subject *subject);
 
 
+#define RAPTOR_DC_ELEMENTS_NAMESPACE_URI "http://purl.org/dc/elements/1.1/"
+
 /* raptor_xmp.c */
+typedef struct {
+  raptor_sequence* items; /* owned sequence of borrowed abbreviation nodes */
+  raptor_rdf_ns_term_id type;
+} raptor_xmp_array;
+
 int raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects, raptor_avltree* nodes);
 int raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes, raptor_abbrev_subject* subject, int depth);
+int raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate, raptor_abbrev_node* object, raptor_avltree_iterator* iter, raptor_xmp_array* array);
 
 
 /* avltree */

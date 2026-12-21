@@ -59,7 +59,9 @@ typedef struct {
 
   /* Syntax features selected at initialization. */
   int embedded_packet;   /* packet wrappers, empty about and absolute URIs */
-  int xmp_properties;    /* validate and prepare the graph before writing */
+  /* XMP graph checks and property grouping both count distinct triples.
+   * Keep duplicate suppression tied to those rules. */
+  int xmp_properties;
   int fail_on_bad_qname; /* otherwise skip the affected property or subject */
 
   /* non zero if rdf:RDF has been written (and thus no new namespaces
@@ -447,6 +449,31 @@ raptor_rdfxmla_emit_list_items(raptor_serializer* serializer,
 }
 
 
+static int
+raptor_rdfxmla_emit_array(raptor_serializer* serializer,
+                          raptor_xml_element* element,
+                          const raptor_xmp_array* values, int depth)
+{
+  raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
+  raptor_xml_element* array;
+  int rc;
+
+  array = raptor_new_xml_element_from_namespace_local_name(
+      context->rdf_nspace, raptor_rdfxmla_rdf_name(values->type), NULL, NULL);
+  if(!array)
+    return 1;
+
+  raptor_xml_writer_start_element(context->xml_writer, element);
+  raptor_xml_writer_start_element(context->xml_writer, array);
+  rc = raptor_rdfxmla_emit_list_items(serializer, values->items, depth + 2,
+                                      NULL);
+  raptor_xml_writer_end_element(context->xml_writer, array);
+  raptor_xml_writer_end_element(context->xml_writer, element);
+  raptor_free_xml_element(array);
+  return rc;
+}
+
+
 /*
  * raptor_rdfxmla_emit_subject_properties:
  * @serializer: #raptor_serializer object
@@ -520,6 +547,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     raptor_abbrev_node** nodes;
     raptor_abbrev_node* predicate;
     raptor_abbrev_node* object;
+    raptor_xmp_array array = { 0 };
 
     nodes = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
     if(!nodes)
@@ -552,7 +580,16 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       goto oom;
     }
 
-    rv = raptor_rdfxmla_emit_object(serializer, element, object, depth + 1);
+    if(context->xmp_properties)
+      rv = raptor_xmp_collect_property(serializer->world, predicate, object,
+                                       iter, &array);
+    if(!rv) {
+      if(array.items) {
+        rv = raptor_rdfxmla_emit_array(serializer, element, &array, depth + 1);
+        raptor_free_sequence(array.items);
+      } else
+        rv = raptor_rdfxmla_emit_object(serializer, element, object, depth + 1);
+    }
     raptor_free_xml_element(element);
     
   }
@@ -1298,7 +1335,11 @@ raptor_rdfxmla_serialize_statement(raptor_serializer* serializer,
     if(!predicate)
       return 1;
 
-    if(!subject->node_type && 
+    if(context->xmp_properties && subject->node_type == object &&
+       raptor_abbrev_node_equals(predicate, context->rdf_type))
+      return 0;
+
+    if(!subject->node_type &&
        raptor_abbrev_node_equals(predicate, context->rdf_type) &&
        statement->object->type == RAPTOR_TERM_TYPE_URI) {
 
@@ -1312,59 +1353,15 @@ raptor_rdfxmla_serialize_statement(raptor_serializer* serializer,
         return 1;
       subject->node_type->ref_count++;
       return 0;
-    
+
     } else {
-      int add_property = 1;
-
-      if(context->xmp_properties && subject->node_type &&
-         raptor_abbrev_node_equals(predicate, context->rdf_type)) {
-        raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                         "Multiple XMP types require an array");
-        return 1;
-      }
-
-      if(context->xmp_properties && predicate->ref_count > 1) {
-        raptor_avltree_iterator* iter = NULL;
-        for((iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1));
-            iter && !rv;
-            (rv = raptor_avltree_iterator_next(iter))) {
-          raptor_abbrev_node** nodes;
-          raptor_abbrev_node* node;
-
-          nodes = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
-          if(!nodes)
-            break;
-          node= nodes[0];
-          
-          if(node == predicate) {
-            add_property = 0;
-            if(object->term->type == RAPTOR_TERM_TYPE_BLANK) {
-              /* look for any generated blank node associated with this
-               * statement and free it
-               */
-              raptor_abbrev_subject *blank = 
-                raptor_abbrev_subject_find(context->blanks,
-                                           statement->object);
-              if(subject) raptor_avltree_delete(context->blanks, blank);
-            }
-            break;
-          }
-        }
-        if(iter)
-          raptor_free_avltree_iterator(iter);
-      }
-
-      if(add_property) {
-        rv = raptor_abbrev_subject_add_property(subject, predicate, object);
-        if(rv < 0) {
-          raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                                     "Unable to add properties to subject %p",
-                                     RAPTOR_VOIDP(subject));
-          return rv;
-        }
-      }
+      rv = raptor_abbrev_subject_add_property(subject, predicate, object);
+      if(rv > 0 && context->xmp_properties)
+        return 0; /* not another use of the object */
+      if(rv < 0)
+        return rv;
     }
-  
+
   } else {
     raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                                "Cannot serialize a triple with predicate node type %u",

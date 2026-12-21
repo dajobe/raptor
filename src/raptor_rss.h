@@ -77,7 +77,7 @@ typedef enum {
 #define RSS0_91_NAMESPACE_URI    "http://purl.org/rss/1.0/modules/rss091#"
 #define RSS2_0_ENC_NAMESPACE_URI "http://purl.oclc.org/net/rss_2.0/enc#"
 #define ATOM0_3_NAMESPACE_URI    "http://purl.org/atom/ns#"
-#define DC_NAMESPACE_URI         "http://purl.org/dc/elements/1.1/"
+#define DC_NAMESPACE_URI         RAPTOR_DC_ELEMENTS_NAMESPACE_URI
 #define RSS1_1_NAMESPACE_URI     "http://purl.org/net/rss1.1#"
 #define CONTENT_NAMESPACE_URI    "http://purl.org/rss/1.0/modules/content/"
 #define ATOM1_0_NAMESPACE_URI    "http://www.w3.org/2005/Atom"

@@ -45,6 +45,8 @@ add_from(raptor_world* world, raptor_serializer* serializer, const char* subject
   st.predicate = raptor_new_term_from_uri_string(world, U(predicate));
   if(!strncmp(value, "_:", 2))
     st.object = raptor_new_term_from_blank(world, U(value + 2));
+  else if(*value == '<' || *value == '"')
+    st.object = raptor_new_term_from_counted_string(world, U(value), 0);
   else if(!strcmp(predicate, TYPE) || !strcmp(predicate, EX "maker"))
     st.object = raptor_new_term_from_uri_string(world, U(value));
   else
@@ -106,8 +108,44 @@ typedef struct {
 } graph_test;
 
 static const graph_test graphs[] = {
+  { "nested types",
+    { { EX "doc", EX "child", "_:b", NULL },
+      { "_:b", TYPE, EX "A", NULL },
+      { "_:b", TYPE, EX "B", NULL },
+      { "_:b", TYPE, EX "C", NULL } },
+    PACKET, { "<ex:A", "<rdf:type", "<rdf:Bag>", EX "B", EX "C" } },
+  { "nested structures",
+    { { EX "doc", EX "child", "_:a", NULL },
+      { "_:a", EX "child", "_:b", NULL },
+      { "_:b", EX "name", "nested", NULL } },
+    PACKET, { "<ex:name>nested</ex:name>" } },
+  { "URI and typed bag members",
+    { { EX "doc", DC "subject", "<" EX "topic>", NULL },
+      { EX "doc", DC "subject", "\"12\"^^<http://www.w3.org/2001/XMLSchema#integer>", NULL } },
+    PACKET, { "<rdf:Bag>", "rdf:resource=\"" EX "topic\"",
+              "rdf:datatype=\"http://www.w3.org/2001/XMLSchema#integer\">12<" } },
   { "empty graph", { { NULL, NULL, NULL, NULL } },
     PACKET, { "<?xpacket begin", "<rdf:RDF", "<?xpacket end" } },
+  { "multiple types on a blank root",
+    { { "_:b", TYPE, EX "A", NULL },
+      { "_:b", TYPE, EX "B", NULL } },
+    PACKET, { "<rdf:type", "<rdf:Bag>", EX "A", EX "B" } },
+  { "duplicate nested triples",
+    { { EX "doc", EX "child", "_:b", NULL },
+      { EX "doc", EX "child", "_:b", NULL },
+      { "_:b", TYPE, EX "Article", NULL },
+      { "_:b", TYPE, EX "Article", NULL },
+      { "_:b", EX "name", "nested", NULL } },
+    PACKET, { "<ex:Article", ">nested<" } },
+  { "publisher bag",
+    { { EX "doc", DC "publisher", "A", NULL },
+      { EX "doc", DC "publisher", "B", NULL },
+      { EX "doc", DC "publisher", "A", NULL } },
+    PACKET, { "<dc:publisher>", "<rdf:Bag>", "<rdf:li>A</rdf:li>", "<rdf:li>B</rdf:li>" } },
+  { "unknown repeated property",
+    { { EX "doc", EX "custom", "first", NULL },
+      { EX "doc", EX "custom", "second", NULL } },
+    PROPERTY_ERROR, { "Cannot infer XMP array type" } },
   { "typed resource",
     { { EX "doc", TYPE, EX "Article", NULL } },
     PACKET, { "<rdf:Description", "<rdf:type", EX "Article" } },

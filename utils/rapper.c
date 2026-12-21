@@ -80,6 +80,7 @@ static int count = 0;
 static long triple_count = 0;
 
 static raptor_serializer* serializer = NULL;
+static int statement_failed = 0;
 
 static int guess = 0;
 
@@ -115,8 +116,10 @@ void print_triples(void *user_data, raptor_statement *triple)
         *s=' ';
   }
 
-  raptor_serializer_serialize_statement(serializer, triple);
-  return;
+  if(raptor_serializer_serialize_statement(serializer, triple)) {
+    statement_failed = 1;
+    raptor_parser_parse_abort(rdf_parser);
+  }
 }
 
 
@@ -945,6 +948,8 @@ main(int argc, char *argv[])
 
   if(serializer) {
     int before = error_count;
+    if(statement_failed)
+      rc = 1;
     if(raptor_serializer_serialize_end(serializer)) {
       if(!ignore_errors && error_count == before)
         fprintf(stderr, "%s: Failed to finish serialization\n", program);

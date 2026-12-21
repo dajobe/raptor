@@ -93,3 +93,100 @@ raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes,
   subject->node_type = NULL;
   return 0;
 }
+
+
+/* Array types of the Dublin Core properties that XMP defines as arrays */
+static const struct {
+  const char* name;
+  raptor_rdf_ns_term_id array_type;
+} raptor_xmp_dc_arrays[] = {
+  { "contributor", RDF_NS_Bag },
+  { "language",    RDF_NS_Bag },
+  { "publisher",   RDF_NS_Bag },
+  { "relation",    RDF_NS_Bag },
+  { "subject",     RDF_NS_Bag },
+  { "type",        RDF_NS_Bag }
+};
+
+#define RAPTOR_XMP_COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+
+/* Get the array type XMP defines for a property.
+ *
+ * Return value: RDF namespace term ID or <0 if the property is not an array
+ */
+static int
+raptor_xmp_property_array_type(raptor_uri* uri)
+{
+  static const char dc[] = RAPTOR_DC_ELEMENTS_NAMESPACE_URI;
+  const char* name = (const char*)raptor_uri_as_string(uri);
+  size_t i;
+
+  if(strncmp(name, dc, sizeof(dc) - 1))
+    return -1;
+  name += sizeof(dc) - 1;
+
+  for(i = 0; i < RAPTOR_XMP_COUNT(raptor_xmp_dc_arrays); i++) {
+    if(!strcmp(name, raptor_xmp_dc_arrays[i].name))
+      return (int)raptor_xmp_dc_arrays[i].array_type;
+  }
+
+  return -1;
+}
+
+
+/* The caller has advanced @iter past @object. Consume the remaining
+ * values for @predicate, leaving @iter at the next property or the end.
+ * On success array->items is NULL for a scalar, otherwise the caller owns the
+ * sequence and the subject retains ownership of its members.
+ */
+int
+raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
+                            raptor_abbrev_node* object,
+                            raptor_avltree_iterator* iter,
+                            raptor_xmp_array* array)
+{
+  raptor_uri* uri = predicate->term->value.uri;
+  raptor_abbrev_node** next = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
+  int repeated = next && next[0] == predicate;
+  int is_type = raptor_uri_equals(uri, RAPTOR_RDF_type_URI(world));
+  int type = is_type && repeated ? (int)RDF_NS_Bag :
+             raptor_xmp_property_array_type(uri);
+  raptor_sequence* values;
+
+  array->items = NULL;
+  if(repeated && type < 0) {
+    raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                               "Cannot infer XMP array type for repeated property %s",
+                               raptor_uri_as_string(uri));
+    return 1;
+  }
+  if(!repeated && (type < 0 || object->term->type == RAPTOR_TERM_TYPE_BLANK))
+    return 0;
+
+  values = raptor_new_sequence(NULL, NULL);
+  if(!values)
+    return 1;
+  for(;;) {
+    if(object->term->type == RAPTOR_TERM_TYPE_BLANK) {
+      raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                                 "Unsupported XMP array value for %s",
+                                 raptor_uri_as_string(uri));
+      goto fail;
+    }
+    if(raptor_sequence_push(values, object))
+      goto fail;
+    if(!next || next[0] != predicate)
+      break;
+    object = next[1];
+    raptor_avltree_iterator_next(iter);
+    next = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
+  }
+  array->items = values;
+  array->type = (raptor_rdf_ns_term_id)type;
+  return 0;
+
+fail:
+  raptor_free_sequence(values);
+  return 1;
+}
