@@ -124,10 +124,58 @@ of some pre-processing.  This is suitable for small documents.
 
 <section id="serializer-rdfxml-xmp">
 <title>RDF/XML (XMP Profile) serializer (name <literal>rdfxml-xmp</literal>)</title>
-<para>A serializer to the Adobe XMP profile of RDF/XML suitable for
-embedding inside an external document.  Embedding means that the
-XML header is omitted, wheras for other XML serializings, it is
-always emitted.
+<para>This serializer writes an Adobe XMP packet for embedding in a
+document. It omits the XML declaration by default and writes absolute
+resource URIs because the packet omits <literal>xml:base</literal>.
+The top-level element inside <literal>rdf:RDF</literal> is an
+<literal>rdf:Description</literal>.
+</para>
+<para>An XMP packet describes a single resource. The serializer rejects
+multiple top-level subjects, including unreferenced blank nodes.
+It also rejects blank nodes that require an <literal>rdf:nodeID</literal>,
+including shared, cyclic and object-only blank nodes. The serializer
+checks these graph constraints before writing the packet header.
+</para>
+<para>The serializer collects Dublin Core <literal>dc:contributor</literal>,
+<literal>dc:language</literal>, <literal>dc:publisher</literal>,
+<literal>dc:relation</literal>, <literal>dc:subject</literal> and
+<literal>dc:type</literal> values in an <literal>rdf:Bag</literal>.
+It writes <literal>dc:title</literal>, <literal>dc:description</literal>
+and <literal>dc:rights</literal> as language alternatives in an
+<literal>rdf:Alt</literal>. An untagged literal supplied directly as a
+property value becomes the <literal>x-default</literal> alternative.
+</para>
+<para>On the top-level description the serializer collects multiple distinct
+type URIs in an <literal>rdf:Bag</literal> under <literal>rdf:type</literal>.
+For a nested structure it uses the first type URI as the element name.
+It writes one additional type as an <literal>rdf:type</literal> property
+and groups two or more additional types in a bag under that property.
+</para>
+<para>A single <literal>dc:creator</literal> or <literal>dc:date</literal>
+value produces a one-item <literal>rdf:Seq</literal>. To specify multiple
+values, supply an explicit <literal>rdf:Seq</literal> blank node with
+consecutive membership properties starting at <literal>rdf:_1</literal>.
+Separate triples using the same predicate do not specify an order.
+</para>
+<para>Explicit bags, sequences and alternatives must have a single container
+type and consecutive membership numbers. Only membership properties
+are allowed alongside the container type.
+</para>
+<para>A blank node used as the value of any Dublin Core array property
+listed above must be a container of the indicated type. For example,
+a structured blank node with a name property is rejected as a direct
+value of <literal>dc:creator</literal>. Use a name literal for one
+creator or an explicit <literal>rdf:Seq</literal> for several.
+Each member of an explicit Dublin Core language alternative must be
+a language-tagged literal. Language tags must be distinct, ignoring case, and
+<literal>x-default</literal> must come first when present.
+</para>
+<para>The serializer ignores duplicate triples. Unsupported graphs,
+conflicting language alternatives and repeated properties without a
+supported array mapping cause
+<function>raptor_serializer_serialize_end</function> to return an error.
+Property errors can be detected after writing has started. Discard
+any output on error.
 </para>
 
 </section>
