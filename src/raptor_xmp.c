@@ -24,6 +24,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef HAVE_STRINGS_H
+#include <strings.h>
+#endif
 #include "raptor2.h"
 #include "raptor_internal.h"
 
@@ -101,10 +104,15 @@ static const struct {
   raptor_rdf_ns_term_id array_type;
 } raptor_xmp_dc_arrays[] = {
   { "contributor", RDF_NS_Bag },
+  { "creator",     RDF_NS_Seq },
+  { "date",        RDF_NS_Seq },
+  { "description", RDF_NS_Alt },
   { "language",    RDF_NS_Bag },
   { "publisher",   RDF_NS_Bag },
   { "relation",    RDF_NS_Bag },
+  { "rights",      RDF_NS_Alt },
   { "subject",     RDF_NS_Bag },
+  { "title",       RDF_NS_Alt },
   { "type",        RDF_NS_Bag }
 };
 
@@ -135,6 +143,54 @@ raptor_xmp_property_array_type(raptor_uri* uri)
 }
 
 
+#define RAPTOR_XMP_DEFAULT_LANGUAGE "x-default"
+
+/* XMP language alternatives have at most one value per language.  An
+ * untagged value supplies the default, which must be written first. */
+static const unsigned char*
+raptor_xmp_language(const raptor_abbrev_node* object)
+{
+  const unsigned char* lang = object->term->value.literal.language;
+  return lang ? lang : (const unsigned char*)RAPTOR_XMP_DEFAULT_LANGUAGE;
+}
+
+
+static int
+raptor_xmp_compare_languages(const void* a, const void* b)
+{
+  const char* left = (const char*)raptor_xmp_language(*(raptor_abbrev_node* const*)a);
+  const char* right = (const char*)raptor_xmp_language(*(raptor_abbrev_node* const*)b);
+  int left_default = !raptor_strcasecmp(left, RAPTOR_XMP_DEFAULT_LANGUAGE);
+  int right_default = !raptor_strcasecmp(right, RAPTOR_XMP_DEFAULT_LANGUAGE);
+  if(left_default != right_default)
+    return right_default - left_default;
+  return raptor_strcasecmp(left, right);
+}
+
+
+/* Sort the literals in @values into the order of a language alternative
+ * array and check each language is used once.
+ */
+static int
+raptor_xmp_check_languages(raptor_world* world, raptor_sequence* values)
+{
+  const char* previous = NULL;
+  int i;
+  raptor_sequence_sort(values, raptor_xmp_compare_languages);
+  for(i = 0; i < raptor_sequence_size(values); i++) {
+    raptor_abbrev_node* object = (raptor_abbrev_node*)raptor_sequence_get_at(values, i);
+    const char* lang = (const char*)raptor_xmp_language(object);
+    if(previous && !raptor_strcasecmp(previous, lang)) {
+      raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR,
+                                 NULL, "Duplicate XMP language %s", lang);
+      return 1;
+    }
+    previous = lang;
+  }
+  return 0;
+}
+
+
 /* The caller has advanced @iter past @object. Consume the remaining
  * values for @predicate, leaving @iter at the next property or the end.
  * On success array->items is NULL for a scalar, otherwise the caller owns the
@@ -161,6 +217,12 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
                                raptor_uri_as_string(uri));
     return 1;
   }
+  if(repeated && type == RDF_NS_Seq) {
+    raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                               "Use an explicit rdf:Seq to order values of %s",
+                               raptor_uri_as_string(uri));
+    return 1;
+  }
   if(!repeated && (type < 0 || object->term->type == RAPTOR_TERM_TYPE_BLANK))
     return 0;
 
@@ -168,7 +230,10 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
   if(!values)
     return 1;
   for(;;) {
-    if(object->term->type == RAPTOR_TERM_TYPE_BLANK) {
+    raptor_term* term = object->term;
+    if(term->type == RAPTOR_TERM_TYPE_BLANK ||
+       (type == RDF_NS_Alt && (term->type != RAPTOR_TERM_TYPE_LITERAL ||
+                               term->value.literal.datatype))) {
       raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                                  "Unsupported XMP array value for %s",
                                  raptor_uri_as_string(uri));
@@ -182,6 +247,11 @@ raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate,
     raptor_avltree_iterator_next(iter);
     next = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
   }
+  if(type == RDF_NS_Alt && raptor_xmp_check_languages(world, values))
+    goto fail;
+
+  array->default_language = type == RDF_NS_Alt ?
+      (const unsigned char*)RAPTOR_XMP_DEFAULT_LANGUAGE : NULL;
   array->items = values;
   array->type = (raptor_rdf_ns_term_id)type;
   return 0;

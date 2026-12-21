@@ -1374,6 +1374,7 @@ int raptor_abbrev_subject_invalidate(raptor_abbrev_subject *subject);
 typedef struct {
   raptor_sequence* items; /* owned sequence of borrowed abbreviation nodes */
   raptor_rdf_ns_term_id type;
+  const unsigned char* default_language;
 } raptor_xmp_array;
 
 int raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects, raptor_avltree* nodes);

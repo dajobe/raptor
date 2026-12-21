@@ -84,10 +84,63 @@ check_abbrev(raptor_world* world, int* errors)
 }
 
 static int
+add(raptor_world* world, raptor_serializer* serializer, const char* predicate,
+    const char* value, const char* lang)
+{
+  return add_from(world, serializer, EX "doc", predicate, value, lang);
+}
+
+static int
 once(const char* xml, const char* part)
 {
   const char* match = strstr(xml, part);
   return match && !strstr(match + strlen(part), part);
+}
+
+static int
+check_packet(raptor_world* world, raptor_serializer* serializer,
+             raptor_uri* base)
+{
+  void* buffer = NULL;
+  const char* xml;
+  const char* def;
+  const char* en;
+  int rc;
+
+  if(raptor_serializer_start_to_string(serializer, base, &buffer, NULL))
+    return 1;
+  rc = add(world, serializer, TYPE, EX "Article", NULL);
+  rc |= add(world, serializer, TYPE, EX "Work", NULL);
+  rc |= add(world, serializer, EX "maker", EX "author", NULL);
+  rc |= add(world, serializer, DC "title", "Title", "en");
+  rc |= add(world, serializer, DC "title", "Titre", "fr");
+  rc |= add(world, serializer, DC "title", "Untitled", NULL);
+  rc |= add(world, serializer, DC "subject", "one", NULL);
+  rc |= add(world, serializer, DC "subject", "two", NULL);
+  rc |= add(world, serializer, DC "subject", "three", NULL);
+  rc |= add(world, serializer, DC "subject", "one", NULL);
+  rc |= raptor_serializer_serialize_end(serializer);
+  xml = buffer ? (const char*)buffer : "";
+  def = strstr(xml, "<rdf:li xml:lang=\"x-default\">Untitled</rdf:li>");
+  en = strstr(xml, "<rdf:li xml:lang=\"en\">Title</rdf:li>");
+  if(rc || strstr(xml, "xml:base=") || !strstr(xml, "<rdf:Description") ||
+     !once(xml, "<rdf:type") ||
+     !strstr(xml, "rdf:resource=\"" EX "Article\"") ||
+     !strstr(xml, "rdf:resource=\"" EX "Work\"") ||
+     !strstr(xml, "rdf:resource=\"" EX "author\"") ||
+     !once(xml, "<dc:subject") || !strstr(xml, "<rdf:Bag>") ||
+     !once(xml, "<rdf:li>one</rdf:li>") ||
+     !strstr(xml, "<rdf:li>two</rdf:li>") ||
+     !strstr(xml, "<rdf:li>three</rdf:li>") ||
+     !once(xml, "<dc:title") || !once(xml, "<rdf:Alt>") ||
+     !def || !en || def > en ||
+     !strstr(xml, "<rdf:li xml:lang=\"fr\">Titre</rdf:li>")) {
+    fprintf(stderr, "Unexpected XMP packet\n%s\n", xml);
+    rc = 1;
+  }
+  if(buffer)
+    raptor_free_memory(buffer);
+  return rc;
 }
 
 typedef struct {
@@ -108,6 +161,12 @@ typedef struct {
 } graph_test;
 
 static const graph_test graphs[] = {
+  { "URI language alternative",
+    { { EX "doc", DC "title", "<" EX "topic>", NULL } },
+    PROPERTY_ERROR, { "Unsupported XMP array value" } },
+  { "typed language alternative",
+    { { EX "doc", DC "title", "\"12\"^^<http://www.w3.org/2001/XMLSchema#integer>", NULL } },
+    PROPERTY_ERROR, { "Unsupported XMP array value" } },
   { "nested types",
     { { EX "doc", EX "child", "_:b", NULL },
       { "_:b", TYPE, EX "A", NULL },
@@ -126,6 +185,28 @@ static const graph_test graphs[] = {
               "rdf:datatype=\"http://www.w3.org/2001/XMLSchema#integer\">12<" } },
   { "empty graph", { { NULL, NULL, NULL, NULL } },
     PACKET, { "<?xpacket begin", "<rdf:RDF", "<?xpacket end" } },
+  { "ordered scalar creator",
+    { { EX "doc", DC "creator", "Ada", NULL } },
+    PACKET, { "<dc:creator>", "<rdf:Seq>", "<rdf:li>Ada</rdf:li>" } },
+  { "ordered scalar date",
+    { { EX "doc", DC "date", "2026-12-19", NULL } },
+    PACKET, { "<dc:date>", "<rdf:Seq>", "<rdf:li>2026-12-19</rdf:li>" } },
+  { "unordered creators",
+    { { EX "doc", DC "creator", "Ada", NULL },
+      { EX "doc", DC "creator", "Charles", NULL } },
+    PROPERTY_ERROR, { "Use an explicit rdf:Seq" } },
+  { "unordered dates",
+    { { EX "doc", DC "date", "2026-12-18", NULL },
+      { EX "doc", DC "date", "2026-12-19", NULL } },
+    PROPERTY_ERROR, { "Use an explicit rdf:Seq" } },
+  { "duplicate languages",
+    { { EX "doc", DC "title", "First", "en" },
+      { EX "doc", DC "title", "Second", "EN" } },
+    PROPERTY_ERROR, { "Duplicate XMP language" } },
+  { "conflicting defaults",
+    { { EX "doc", DC "rights", "First", NULL },
+      { EX "doc", DC "rights", "Second", "x-default" } },
+    PROPERTY_ERROR, { "Duplicate XMP language" } },
   { "multiple types on a blank root",
     { { "_:b", TYPE, EX "A", NULL },
       { "_:b", TYPE, EX "B", NULL } },
@@ -245,6 +326,9 @@ main(void)
     rc = check_abbrev(world, &errors.count);
     for(i = 0; i < COUNT(graphs); i++)
       rc |= check_graph(world, serializer, &graphs[i], &errors);
+    errors.count = 0;
+    rc |= check_packet(world, serializer, base);
+    rc |= errors.count;
   }
   if(dc)
     raptor_free_uri(dc);

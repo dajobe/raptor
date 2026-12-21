@@ -466,7 +466,7 @@ raptor_rdfxmla_emit_array(raptor_serializer* serializer,
   raptor_xml_writer_start_element(context->xml_writer, element);
   raptor_xml_writer_start_element(context->xml_writer, array);
   rc = raptor_rdfxmla_emit_list_items(serializer, values->items, depth + 2,
-                                      NULL);
+                                      values->default_language);
   raptor_xml_writer_end_element(context->xml_writer, array);
   raptor_xml_writer_end_element(context->xml_writer, element);
   raptor_free_xml_element(array);
