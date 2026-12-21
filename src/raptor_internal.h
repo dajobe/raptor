@@ -1389,7 +1389,7 @@ void raptor_avltree_check(raptor_avltree* tree);
 #endif
 
 
-raptor_qname* raptor_new_qname_from_resource(raptor_sequence* namespaces, raptor_namespace_stack* nstack, int* namespace_count, raptor_abbrev_node* node);
+raptor_qname* raptor_new_qname_from_resource(raptor_sequence* namespaces, raptor_namespace_stack* nstack, int* namespace_count, raptor_abbrev_node* node, int* unsplittable);
 
 
 /**

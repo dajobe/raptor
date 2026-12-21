@@ -179,6 +179,11 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
   else
     attr_value = raptor_uri_as_string(uri);
 
+  if(!attr_value) {
+    RAPTOR_FREE(qnamearray, attrs);
+    return 1;
+  }
+
   attrs[0] = raptor_new_qname_from_namespace_local_name(serializer->world,
                                                         context->rdf_nspace,
                                                         attr_name, 
@@ -257,8 +262,6 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   raptor_xml_writer *xml_writer = context->xml_writer;
-  raptor_qname **attrs;
-  int attrs_count;
   
   RAPTOR_DEBUG_ABBREV_NODE("Emitting literal node", node);
 
@@ -266,41 +269,25 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
     return 1;
   
   if(language || node->term->value.literal.datatype) {
-          
-    attrs_count = 0;
-    attrs = RAPTOR_CALLOC(raptor_qname**, 2, sizeof(raptor_qname*));
+    /* A literal has at most one of xml:lang and rdf:datatype. */
+    raptor_qname** attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
     if(!attrs)
       return 1;
 
-    if(language) {
-      attrs[attrs_count] = raptor_new_qname(context->nstack,
-                                            (unsigned char*)"xml:lang",
-                                            language);
-      if(!attrs[attrs_count])
-        goto attrs_oom;
-      attrs_count++;
+    if(language)
+      attrs[0] = raptor_new_qname(context->nstack,
+                                  (const unsigned char*)"xml:lang", language);
+    else
+      attrs[0] = raptor_new_qname_from_namespace_local_name(
+          serializer->world, context->rdf_nspace,
+          raptor_rdfxmla_rdf_name(RDF_NS_datatype),
+          raptor_uri_as_string(node->term->value.literal.datatype));
+    if(!attrs[0]) {
+      RAPTOR_FREE(qnamearray, attrs);
+      return 1;
     }
 
-    if(node->term->value.literal.datatype) {
-      unsigned char *datatype_value;
-      datatype_value = raptor_uri_as_string(node->term->value.literal.datatype);
-      attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world,
-                                                                      context->rdf_nspace,
-                                                                      raptor_rdfxmla_rdf_name(RDF_NS_datatype),
-                                                                      datatype_value);
-      if(!attrs[attrs_count])
-        goto attrs_oom;
-      attrs_count++;
-
-      /* SJS Note: raptor_default_uri_as_string simply returns a
-       * pointer to the string. Hope this is also true of alternate
-       * uri implementations. */
-      /* RAPTOR_FREE(char*, datatype_value); */
-
-    }
-
-    raptor_xml_element_set_attributes(element, attrs, attrs_count);
-
+    raptor_xml_element_set_attributes(element, attrs, 1);
   }
       
   raptor_xml_writer_start_element(xml_writer, element);
@@ -310,21 +297,6 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
   RAPTOR_DEBUG_ABBREV_NODE("Emitted literal node", node);
   
   return 0;
-
-  attrs_oom:
-
-  raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_FATAL, NULL,
-                   "Out of memory");
-
-  /* attrs_count has not been incremented yet
-   * and it points to the qname the allocation of which failed */
-  attrs_count--;
-  while(attrs_count>=0)
-    raptor_free_qname(attrs[attrs_count--]);
-
-  RAPTOR_FREE(qnamearray, attrs);
-
-  return 1;
 }
 
 
@@ -355,17 +327,14 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
     return 1;
   
   if(raptor_abbrev_node_can_inline(node)) {
-    raptor_abbrev_subject* blank;
-    
+    raptor_abbrev_subject* blank = raptor_abbrev_subject_find(context->blanks,
+                                                             node->term);
+    if(!blank)
+      return 1;
+
     raptor_xml_writer_start_element(context->xml_writer, element);
-    
-    blank = raptor_abbrev_subject_find(context->blanks, node->term);
-          
-    if(blank) {
-      rv = raptor_rdfxmla_emit_subject(serializer, blank, property, depth + 1);
-      raptor_abbrev_subject_invalidate(blank);
-    }
-          
+    rv = raptor_rdfxmla_emit_subject(serializer, blank, property, depth + 1);
+    raptor_abbrev_subject_invalidate(blank);
   } else {
     const unsigned char *attr_name = raptor_rdfxmla_rdf_name(RDF_NS_nodeID);
     unsigned char *attr_value = node->term->value.blank.string;
@@ -379,6 +348,10 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
                                                           context->rdf_nspace,
                                                           attr_name,
                                                           attr_value);
+    if(!attrs[0]) {
+      RAPTOR_FREE(qnamearray, attrs);
+      return 1;
+    }
 
     raptor_xml_element_set_attributes(element, attrs, 1);
     raptor_xml_writer_start_element(context->xml_writer, element);
@@ -519,9 +492,9 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     qname = raptor_new_qname_from_resource(context->namespaces,
                                            context->nstack,
                                            &context->namespace_count,
-                                           context->rdf_type);
+                                           context->rdf_type, NULL);
     if(!qname)
-      goto oom;
+      return 1;
       
     if(serializer->base_uri)
       base_uri = raptor_uri_copy(serializer->base_uri);
@@ -531,7 +504,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       if(base_uri)
         raptor_free_uri(base_uri);
       raptor_free_qname(qname);
-      goto oom;
+      return 1;
     }
 
     rv = raptor_rdfxmla_emit_resource_uri(serializer, element, 
@@ -543,7 +516,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
 
   iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
   if(!iter)
-    goto oom;
+    return 1;
   while(!rv) {
     raptor_uri *base_uri = NULL;
     raptor_qname *qname;
@@ -552,6 +525,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     raptor_abbrev_node* predicate;
     raptor_abbrev_node* object;
     raptor_xmp_array array = { 0 };
+    int unsplittable;
 
     nodes = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
     if(!nodes)
@@ -563,13 +537,15 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     qname = raptor_new_qname_from_resource(context->namespaces,
                                            context->nstack,
                                            &context->namespace_count,
-                                           predicate);
+                                           predicate, &unsplittable);
     if(!qname) {
-      raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                                 "Cannot split URI '%s' into an XML qname",
-                                 raptor_uri_as_string(predicate->term->value.uri));
-      if(!context->fail_on_bad_qname)
-        continue;
+      if(unsplittable) {
+        raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                                   "Cannot split URI '%s' into an XML qname",
+                                   raptor_uri_as_string(predicate->term->value.uri));
+        if(!context->fail_on_bad_qname)
+          continue;
+      }
       rv = 1;
       break;
     }
@@ -581,7 +557,8 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       if(base_uri)
         raptor_free_uri(base_uri);
       raptor_free_qname(qname);
-      goto oom;
+      rv = 1;
+      break;
     }
 
     if(context->xmp_properties)
@@ -598,17 +575,8 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     raptor_free_xml_element(element);
     
   }
-  if(iter)
-    raptor_free_avltree_iterator(iter);
-  
+  raptor_free_avltree_iterator(iter);
   return rv;
-
-  oom:
-  if(iter)
-    raptor_free_avltree_iterator(iter);
-  raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_FATAL, NULL,
-                   "Out of memory");
-  return 1;
 }
 
 
@@ -664,13 +632,16 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
     return 1;
 
   if(subject->node_type && context->write_typed_nodes) {
+    int unsplittable;
     /* if rdf:type was associated with this subject */
     qname = raptor_new_qname_from_resource(context->namespaces,
                                            context->nstack,
                                            &context->namespace_count,
-                                           subject->node_type);
+                                           subject->node_type, &unsplittable);
     
     if(!qname) {
+      if(!unsplittable)
+        return 1;
       raptor_log_error_formatted(serializer->world,
                                  RAPTOR_LOG_LEVEL_ERROR, NULL,
                                  "Cannot split URI '%s' into an XML qname",
@@ -710,16 +681,16 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
     if(context->embedded_packet) {
       /* XML rdf:about value is always "" */
       attr_value = RAPTOR_CALLOC(unsigned char*, 1, sizeof(unsigned char));
-      if(!attr_value) {
-        RAPTOR_FREE(qnamearray, attrs);
-        goto oom;
-      }
     } else if(RAPTOR_OPTIONS_GET_NUMERIC(serializer,
                                          RAPTOR_OPTION_RELATIVE_URIS))
       attr_value = raptor_uri_to_relative_uri_string(serializer->base_uri,
                                                      subject_term->value.uri);
     else
       attr_value = raptor_uri_to_string(subject_term->value.uri);
+    if(!attr_value) {
+      RAPTOR_FREE(qnamearray, attrs);
+      goto oom;
+    }
     
   } else if(subject_term->type == RAPTOR_TERM_TYPE_BLANK) {
     if(subject->node->count_as_subject &&
@@ -765,8 +736,6 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   oom:
   if(element)
     raptor_free_xml_element(element);
-  raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                   "Out of memory");
   return 1;
 }
 
@@ -1232,7 +1201,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
                                                      raptor_rdfxmla_rdf_name(RDF_NS_RDF),
                                                      NULL);
   if(!qname)
-    goto oom;
+    return 1;
   base_uri = serializer->base_uri;
   if(base_uri)
     base_uri = raptor_uri_copy(base_uri);
@@ -1241,7 +1210,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
     if(base_uri)
       raptor_free_uri(base_uri);
     raptor_free_qname(qname);
-    goto oom;
+    return 1;
   }
   
   /* NOTE: Starts at item 1 as item 0 is the element's namespace (rdf) 
@@ -1259,7 +1228,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
 
     attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
     if(!attrs)
-      goto oom;
+      return 1;
 
     base_uri_string = raptor_uri_as_string(base_uri);
     attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world,
@@ -1268,7 +1237,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
                                                                     base_uri_string);
     if(!attrs[attrs_count]) {
       RAPTOR_FREE(qnamearray, attrs);
-      goto oom;
+      return 1;
     }
     attrs_count++;
   }
@@ -1286,11 +1255,6 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
   context->written_header = 1;
 
   return 0;
-
-  oom:
-  raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                   "Out of memory");
-  return 1;
 }
   
 

@@ -575,7 +575,8 @@ raptor_print_subject(raptor_abbrev_subject* subject)
  * @namespaces: sequence of namespaces (corresponding to nstack)
  * @nstack: #raptor_namespace_stack to use/update
  * @namespace_count: size of nstack (may be modified)
- * @node: #raptor_abbrev_node to use 
+ * @node: #raptor_abbrev_node to use
+ * @unsplittable: optional output set only when the URI has no QName split
  * 
  * INTERNAL - Make an XML QName from the URI associated with the node.
  * 
@@ -585,7 +586,7 @@ raptor_qname*
 raptor_new_qname_from_resource(raptor_sequence* namespaces,
                                raptor_namespace_stack* nstack,
                                int* namespace_count,
-                               raptor_abbrev_node* node)
+                               raptor_abbrev_node* node, int* unsplittable)
 {
   unsigned char* name = NULL;  /* where to split predicate name */
   size_t name_len = 1;
@@ -597,6 +598,9 @@ raptor_new_qname_from_resource(raptor_sequence* namespaces,
   raptor_qname *qname;
   unsigned char *ns_uri_string;
   size_t ns_uri_string_len;
+
+  if(unsplittable)
+    *unsplittable = 0;
   
   if(node->term->type != RAPTOR_TERM_TYPE_URI) {
 #ifdef RAPTOR_DEBUG
@@ -622,8 +626,11 @@ raptor_new_qname_from_resource(raptor_sequence* namespaces,
     p++; name_len--;
   }
       
-  if(!name || (name == uri_string))
+  if(!name || (name == uri_string)) {
+    if(unsplittable)
+      *unsplittable = 1;
     return NULL;
+  }
 
   ns_uri_string_len = uri_len - name_len;
   ns_uri_string = RAPTOR_MALLOC(unsigned char*, ns_uri_string_len + 1);
@@ -651,6 +658,10 @@ raptor_new_qname_from_resource(raptor_sequence* namespaces,
                                 /* base */ 10, -1, '\0');
 
     ns = raptor_new_namespace_from_uri(nstack, prefix, ns_uri, 0);
+    if(!ns) {
+      raptor_free_uri(ns_uri);
+      return NULL;
+    }
 
     /* Keep the generated namespace until the document ends. */
     if(raptor_sequence_push(namespaces, ns)) {
