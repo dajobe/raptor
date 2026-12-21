@@ -101,14 +101,11 @@ static int raptor_rdfxmla_emit_resource(raptor_serializer *serializer,
 static int raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
                                        raptor_xml_element *element,
                                        raptor_abbrev_node *node,
-                                       int depth);
+                                       const unsigned char* language);
 static int raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
                                      raptor_xml_element *element,
                                      raptor_abbrev_node* node,
                                      int depth);
-static int raptor_rdfxmla_emit_subject_list_items(raptor_serializer* serializer,
-                                                  raptor_abbrev_subject* subject,
-                                                  int depth);
 static int raptor_rdfxmla_emit_subject_properties(raptor_serializer *serializer,
                                                   raptor_abbrev_subject* subject,
                                                   int depth);
@@ -134,6 +131,13 @@ static void raptor_rdfxmla_serialize_finish_factory(raptor_serializer_factory* f
 /* helper functions */
 
 
+static const unsigned char*
+raptor_rdfxmla_rdf_name(raptor_rdf_ns_term_id term)
+{
+  return (const unsigned char*)raptor_rdf_ns_terms_info[term].name;
+}
+
+
 /*
  * raptor_rdfxmla_emit_resource_uri:
  * @serializer: #raptor_serializer object
@@ -154,7 +158,7 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   raptor_xml_writer *xml_writer = context->xml_writer;
   raptor_qname **attrs;
-  unsigned char *attr_name;
+  const unsigned char *attr_name;
   unsigned char *attr_value;
   
   RAPTOR_DEBUG2("Emitting resource predicate URI %s\n",
@@ -164,7 +168,7 @@ raptor_rdfxmla_emit_resource_uri(raptor_serializer *serializer,
   if(!attrs)
     return 1;
     
-  attr_name = (unsigned char *)"resource";
+  attr_name = raptor_rdfxmla_rdf_name(RDF_NS_resource);
 
   if(!context->is_xmp &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS))
@@ -237,7 +241,7 @@ raptor_rdfxmla_emit_resource(raptor_serializer *serializer,
  * @serializer: #raptor_serializer object
  * @element: XML Element
  * @node: literal node
- * @depth: depth into tree
+ * @language: optional language tag
  * 
  * Emit a description of a literal using an XML Element
  * 
@@ -247,7 +251,7 @@ static int
 raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
                             raptor_xml_element *element,
                             raptor_abbrev_node* node,
-                            int depth)
+                            const unsigned char* language)
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   raptor_xml_writer *xml_writer = context->xml_writer;
@@ -259,17 +263,17 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
   if(node->term->type != RAPTOR_TERM_TYPE_LITERAL)
     return 1;
   
-  if(node->term->value.literal.language || node->term->value.literal.datatype) {
+  if(language || node->term->value.literal.datatype) {
           
     attrs_count = 0;
     attrs = RAPTOR_CALLOC(raptor_qname**, 2, sizeof(raptor_qname*));
     if(!attrs)
       return 1;
 
-    if(node->term->value.literal.language) {
+    if(language) {
       attrs[attrs_count] = raptor_new_qname(context->nstack,
                                             (unsigned char*)"xml:lang",
-                                            node->term->value.literal.language);
+                                            language);
       if(!attrs[attrs_count])
         goto attrs_oom;
       attrs_count++;
@@ -280,7 +284,7 @@ raptor_rdfxmla_emit_literal(raptor_serializer *serializer,
       datatype_value = raptor_uri_as_string(node->term->value.literal.datatype);
       attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world,
                                                                       context->rdf_nspace,
-                                                                      (const unsigned char*)"datatype",
+                                                                      raptor_rdfxmla_rdf_name(RDF_NS_datatype),
                                                                       datatype_value);
       if(!attrs[attrs_count])
         goto attrs_oom;
@@ -360,7 +364,7 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
     }
           
   } else {
-    unsigned char *attr_name = (unsigned char*)"nodeID";
+    const unsigned char *attr_name = raptor_rdfxmla_rdf_name(RDF_NS_nodeID);
     unsigned char *attr_value = node->term->value.blank.string;
     raptor_qname **attrs;
 
@@ -386,85 +390,60 @@ raptor_rdfxmla_emit_blank(raptor_serializer *serializer,
 }
 
 
-/*
- * raptor_rdfxmla_emit_subject_list_items:
- * @serializer: #raptor_serializer object
- * @subject: subject node
- * @depth: depth into tree
- * 
- * Emit an rdf list of items (rdf:li) about a subject node.
- * 
- * Return value: non-0 on failure
- **/
 static int
-raptor_rdfxmla_emit_subject_list_items(raptor_serializer* serializer,
-                                       raptor_abbrev_subject* subject,
-                                       int depth)
+raptor_rdfxmla_emit_object(raptor_serializer* serializer,
+                            raptor_xml_element* element,
+                            raptor_abbrev_node* object, int depth)
+{
+  switch(object->term->type) {
+    case RAPTOR_TERM_TYPE_URI:
+      return raptor_rdfxmla_emit_resource(serializer, element, object, depth);
+    case RAPTOR_TERM_TYPE_LITERAL:
+      return raptor_rdfxmla_emit_literal(serializer, element, object,
+                                        object->term->value.literal.language);
+    case RAPTOR_TERM_TYPE_BLANK:
+      return raptor_rdfxmla_emit_blank(serializer, element, object, depth);
+    case RAPTOR_TERM_TYPE_UNKNOWN:
+    default:
+      raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR,
+                                 NULL, "Triple has unsupported term type %u",
+                                 object->term->type);
+      return 1;
+  }
+}
+
+
+/* Emit rdf:li members of explicit containers and inferred arrays. */
+static int
+raptor_rdfxmla_emit_list_items(raptor_serializer* serializer,
+                               raptor_sequence* items, int depth,
+                               const unsigned char* default_language)
 {
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
-  int rv = 0;
-  int i = 0;
-  raptor_uri* base_uri = NULL;
+  int i;
 
-  RAPTOR_DEBUG_ABBREV_NODE("Emitting subject list items", subject->node);
-
-  while(!rv && i < raptor_sequence_size(subject->list_items)) {
-
-    raptor_abbrev_node* object;
-    raptor_qname *qname;
-    raptor_xml_element *element;
-    
-    object = (raptor_abbrev_node*)raptor_sequence_get_at(subject->list_items, i++);
+  for(i = 0; i < raptor_sequence_size(items); i++) {
+    raptor_abbrev_node* object = (raptor_abbrev_node*)raptor_sequence_get_at(items, i);
+    raptor_xml_element* element;
+    int rv;
     if(!object)
       continue;
-    
-    qname = raptor_new_qname_from_namespace_local_name(serializer->world,
-                                                       context->rdf_nspace,
-                                                       (unsigned char *)"li",
-                                                       NULL);
-    
-    if(serializer->base_uri)
-      base_uri = raptor_uri_copy(serializer->base_uri);
-    element = raptor_new_xml_element(qname, NULL, base_uri);
-    if(!element) {
-      raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_FATAL, NULL,
-                       "Out of memory");
-      raptor_free_qname(qname);
-      rv = 1; /* error */
-      break;
-    }
 
-    switch (object->term->type) {
-      
-      case RAPTOR_TERM_TYPE_URI:
-        rv = raptor_rdfxmla_emit_resource(serializer, element, object,
-                                          depth + 1);
-        break;
-          
-      case RAPTOR_TERM_TYPE_LITERAL:
-        rv = raptor_rdfxmla_emit_literal(serializer, element, object,
-                                         depth + 1);
-        break;
-          
-      case RAPTOR_TERM_TYPE_BLANK:
-        rv = raptor_rdfxmla_emit_blank(serializer, element, object,
-                                       depth + 1);
-        break;
+    element = raptor_new_xml_element_from_namespace_local_name(
+        context->rdf_nspace, raptor_rdfxmla_rdf_name(RDF_NS_li), NULL, NULL);
+    if(!element)
+      return 1;
 
-      case RAPTOR_TERM_TYPE_UNKNOWN:
-      default:
-        raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR,
-                                   NULL, "Triple has unsupported term type %u",
-                                   object->term->type);
-        break;
-
-    }
-    
+    if(default_language && object->term->type == RAPTOR_TERM_TYPE_LITERAL &&
+       !object->term->value.literal.language)
+      rv = raptor_rdfxmla_emit_literal(serializer, element, object, default_language);
+    else
+      rv = raptor_rdfxmla_emit_object(serializer, element, object, depth);
     raptor_free_xml_element(element);
-
+    if(rv)
+      return rv;
   }
-  
-  return rv;
+  return 0;
 }
 
 
@@ -486,13 +465,13 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
   raptor_rdfxmla_context* context = (raptor_rdfxmla_context*)serializer->context;
   int rv = 0;
   raptor_avltree_iterator* iter = NULL;
-  raptor_term* subject_term = subject->node->term;
 
   RAPTOR_DEBUG_ABBREV_NODE("Emitting subject properties", subject->node);
 
   /* Emit any rdf:_n properties collected */
   if(raptor_sequence_size(subject->list_items) > 0) {
-    rv = raptor_rdfxmla_emit_subject_list_items(serializer, subject, depth + 1);
+    rv = raptor_rdfxmla_emit_list_items(serializer, subject->list_items,
+                                        depth + 2, NULL);
     if(rv)
       return rv;
   }
@@ -525,7 +504,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
     }
 
     rv = raptor_rdfxmla_emit_resource_uri(serializer, element, 
-                                          subject_term->value.uri,
+                                          subject->node_type->term->value.uri,
                                           depth + 1);
     raptor_free_xml_element(element);
   }
@@ -573,31 +552,7 @@ raptor_rdfxmla_emit_subject_properties(raptor_serializer* serializer,
       goto oom;
     }
 
-    switch (object->term->type) {
-      
-      case RAPTOR_TERM_TYPE_URI:
-        rv = raptor_rdfxmla_emit_resource(serializer, element, object,
-                                          depth + 1);
-        break;
-          
-      case RAPTOR_TERM_TYPE_LITERAL:
-        rv = raptor_rdfxmla_emit_literal(serializer, element, object,
-                                         depth + 1);
-        break;
-          
-      case RAPTOR_TERM_TYPE_BLANK:
-        rv = raptor_rdfxmla_emit_blank(serializer, element, object,
-                                       depth + 1);
-        break;
-          
-      case RAPTOR_TERM_TYPE_UNKNOWN:
-      default:
-        raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR,
-                                   NULL, "Triple has unsupported term type %u",
-                                   object->term->type);
-        break;
-    }    
-
+    rv = raptor_rdfxmla_emit_object(serializer, element, object, depth + 1);
     raptor_free_xml_element(element);
     
   }
@@ -634,7 +589,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   raptor_qname *qname = NULL;    
   raptor_xml_element *element = NULL;
   raptor_qname **attrs;
-  unsigned char *attr_name;
+  const unsigned char *attr_name;
   unsigned char *attr_value;
   raptor_uri *base_uri = NULL;
   int subject_is_single_node;
@@ -678,7 +633,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   } else {
     qname = raptor_new_qname_from_namespace_local_name(serializer->world, 
                                                        context->rdf_nspace,
-                                                       (unsigned const char*)"Description",
+                                                       raptor_rdfxmla_rdf_name(RDF_NS_Description),
                                                        NULL);
     if(!qname)
       goto oom;    
@@ -703,7 +658,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
     
   /* emit the subject node */
   if(subject_term->type == RAPTOR_TERM_TYPE_URI) {
-    attr_name = (unsigned char*)"about";
+    attr_name = raptor_rdfxmla_rdf_name(RDF_NS_about);
     if(context->is_xmp) {
       /* XML rdf:about value is always "" */
       attr_value = RAPTOR_CALLOC(unsigned char*, 1, sizeof(unsigned char));
@@ -722,7 +677,7 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
     if(subject->node->count_as_subject &&
        subject->node->count_as_object &&
        !raptor_abbrev_node_can_inline(subject->node)) {
-      attr_name = (unsigned char*)"nodeID";
+      attr_name = raptor_rdfxmla_rdf_name(RDF_NS_nodeID);
       attr_value = subject_term->value.blank.string;
     }
   } 
@@ -1224,7 +1179,7 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
   
   qname = raptor_new_qname_from_namespace_local_name(serializer->world,
                                                      context->rdf_nspace,
-                                                     (const unsigned char*)"RDF",
+                                                     raptor_rdfxmla_rdf_name(RDF_NS_RDF),
                                                      NULL);
   if(!qname)
     goto oom;
