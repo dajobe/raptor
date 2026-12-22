@@ -68,6 +68,7 @@ struct raptor_xml_writer_s {
   raptor_world *world;
   
   int canonicalize;
+  int failed;
 
   int depth;
   
@@ -228,10 +229,12 @@ raptor_xml_writer_start_element_common(raptor_xml_writer* xml_writer,
     if(element->xml_language)
       nspace_max_count++;
 
-    nspace_declarations = RAPTOR_CALLOC(struct nsd*, nspace_max_count,
-                                        sizeof(struct nsd));
-    if(!nspace_declarations)
-      return 1;
+    if(nspace_max_count) {
+      nspace_declarations = RAPTOR_CALLOC(struct nsd*, nspace_max_count,
+                                          sizeof(struct nsd));
+      if(!nspace_declarations)
+        return 1;
+    }
   }
 
   if(element->name->nspace) {
@@ -493,6 +496,10 @@ raptor_new_xml_writer(raptor_world* world,
   xml_writer->nstack = nstack;
   if(!xml_writer->nstack) {
     xml_writer->nstack = raptor_new_namespaces(world, 1);
+    if(!xml_writer->nstack) {
+      RAPTOR_FREE(raptor_xml_writer, xml_writer);
+      return NULL;
+    }
     xml_writer->my_nstack = 1;
   }
 
@@ -552,6 +559,26 @@ raptor_xml_writer_write_xml_declaration(raptor_xml_writer* xml_writer)
 }
 
 
+/* The public element callbacks cannot return a status.  Keep balancing
+ * the element stack on failure and let the enclosing operation check it. */
+int
+raptor_xml_writer_failed(raptor_xml_writer* xml_writer)
+{
+  return xml_writer->failed || raptor_iostream_failed(xml_writer->iostr);
+}
+
+
+/* An element that could not be formatted is lost output.  The stream
+ * records it too, since a caller of the public writer functions can ask
+ * only the stream whether its document is complete. */
+static void
+raptor_xml_writer_set_failed(raptor_xml_writer* xml_writer)
+{
+  xml_writer->failed = 1;
+  raptor_iostream_set_failed(xml_writer->iostr);
+}
+
+
 /**
  * raptor_xml_writer_empty_element:
  * @xml_writer: XML writer object
@@ -573,7 +600,8 @@ raptor_xml_writer_empty_element(raptor_xml_writer* xml_writer,
   if(xml_writer->pending_newline || XML_WRITER_AUTO_INDENT(xml_writer))
     raptor_xml_writer_indent(xml_writer);
   
-  raptor_xml_writer_start_element_common(xml_writer, element, 1);
+  if(raptor_xml_writer_start_element_common(xml_writer, element, 1))
+    raptor_xml_writer_set_failed(xml_writer);
 
   raptor_xml_writer_end_element_common(xml_writer, element, 1);
   
@@ -604,8 +632,9 @@ raptor_xml_writer_start_element(raptor_xml_writer* xml_writer,
   if(xml_writer->pending_newline || XML_WRITER_AUTO_INDENT(xml_writer))
     raptor_xml_writer_indent(xml_writer);
   
-  raptor_xml_writer_start_element_common(xml_writer, element,
-                                         XML_WRITER_AUTO_EMPTY(xml_writer));
+  if(raptor_xml_writer_start_element_common(xml_writer, element,
+                                            XML_WRITER_AUTO_EMPTY(xml_writer)))
+    raptor_xml_writer_set_failed(xml_writer);
 
   xml_writer->depth++;
 

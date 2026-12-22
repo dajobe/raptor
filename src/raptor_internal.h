@@ -1450,6 +1450,9 @@ RAPTOR_INTERNAL_API raptor_qname* raptor_turtle_new_qname_from_uri(raptor_namesp
  */
 typedef struct raptor_json_writer_s raptor_json_writer;
 
+/* raptor_xml_writer.c */
+int raptor_xml_writer_failed(raptor_xml_writer* xml_writer);
+
 /* raptor_json_writer.c */
 raptor_json_writer* raptor_new_json_writer(raptor_world* world, raptor_uri* base_uri, raptor_iostream* iostr);
 void raptor_free_json_writer(raptor_json_writer* json_writer);

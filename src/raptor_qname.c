@@ -217,8 +217,13 @@ raptor_new_qname(raptor_namespace_stack *nstack,
    */
   if(qname->nspace && local_name_length) {
     raptor_uri *uri = raptor_namespace_get_uri(qname->nspace);
-    if(uri)
+    if(uri) {
       uri = raptor_new_uri_from_uri_local_name(qname->world, uri, new_name);
+      if(!uri) {
+        raptor_free_qname(qname);
+        return NULL;
+      }
+    }
 
     qname->uri = uri;
   }
@@ -305,8 +310,13 @@ raptor_new_qname_from_namespace_local_name(raptor_world* world,
 
   if(qname->nspace) {
     qname->uri = raptor_namespace_get_uri(qname->nspace);
-    if(qname->uri)
+    if(qname->uri) {
       qname->uri = raptor_new_uri_from_uri_local_name(qname->world, qname->uri, new_name);
+      if(!qname->uri) {
+        raptor_free_qname(qname);
+        return NULL;
+      }
+    }
   }
   
   return qname;
@@ -371,9 +381,8 @@ raptor_qname_copy(raptor_qname *qname)
 
   new_qname->nspace = qname->nspace;
 
-  new_qname->uri = raptor_namespace_get_uri(new_qname->nspace);
-  if(new_qname->uri)
-    new_qname->uri = raptor_new_uri_from_uri_local_name(qname->world, new_qname->uri, new_name);
+  if(qname->uri)
+    new_qname->uri = raptor_uri_copy(qname->uri);
   
   return new_qname;
 }

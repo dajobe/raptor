@@ -1393,6 +1393,7 @@ static const struct {
   { "world", tests_world, 1 },
   { "iostream", tests_iostream, 0 },
   { "serializer", tests_serializer, 0 },
+  { "rdfxml-serializer", tests_rdfxml_serializer, 0 },
   { NULL, NULL, 0 }
 };
 

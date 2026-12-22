@@ -236,7 +236,7 @@ raptor_xml_element_get_attributes_count(raptor_xml_element* xml_element)
  * 
  * Declare a namespace on the XML Element.
  *
- * Return value: non-0 if namespace cannot be declared 
+ * Return value: 0 on success, positive for a duplicate, negative on failure
  **/
 int
 raptor_xml_element_declare_namespace(raptor_xml_element* xml_element,
@@ -247,6 +247,8 @@ raptor_xml_element_declare_namespace(raptor_xml_element* xml_element,
 
   if(!xml_element->declared_nspaces)
     xml_element->declared_nspaces = raptor_new_sequence(NULL, NULL);
+  if(!xml_element->declared_nspaces)
+    return -1;
 
   if((ns = xml_element->name->nspace)) {
     /* Cannot have same namespace already seen */
@@ -275,9 +277,7 @@ raptor_xml_element_declare_namespace(raptor_xml_element* xml_element,
       return 1;
   }
 
-  raptor_sequence_push(xml_element->declared_nspaces, nspace);
-
-  return 0;
+  return raptor_sequence_push(xml_element->declared_nspaces, nspace) ? -1 : 0;
 }
 
 

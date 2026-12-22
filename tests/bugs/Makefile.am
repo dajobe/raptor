@@ -91,6 +91,7 @@ raptor_issue142_test_SOURCES=issue142.c issue142.h
 raptor_issue142_test_SOURCES+=issue142_world.c
 raptor_issue142_test_SOURCES+=issue142_iostream.c
 raptor_issue142_test_SOURCES+=issue142_serializer.c
+raptor_issue142_test_SOURCES+=issue142_rdfxml_serializer.c
 raptor_issue142_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue142_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup \

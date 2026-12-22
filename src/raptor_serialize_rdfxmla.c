@@ -782,7 +782,8 @@ raptor_rdfxmla_emit(raptor_serializer* serializer)
  */
 
 
-static void
+/* Return value: non-0 if either namespace could not be made */
+static int
 raptor_rdfxmla_serialize_init_nstack(raptor_serializer* serializer,
                                      raptor_namespace_stack *nstack)
 {
@@ -797,6 +798,8 @@ raptor_rdfxmla_serialize_init_nstack(raptor_serializer* serializer,
                                              (const unsigned char*)"rdf",
                                              raptor_rdf_namespace_uri,
                                              context->starting_depth);
+
+  return !context->xml_nspace || !context->rdf_nspace;
 }
 
 
@@ -976,7 +979,10 @@ raptor_rdfxmla_serialize_declare_namespace_from_namespace(raptor_serializer* ser
   if(!nspace)
     return 1;
   
-  raptor_sequence_push(context->namespaces, nspace);
+  if(raptor_sequence_push(context->namespaces, nspace)) {
+    raptor_free_namespace(nspace);
+    return 1;
+  }
   return 0;
 }
 
@@ -994,6 +1000,8 @@ raptor_rdfxmla_serialize_declare_namespace(raptor_serializer* serializer,
   ns = raptor_new_namespace_from_uri(context->nstack, prefix, uri, 
                                      context->starting_depth +
                                        RDFXMLA_NAMESPACE_DEPTH);
+  if(!ns)
+    return 1;
 
   rc = raptor_rdfxmla_serialize_declare_namespace_from_namespace(serializer,
                                                                  ns);
@@ -1057,17 +1065,18 @@ raptor_rdfxmla_serialize_set_xml_writer(raptor_serializer* serializer,
 
   if(context->xml_nspace)
     raptor_free_namespace(context->xml_nspace);
+  context->xml_nspace = NULL;
   if(context->rdf_nspace)
     raptor_free_namespace(context->rdf_nspace);
+  context->rdf_nspace = NULL;
   /* always free raptor_namespace* before stack */
   if(context->nstack)
     raptor_free_namespaces(context->nstack);
 
   context->nstack = nstack;
   context->external_nstack = 1;
-  raptor_rdfxmla_serialize_init_nstack(serializer, context->nstack);
 
-  return 0;
+  return raptor_rdfxmla_serialize_init_nstack(serializer, context->nstack);
 }
 
 
@@ -1219,7 +1228,8 @@ raptor_rdfxmla_ensure_writen_header(raptor_serializer* serializer,
   for(i = 1; i< raptor_sequence_size(context->namespaces); i++) {
     raptor_namespace* ns;
     ns = (raptor_namespace*)raptor_sequence_get_at(context->namespaces, i);
-    raptor_xml_element_declare_namespace(context->rdf_RDF_element, ns);
+    if(raptor_xml_element_declare_namespace(context->rdf_RDF_element, ns) < 0)
+      return 1;
   }
 
   if(!context->embedded_packet && base_uri &&
@@ -1361,9 +1371,17 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
   int declared_namespaces = raptor_sequence_size(context->namespaces);
 
   if(xml_writer) {
-    if(context->xmp_properties)
-      rv = raptor_xmp_check_graph(serializer->world, context->subjects,
-                                  context->nodes);
+    if(context->xmp_properties) {
+      /* A packet is written whole or not at all.  A graph that lost a
+       * statement is not checked: what the check finds wrong with it
+       * is the missing statement, and it would be reported as a fault
+       * of the graph that the application gave. */
+      if(serializer->failed)
+        rv = 1;
+      else
+        rv = raptor_xmp_check_graph(serializer->world, context->subjects,
+                                    context->nodes);
+    }
     if(!rv)
       rv = raptor_rdfxmla_ensure_writen_header(serializer, context);
     if(!rv) {
@@ -1387,8 +1405,11 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
     raptor_xml_writer_raw(xml_writer, 
                           (const unsigned char*)"</x:xmpmeta>\n<?xpacket end='r'?>\n");
 
-  if(xml_writer)
+  if(xml_writer) {
     raptor_xml_writer_flush(xml_writer);
+    if(raptor_xml_writer_failed(xml_writer))
+      rv = 1;
+  }
 
   /* Emission appends generated namespaces after rdf and user bindings. */
   while(raptor_sequence_size(context->namespaces) > declared_namespaces) {

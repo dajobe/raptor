@@ -193,7 +193,10 @@ raptor_rdfxml_serialize_declare_namespace_from_namespace(raptor_serializer* seri
   if(!nspace)
     return 1;
 
-  raptor_sequence_push(context->namespaces, nspace);
+  if(raptor_sequence_push(context->namespaces, nspace)) {
+    raptor_free_namespace(nspace);
+    return 1;
+  }
   return 0;
 }
 
@@ -210,6 +213,8 @@ raptor_rdfxml_serialize_declare_namespace(raptor_serializer* serializer,
 
   ns = raptor_new_namespace_from_uri(context->nstack, prefix, uri,
                                      RDFXML_NAMESPACE_DEPTH);
+  if(!ns)
+    return 1;
 
   rc = raptor_rdfxml_serialize_declare_namespace_from_namespace(serializer,
                                                                  ns);
@@ -266,9 +271,7 @@ raptor_rdfxml_ensure_writen_header(raptor_serializer* serializer,
   int rc = 1;
 
   if(context->written_header)
-    return 0;
-
-  context->written_header = 1;
+    return raptor_xml_writer_failed(context->xml_writer);
 
   xml_writer = context->xml_writer;
 
@@ -316,9 +319,14 @@ raptor_rdfxml_ensure_writen_header(raptor_serializer* serializer,
   raptor_xml_writer_start_element(xml_writer, context->rdf_RDF_element);
   raptor_xml_writer_raw_counted(xml_writer, (const unsigned char*)"\n", 1);
 
-  rc = 0;
+  context->written_header = 1;
+  rc = raptor_xml_writer_failed(xml_writer);
 
   tidy:
+  if(!context->written_header && context->rdf_RDF_element) {
+    raptor_free_xml_element(context->rdf_RDF_element);
+    context->rdf_RDF_element = NULL;
+  }
   if(base_uri)
     raptor_free_uri(base_uri);
 
@@ -349,6 +357,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
   int attrs_count = 0;
   raptor_uri* base_uri = NULL;
   raptor_term_type object_type;
+  int description_started = 0;
   int allocated = 1;
   int object_is_parseTypeLiteral = 0;
   
@@ -365,7 +374,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
     uri_string = raptor_uri_to_counted_string(statement->predicate->value.uri,
                                               &uri_len);
     if(!uri_string)
-      goto oom;
+      goto tidy;
 
     p= uri_string;
     name_len = uri_len;
@@ -389,7 +398,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
     predicate_ns_uri = raptor_new_uri(serializer->world, uri_string);
     *name = c;
     if(!predicate_ns_uri)
-      goto oom;
+      goto tidy;
 
     predicate_ns = raptor_namespaces_find_namespace_by_uri(context->nstack,
                                                            predicate_ns_uri);
@@ -399,7 +408,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
                                                    predicate_ns_uri, 0);
       if(!predicate_ns) {
         raptor_free_uri(predicate_ns_uri);
-        goto oom;
+        goto tidy;
       }
       free_predicate_ns = 1;
     }
@@ -420,11 +429,11 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
                                                                              (unsigned const char*)"Description",
                                                                              NULL, base_uri);
   if(!rdf_Description_element)
-    goto oom;
+    goto tidy;
 
   attrs = RAPTOR_CALLOC(raptor_qname**, 3, sizeof(raptor_qname*));
   if(!attrs)
-    goto oom;
+    goto tidy;
   attrs_count = 0;
 
   /* subject */
@@ -433,7 +442,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
       attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world, context->rdf_nspace, (const unsigned char*)"nodeID",
                                                                       statement->subject->value.blank.string);
       if(!attrs[attrs_count])
-        goto oom;
+        goto tidy;
       attrs_count++;
       break;
 
@@ -443,7 +452,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
         subject_uri_string = raptor_uri_to_relative_uri_string(serializer->base_uri,
                                                                statement->subject->value.uri);
         if(!subject_uri_string)
-          goto oom;
+          goto tidy;
       } else {
         subject_uri_string = raptor_uri_as_string(statement->subject->value.uri);
         allocated = 0;
@@ -453,7 +462,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
       if(!attrs[attrs_count]) {
         if(allocated)
           RAPTOR_FREE(char*, subject_uri_string);
-        goto oom;
+        goto tidy;
       }
       attrs_count++;
 
@@ -480,18 +489,19 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
 
   raptor_xml_writer_cdata_counted(xml_writer, (const unsigned char*)"  ", 2);
   raptor_xml_writer_start_element(xml_writer, rdf_Description_element);
+  description_started = 1;
   raptor_xml_writer_cdata_counted(xml_writer, (const unsigned char*)"\n", 1);
 
 
   /* predicate */
   predicate_element = raptor_new_xml_element_from_namespace_local_name(predicate_ns, name, NULL, base_uri);
   if(!predicate_element)
-    goto oom;
+    goto tidy;
 
   /* object */
   attrs = RAPTOR_CALLOC(raptor_qname**, 3, sizeof(raptor_qname*));
   if(!attrs)
-    goto oom;
+    goto tidy;
   attrs_count = 0;
 
   object_type = statement->object->type;
@@ -508,7 +518,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
                                               (unsigned char*)"xml:lang",
                                               statement->object->value.literal.language);
         if(!attrs[attrs_count])
-          goto oom;
+          goto tidy;
         attrs_count++;
       }
       len = statement->object->value.literal.string_len;
@@ -516,7 +526,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
       if(object_is_parseTypeLiteral) {
         attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world, context->rdf_nspace, (const unsigned char*)"parseType", (const unsigned char*)"Literal");
         if(!attrs[attrs_count])
-          goto oom;
+          goto tidy;
         attrs_count++;
 
         raptor_xml_element_set_attributes(predicate_element, attrs, attrs_count);
@@ -534,7 +544,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
         if(statement->object->value.literal.datatype) {
           attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world, context->rdf_nspace, (const unsigned char*)"datatype", raptor_uri_as_string(statement->object->value.literal.datatype));
           if(!attrs[attrs_count])
-            goto oom;
+            goto tidy;
           attrs_count++;
         }
         raptor_xml_element_set_attributes(predicate_element, attrs, attrs_count);
@@ -560,7 +570,7 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
     case RAPTOR_TERM_TYPE_BLANK:
       attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world, context->rdf_nspace, (const unsigned char*)"nodeID", statement->object->value.blank.string);
       if(!attrs[attrs_count])
-        goto oom;
+        goto tidy;
       attrs_count++;
 
       raptor_xml_element_set_attributes(predicate_element, attrs, attrs_count);
@@ -581,13 +591,13 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
         object_uri_string = raptor_uri_to_string(statement->object->value.uri);
       }
       if(!object_uri_string)
-        goto oom;
+        goto tidy;
 
       attrs[attrs_count] = raptor_new_qname_from_namespace_local_name(serializer->world, context->rdf_nspace, (const unsigned char*)"resource", object_uri_string);
       RAPTOR_FREE(char*, object_uri_string);
 
       if(!attrs[attrs_count])
-        goto oom;
+        goto tidy;
 
       attrs_count++;
       raptor_xml_element_set_attributes(predicate_element, attrs, attrs_count);
@@ -609,26 +619,24 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
   raptor_xml_writer_cdata_counted(xml_writer,
                                   (const unsigned char*)"  ", 2);
 
-  rc = 0; /* success */
-  goto tidy;
-
-  oom:
-  raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_FATAL, NULL, 
-                   "Out of memory");
+  rc = raptor_xml_writer_failed(xml_writer);
 
   tidy:
-
-  if(attrs)
+  if(attrs) {
+    while(attrs_count)
+      raptor_free_qname(attrs[--attrs_count]);
     RAPTOR_FREE(qnamearray, attrs);
+  }
 
   if(predicate_element)
     raptor_free_xml_element(predicate_element);
 
-  if(rdf_Description_element) {
+  if(description_started) {
     raptor_xml_writer_end_element(xml_writer, rdf_Description_element);
     raptor_xml_writer_cdata_counted(xml_writer, (const unsigned char*)"\n", 1);
-    raptor_free_xml_element(rdf_Description_element);
   }
+  if(rdf_Description_element)
+    raptor_free_xml_element(rdf_Description_element);
 
   if(base_uri)
     raptor_free_uri(base_uri);
@@ -649,14 +657,14 @@ raptor_rdfxml_serialize_end(raptor_serializer* serializer)
 {
   raptor_rdfxml_serializer_context* context = (raptor_rdfxml_serializer_context*)serializer->context;
   raptor_xml_writer* xml_writer = context->xml_writer;
+  int rc = 0;
 
   if(xml_writer) {
     /* Make sure an empty RDF/XML document is written when 0 triples
      * were seen
      */
 
-    /* ignore ret value */
-    raptor_rdfxml_ensure_writen_header(serializer, context);
+    rc = raptor_rdfxml_ensure_writen_header(serializer, context);
 
     if(context->rdf_RDF_element) {
       raptor_xml_writer_end_element(xml_writer, context->rdf_RDF_element);
@@ -671,7 +679,7 @@ raptor_rdfxml_serialize_end(raptor_serializer* serializer)
     context->rdf_RDF_element = NULL;
   }
 
-  return 0;
+  return rc;
 }
 
 
