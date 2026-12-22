@@ -62,6 +62,28 @@ test_abbrev_end(raptor_world* world)
 }
 
 
+/* A document from a reused serializer declares its own namespaces and
+ * holds its own statements only, whatever became of the document before
+ * it.  The abbreviating serializer stores its statements until the end. */
+static const unsigned char first_graph[] =
+  "<http://example.org/s1> <http://example.org/ns#p1> \"one\" , [ <http://example.org/ns#q> 1 ] .";
+static const unsigned char second_graph[] =
+  "<http://example.org/s2> <http://example.org/ns#p2> <http://example.org/o2> .";
+
+static int
+test_reuse(raptor_world* world)
+{
+  return check_serializer_reuse(world, "rdfxml", first_graph, second_graph);
+}
+
+static int
+test_abbrev_reuse(raptor_world* world)
+{
+  return check_serializer_reuse(world, "rdfxml-abbrev", first_graph,
+                                second_graph);
+}
+
+
 /* An XMP packet has no rdf:nodeID, so the end of a document checks that
  * each blank node can be written inside the property that refers to it,
  * and reports a graph that it cannot write.  When the statement that
@@ -202,5 +224,7 @@ const issue142_test tests_rdfxml_serializer[] = {
   { "abbrev-end", test_abbrev_end },
   { "xmp-statement", test_xmp_statement },
   { "writer-stream", test_writer_stream },
+  { "reuse", test_reuse },
+  { "abbrev-reuse", test_abbrev_reuse },
   TEST_END
 };

@@ -233,8 +233,23 @@ raptor_rdfxml_serialize_start(raptor_serializer* serializer)
   raptor_option option;
   
   if(context->xml_writer) {
+    /* A new document does not continue an earlier one.  One that was
+     * started and did not end still has its root element open, and one
+     * that failed while it was written can have others, so the
+     * namespaces that those elements declared are still in scope.  The
+     * next document would then leave out their declarations. */
+    int depth = raptor_xml_writer_get_depth(context->xml_writer);
+
     raptor_free_xml_writer(context->xml_writer);
     context->xml_writer = NULL;
+
+    while(depth >= 0)
+      raptor_namespaces_end_for_depth(context->nstack, depth--);
+  }
+
+  if(context->rdf_RDF_element) {
+    raptor_free_xml_element(context->rdf_RDF_element);
+    context->rdf_RDF_element = NULL;
   }
 
   xml_writer = raptor_new_xml_writer(serializer->world, context->nstack,
