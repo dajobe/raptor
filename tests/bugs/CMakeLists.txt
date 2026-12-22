@@ -141,4 +141,92 @@ TARGET_INCLUDE_DIRECTORIES(raptor_parser_cleanup_test PRIVATE
 TARGET_LINK_LIBRARIES(raptor_parser_cleanup_test raptor2)
 ADD_TEST(bugs.parser_cleanup raptor_parser_cleanup_test)
 
+# The issue 142 tests inject faults through a linker with GNU --wrap
+# support.  Each part of the library has its tests in a file of its own.
+# Keep the wrapped functions in sync with Makefile.am.
+IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
+   AND RAPTOR_PARSER_TURTLE AND RAPTOR_PARSER_RSS
+   AND RAPTOR_SERIALIZER_RDFXML AND RAPTOR_SERIALIZER_RDFXML_ABBREV
+   AND RAPTOR_SERIALIZER_TURTLE AND RAPTOR_SERIALIZER_RSS_1_0 AND RAPTOR_SERIALIZER_ATOM)
+	INCLUDE(CheckCSourceCompiles)
+	INCLUDE(CMakePushCheckState)
+	CMAKE_PUSH_CHECK_STATE(RESET)
+	SET(CMAKE_REQUIRED_LINK_OPTIONS "-Wl,--wrap=raptor_probe")
+	CHECK_C_SOURCE_COMPILES("int raptor_probe(void);
+		int __wrap_raptor_probe(void) { return 0; }
+		int main(void) { return raptor_probe(); }" RAPTOR_HAVE_LD_WRAP)
+	CMAKE_POP_CHECK_STATE()
+	# Link-time optimization can inline a library function into its
+	# caller in the library, past the wrapper that the linker puts
+	# between the two, so the tests are left out of such a build.
+	#
+	# A configuration, whose name can be empty, is built that way when
+	# the last such option that the compiler is given turns it on, or
+	# when CMake is asked for it, where the setting of a configuration
+	# overrides the general one.
+	FUNCTION(RAPTOR_ISSUE142_CONFIG_HAS_LTO config result)
+		STRING(TOUPPER "${config}" config)
+		SET(lto FALSE)
+		SEPARATE_ARGUMENTS(args UNIX_COMMAND
+			"${CMAKE_C_COMPILER_ARG1} ${CMAKE_C_FLAGS} ${CMAKE_C_FLAGS_${config}}")
+		FOREACH(arg ${args})
+			IF(arg MATCHES "^-flto(=.*)?$")
+				SET(lto TRUE)
+			ELSEIF(arg STREQUAL "-fno-lto")
+				SET(lto FALSE)
+			ENDIF()
+		ENDFOREACH()
+		IF(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION_${config})
+			IF(CMAKE_INTERPROCEDURAL_OPTIMIZATION_${config})
+				SET(lto TRUE)
+			ENDIF()
+		ELSEIF(CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+			SET(lto TRUE)
+		ENDIF()
+		SET(${result} ${lto} PARENT_SCOPE)
+	ENDFUNCTION()
+	# A generator with several configurations has one list of tests, so
+	# any configuration it builds that is optimized so counts.
+	GET_PROPERTY(RAPTOR_ISSUE142_MULTI GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+	SET(RAPTOR_ISSUE142_LTO FALSE)
+	IF(RAPTOR_ISSUE142_MULTI)
+		FOREACH(RAPTOR_ISSUE142_CONFIG ${CMAKE_CONFIGURATION_TYPES})
+			RAPTOR_ISSUE142_CONFIG_HAS_LTO("${RAPTOR_ISSUE142_CONFIG}"
+				RAPTOR_ISSUE142_CONFIG_LTO)
+			IF(RAPTOR_ISSUE142_CONFIG_LTO)
+				SET(RAPTOR_ISSUE142_LTO TRUE)
+			ENDIF()
+		ENDFOREACH()
+	ELSE()
+		RAPTOR_ISSUE142_CONFIG_HAS_LTO("${CMAKE_BUILD_TYPE}" RAPTOR_ISSUE142_LTO)
+	ENDIF()
+	IF(RAPTOR_HAVE_LD_WRAP AND NOT RAPTOR_ISSUE142_LTO)
+		ADD_EXECUTABLE(raptor_issue142_test
+			issue142.c
+		)
+		# The build directory comes first, as it does for the library:
+		# the source directory can hold a raptor_config.h from an
+		# Autotools build of another configuration
+		TARGET_INCLUDE_DIRECTORIES(raptor_issue142_test PRIVATE
+			${CMAKE_BINARY_DIR}/src
+			${CMAKE_SOURCE_DIR}/src
+		)
+		TARGET_COMPILE_DEFINITIONS(raptor_issue142_test PRIVATE RAPTOR_INTERNAL=1)
+		TARGET_LINK_LIBRARIES(raptor_issue142_test raptor2_impl)
+		TARGET_LINK_OPTIONS(raptor_issue142_test PRIVATE
+			-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup
+			-Wl,--wrap=raptor_term_print_as_ntriples,--wrap=raptor_new_namespaces
+			-Wl,--wrap=xmlCreatePushParserCtxt,--wrap=raptor_namespace_format_as_xml
+			-Wl,--wrap=xmlNewText,--wrap=xmlParseChunk
+			-Wl,--wrap=xmlParseCtxtExternalEntity
+			-Wl,--wrap=raptor_init_parser_grddl_common
+			-Wl,--wrap=raptor_terminate_parser_grddl_common
+			-Wl,--wrap=xsltNewSecurityPrefs)
+		ADD_TEST(bugs.issue142 raptor_issue142_test)
+		# The program does not run its tests with a libxml2 that is linked
+		# statically, whose own allocations the linker wraps as well.
+		SET_TESTS_PROPERTIES(bugs.issue142 PROPERTIES SKIP_RETURN_CODE 77)
+	ENDIF()
+ENDIF()
+
 # end raptor/tests/bugs/CMakeLists.txt

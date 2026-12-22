@@ -1086,6 +1086,35 @@ AM_CONDITIONAL(RAPTOR_SERIALIZER_HTML, test $html_serializer = yes)
 AM_CONDITIONAL(RAPTOR_SERIALIZER_JSON, test $json_serializer = yes)
 AM_CONDITIONAL(RAPTOR_SERIALIZER_NQUADS, test $nquads_serializer = yes)
 
+AC_CACHE_CHECK([whether the linker supports --wrap], [raptor_cv_ld_wrap], [
+  raptor_save_LDFLAGS=$LDFLAGS
+  LDFLAGS="$LDFLAGS -Wl,--wrap=raptor_probe"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM(
+    [[int raptor_probe(void); int __wrap_raptor_probe(void) { return 0; }]],
+    [[return raptor_probe();]])],
+    [raptor_cv_ld_wrap=yes], [raptor_cv_ld_wrap=no])
+  LDFLAGS=$raptor_save_LDFLAGS
+])
+dnl Link-time optimization can inline a library function into its caller
+dnl in the library, past the wrapper that the linker puts between the two.
+dnl The last such option that the compiler is given decides.  The linker
+dnl flags are not read: they are not used to compile, and the linker has
+dnl nothing to inline in objects that were compiled without the option.
+raptor_lto=no
+for raptor_arg in $CC $CPPFLAGS $CFLAGS; do
+  case $raptor_arg in
+    -flto|-flto=*) raptor_lto=yes ;;
+    -fno-lto) raptor_lto=no ;;
+  esac
+done
+dnl Memory signing changes the allocation sizes that the test targets and
+dnl is not covered by it.
+AM_CONDITIONAL(RAPTOR_ISSUE142_TEST,
+  test "x$raptor_cv_ld_wrap" = xyes && test "x$need_libxml" = x1 &&
+  test "x$with_memory_signing" != xyes && test "x$raptor_lto" = xno &&
+  test "x$rdfxml_parser$turtle_parser$rss_parser" = xyesyesyes &&
+  test "x$rdfxml_serializer$rdfxml_abbrev_serializer$turtle_serializer$rss_1_0_serializer$atom_serializer" = xyesyesyesyesyes)
+
 AM_CONDITIONAL(RAPTOR_RSS_COMMON, test $rss_1_0_serializer = yes -o $rss_parser = yes)
 
 dnl Enable NFC code only if enabled and used (rdfxml)

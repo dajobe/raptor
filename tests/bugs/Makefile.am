@@ -20,6 +20,10 @@ TESTS += raptor_issue116_test$(EXEEXT)
 TESTS += raptor_issue117_test$(EXEEXT)
 endif
 
+if RAPTOR_ISSUE142_TEST
+TESTS += raptor_issue142_test$(EXEEXT)
+endif
+
 AM_CPPFLAGS=-I$(top_srcdir)/src
 AM_CFLAGS= -I$(top_builddir)/src @CFLAGS@ $(MEM)
 AM_LDFLAGS=$(MEM_LIBS)
@@ -79,3 +83,18 @@ raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
 raptor_turtle_streaming_test_LDADD=$(RAPTOR_IMPL_LIBS)
+
+# The issue 142 tests inject faults through a linker with GNU --wrap
+# support.  Each part of the library has its tests in a file of its own.
+# Keep the wrapped functions in sync with CMakeLists.txt.
+raptor_issue142_test_SOURCES=issue142.c issue142.h
+raptor_issue142_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue142_test_LDFLAGS=$(AM_LDFLAGS) \
+	-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup \
+	-Wl,--wrap=raptor_term_print_as_ntriples,--wrap=raptor_new_namespaces \
+	-Wl,--wrap=xmlCreatePushParserCtxt,--wrap=raptor_namespace_format_as_xml \
+	-Wl,--wrap=xmlNewText,--wrap=xmlParseChunk \
+	-Wl,--wrap=xmlParseCtxtExternalEntity \
+	-Wl,--wrap=raptor_init_parser_grddl_common \
+	-Wl,--wrap=raptor_terminate_parser_grddl_common \
+	-Wl,--wrap=xsltNewSecurityPrefs
