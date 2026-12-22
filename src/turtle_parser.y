@@ -1531,9 +1531,6 @@ static int
 raptor_turtle_parse_init(raptor_parser* rdf_parser, const char *name) {
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)rdf_parser->context;
 
-  if(raptor_namespaces_init(rdf_parser->world, &turtle_parser->namespaces, 0))
-    return 1;
-
   turtle_parser->trig = !strcmp(name, "trig");
 
   return 0;
@@ -1584,6 +1581,7 @@ raptor_turtle_parse_terminate(raptor_parser *rdf_parser) {
 
   if(turtle_parser->scanner_set) {
     turtle_lexer_lex_destroy(turtle_parser->scanner);
+    turtle_parser->scanner = NULL;
     turtle_parser->scanner_set = 0;
   }
 
@@ -1829,7 +1827,16 @@ raptor_turtle_parse_start(raptor_parser *rdf_parser)
   locator->column = -1; /* No column info */
   locator->byte = -1; /* No bytes info */
 
+  /* A previous document may have stopped in the middle of a production.
+   * Discard it without feeding EOF or emitting any more statements. */
+  raptor_turtle_parse_terminate(rdf_parser);
+  rdf_parser->emitted_default_graph = 0;
+  turtle_parser->error_count = 0;
   turtle_parser->lineno = 1;
+  turtle_parser->lineno_last_good = 0;
+
+  if(raptor_namespaces_init(rdf_parser->world, &turtle_parser->namespaces, 0))
+    return 1;
 
   /* Initialize FSP context */
   turtle_parser->fsp_ctx = fsp_create();
