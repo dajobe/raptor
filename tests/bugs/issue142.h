@@ -152,5 +152,6 @@ extern const issue142_test tests_iostream[];
 extern const issue142_test tests_serializer[];
 extern const issue142_test tests_rdfxml_serializer[];
 extern const issue142_test tests_sax2[];
+extern const issue142_test tests_rdfxml[];
 
 #endif

@@ -516,6 +516,32 @@ raptor_free_rdfxml_element(raptor_rdfxml_element *element)
 }
 
 
+/*
+ * raptor_rdfxml_fail:
+ * @rdf_parser: parser
+ *
+ * INTERNAL - Record a failure found while handling a SAX2 event.
+ *
+ * libxml can still be in the middle of a chunk at this point.  Aborting
+ * the SAX2 parse as well stops it delivering further events and from
+ * reporting XML errors for the rest of an input that is being abandoned.
+ *
+ * The SAX2 to abort is the event source.  That is this parser's own
+ * unless it is embedded, when the host's SAX2 runs the XML parser and
+ * this parser's own only holds the handlers.
+ */
+static void
+raptor_rdfxml_fail(raptor_parser* rdf_parser)
+{
+  raptor_rdfxml_parser* rdf_xml_parser;
+
+  rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
+  rdf_parser->failed = 1;
+  if(rdf_xml_parser->sax2_event_source)
+    raptor_sax2_parse_abort(rdf_xml_parser->sax2_event_source);
+}
+
+
 static void
 raptor_rdfxml_sax2_new_namespace_handler(void *user_data,
                                          raptor_namespace* nspace)
@@ -578,7 +604,7 @@ raptor_rdfxml_start_element_handler(void *user_data,
   /* Create new element structure */
   element = RAPTOR_CALLOC(raptor_rdfxml_element*, 1, sizeof(*element));
   if(!element) {
-    rdf_parser->failed = 1;
+    raptor_rdfxml_fail(rdf_parser);
     return;
   }
   element->world = rdf_parser->world;
@@ -603,7 +629,7 @@ raptor_rdfxml_start_element_handler(void *user_data,
     new_named_attrs = RAPTOR_CALLOC(raptor_qname**, ns_attributes_count, 
                                     sizeof(raptor_qname*));
     if(!new_named_attrs) {
-      rdf_parser->failed = 1;
+      raptor_rdfxml_fail(rdf_parser);
       return;
     }
 
@@ -932,8 +958,11 @@ raptor_rdfxml_comment_handler(void *user_data, raptor_xml_element* xml_element,
   element = rdf_xml_parser->current_element;
 
   if(element) {
-    if(element->child_content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL)
+    if(element->child_content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL) {
       raptor_xml_writer_comment(rdf_xml_parser->xml_writer, s);
+      if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer))
+        raptor_rdfxml_fail(rdf_parser);
+    }
   }
   
 
@@ -1005,6 +1034,51 @@ raptor_rdfxml_set_sax2_event_source(raptor_parser* parser,
 }
 
 
+/*
+ * raptor_rdfxml_clear_document:
+ * @rdf_xml_parser: RDF/XML parser context
+ *
+ * INTERNAL - Discard what the parser holds for a document.
+ *
+ * Frees the grammar's element stack, the set of IDs seen in the
+ * document, and the XML writer, stream and buffer of an XML literal
+ * that was being collected.  A document that stopped part way through
+ * leaves these behind.
+ *
+ * RDF/XML elements borrow their SAX2 elements, so this is called before
+ * the event source that owns those is reset or freed.
+ */
+static void
+raptor_rdfxml_clear_document(raptor_rdfxml_parser* rdf_xml_parser)
+{
+  raptor_rdfxml_element* element;
+
+  while((element = raptor_rdfxml_element_pop(rdf_xml_parser)))
+    raptor_free_rdfxml_element(element);
+
+  if(rdf_xml_parser->id_set) {
+    raptor_free_id_set(rdf_xml_parser->id_set);
+    rdf_xml_parser->id_set = NULL;
+  }
+
+  if(rdf_xml_parser->xml_writer) {
+    raptor_free_xml_writer(rdf_xml_parser->xml_writer);
+    rdf_xml_parser->xml_writer = NULL;
+  }
+
+  if(rdf_xml_parser->iostream) {
+    raptor_free_iostream(rdf_xml_parser->iostream);
+    rdf_xml_parser->iostream = NULL;
+  }
+
+  if(rdf_xml_parser->xml_content) {
+    RAPTOR_FREE(char*, rdf_xml_parser->xml_content);
+    rdf_xml_parser->xml_content = NULL;
+    rdf_xml_parser->xml_content_length = 0;
+  }
+}
+
+
 static int
 raptor_rdfxml_parse_start(raptor_parser* rdf_parser)
 {
@@ -1016,6 +1090,9 @@ raptor_rdfxml_parse_start(raptor_parser* rdf_parser)
   /* base URI required for RDF/XML */
   if(!uri)
     return 1;
+
+  raptor_rdfxml_clear_document(rdf_xml_parser);
+  rdf_parser->emitted_default_graph = 0;
 
   /* Optionally normalize language to lowercase
    * http://www.w3.org/TR/rdf-concepts/#dfn-language-identifier
@@ -1039,13 +1116,9 @@ raptor_rdfxml_parse_start(raptor_parser* rdf_parser)
                                rdf_parser->uri_filter_user_data);
 
   raptor_sax2_parse_start(rdf_xml_parser->sax2, uri);
+  if(rdf_xml_parser->sax2->failed)
+    return 1;
 
-  /* Delete any existing id_set */
-  if(rdf_xml_parser->id_set) {
-    raptor_free_id_set(rdf_xml_parser->id_set);
-    rdf_xml_parser->id_set = NULL;
-  }
-  
   /* Create a new id_set if needed */
   if(RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_CHECK_RDF_ID)) {
     rdf_xml_parser->id_set = raptor_new_id_set(rdf_parser->world);
@@ -1061,47 +1134,23 @@ static void
 raptor_rdfxml_parse_terminate(raptor_parser *rdf_parser) 
 {
   raptor_rdfxml_parser* rdf_xml_parser;
-  raptor_rdfxml_element* element;
   int i;
 
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
+
+  raptor_rdfxml_clear_document(rdf_xml_parser);
 
   if(rdf_xml_parser->sax2) {
     raptor_free_sax2(rdf_xml_parser->sax2);
     rdf_xml_parser->sax2 = NULL;
   }
   
-  while( (element = raptor_rdfxml_element_pop(rdf_xml_parser)) )
-    raptor_free_rdfxml_element(element);
-
-
   for(i = 0; i < RAPTOR_RDFXML_N_CONCEPTS; i++) {
     raptor_uri* concept_uri = rdf_xml_parser->concepts[i];
     if(concept_uri) {
       raptor_free_uri(concept_uri);
       rdf_xml_parser->concepts[i] = NULL;
     }
-  }
-  
-  if(rdf_xml_parser->id_set) {
-    raptor_free_id_set(rdf_xml_parser->id_set);
-    rdf_xml_parser->id_set = NULL;
-  }
-
-  if (rdf_xml_parser->xml_writer) {
-    raptor_free_xml_writer(rdf_xml_parser->xml_writer);
-    rdf_xml_parser->xml_writer = NULL;
-  }
-
-  if (rdf_xml_parser->iostream) {
-    raptor_free_iostream(rdf_xml_parser->iostream);
-    rdf_xml_parser->iostream = NULL;
-  }
-
-  if (rdf_xml_parser->xml_content) {
-    RAPTOR_FREE(char*, rdf_xml_parser->xml_content);
-    rdf_xml_parser->xml_content = NULL;
-    rdf_xml_parser->xml_content_length = 0;
   }
 }
 
@@ -1194,18 +1243,27 @@ raptor_rdfxml_parse_chunk(raptor_parser* rdf_parser,
   int rc;
   
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
+  /* A parse that failed in an earlier chunk has ended its graph.  One
+   * that was aborted since then has not, and reads no more input. */
   if(rdf_parser->failed)
-    return 1;
+    rc = 1;
+  else
+    rc = raptor_sax2_parse_chunk(rdf_xml_parser->sax2, buffer, len, is_end);
 
-  rc = raptor_sax2_parse_chunk(rdf_xml_parser->sax2, buffer, len, is_end);
+  if(rdf_parser->failed)
+    rc = 1;
 
-  if(is_end) {
+  /* A chunk that failed is the last one that delivers anything, whether
+   * the grammar or the XML parser under it failed, so the graph that the
+   * document opened ends here. */
+  if(is_end || rc) {
     if(rdf_parser->emitted_default_graph) {
       raptor_parser_end_graph(rdf_parser, NULL, 0);
       rdf_parser->emitted_default_graph--;
     }
   }
 
+  /* The handler of that mark may have aborted the parse */
   if(rdf_parser->failed)
     rc = 1;
 
@@ -1223,26 +1281,22 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
 {
   raptor_statement *statement = &rdf_parser->statement;
   raptor_term* predicate_term = NULL;
+  raptor_term* bag_predicate_term = NULL;
   int free_reified_term = 0;
   
   if(rdf_parser->failed)
     return;
 
-#ifdef RAPTOR_DEBUG_VERBOSE
-  if(!subject_term)
-    RAPTOR_FATAL1("Statement has no subject\n");
-  
-  if(!predicate_uri)
-    RAPTOR_FATAL1("Statement has no predicate\n");
-  
-  if(!object_term)
-    RAPTOR_FATAL1("Statement has no object\n");
-  
-#endif
+  if(!subject_term || !predicate_uri || !object_term) {
+    raptor_rdfxml_fail(rdf_parser);
+    return;
+  }
 
   predicate_term = raptor_new_term_from_uri(rdf_parser->world, predicate_uri);
-  if(!predicate_term)
+  if(!predicate_term) {
+    raptor_rdfxml_fail(rdf_parser);
     return;
+  }
 
   statement->subject = subject_term;
   statement->predicate = predicate_term;
@@ -1271,7 +1325,6 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
      bag_element && bag_element->bag) {
     raptor_term* bag = bag_element->bag;
     raptor_uri* bag_predicate_uri = NULL;
-    raptor_term* bag_predicate_term = NULL;
     
     statement->subject = bag;
 
@@ -1281,14 +1334,14 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
     bag_predicate_uri = raptor_new_uri_from_rdf_ordinal(rdf_parser->world,
                                                         bag_element->last_bag_ordinal);
     if(!bag_predicate_uri)
-      goto generate_tidy;
+      goto generate_fail;
 
     bag_predicate_term = raptor_new_term_from_uri(rdf_parser->world,
                                                   bag_predicate_uri);
     raptor_free_uri(bag_predicate_uri);
 
     if(!bag_predicate_term)
-      goto generate_tidy;
+      goto generate_fail;
     
     statement->predicate = bag_predicate_term;
 
@@ -1298,21 +1351,18 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
       /* reified_term is NULL so generate a bag ID */
       reified_id = raptor_world_generate_bnodeid(rdf_parser->world);
       if(!reified_id)
-        goto generate_tidy;
+        goto generate_fail;
 
       reified_term = raptor_new_term_from_blank(rdf_parser->world, reified_id);
       RAPTOR_FREE(char*, reified_id);
 
       if(!reified_term)
-        goto generate_tidy;
+        goto generate_fail;
       free_reified_term = 1;
     }
     
     statement->object = reified_term;
     (*rdf_parser->statement_handler)(rdf_parser->user_data, statement);
-
-    if(bag_predicate_term)
-      raptor_free_term(bag_predicate_term);
   }
 
 
@@ -1344,11 +1394,17 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
   statement->object = object_term;
   (*rdf_parser->statement_handler)(rdf_parser->user_data, statement);
 
+  goto generate_tidy;
+
+ generate_fail:
+  raptor_rdfxml_fail(rdf_parser);
 
  generate_tidy:
   /* Tidy up things allocated here */
   if(predicate_term)
     raptor_free_term(predicate_term);
+  if(bag_predicate_term)
+    raptor_free_term(bag_predicate_term);
   if(free_reified_term && reified_term)
     raptor_free_term(reified_term);
 }
@@ -1411,6 +1467,7 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     const unsigned char *name;
     const unsigned char *value;
     int handled = 0;
+    int nfc;
 
     if(!attr)
       continue;
@@ -1427,7 +1484,12 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     }
 
 
-    if(!raptor_unicode_check_utf8_nfc_string(value, strlen((const char*)value))) {
+    nfc = raptor_unicode_check_utf8_nfc_string(value, strlen((const char*)value));
+    if(nfc < 0) {
+      raptor_rdfxml_fail(rdf_parser);
+      return 1;
+    }
+    if(!nfc) {
       raptor_log_level l;
 
       raptor_rdfxml_update_document_locator(rdf_parser);
@@ -1455,7 +1517,10 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
                               name);
     }
 
-    if(!handled) {
+    /* An attribute named by a prefix alone has no URI to be a property.
+     * That is how the document was written, not a failure: it makes no
+     * statement and the parse goes on. */
+    if(!handled && attr->uri) {
       raptor_term* object_term;
 
       object_term = raptor_new_term_from_literal(rdf_parser->world,
@@ -1487,6 +1552,7 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     int object_is_literal;
     raptor_uri *property_uri;
     raptor_term* object_term;
+    int nfc;
       
     if(!value)
       continue;
@@ -1510,8 +1576,13 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
                               name);
     }
 
-    if(object_is_literal &&
-       !raptor_unicode_check_utf8_nfc_string(value, value_len)) {
+    nfc = object_is_literal ?
+      raptor_unicode_check_utf8_nfc_string(value, value_len) : 1;
+    if(nfc < 0) {
+      raptor_rdfxml_fail(rdf_parser);
+      return 1;
+    }
+    if(!nfc) {
       raptor_log_level l;
 
       raptor_rdfxml_update_document_locator(rdf_parser);
@@ -1860,6 +1931,10 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
 
             element->bag = raptor_new_term_from_uri(rdf_parser->world, bag_uri);
             raptor_free_uri(bag_uri);
+            if(!element->bag) {
+              RAPTOR_FREE(char*, bag_id);
+              goto oom;
+            }
 
             if(!raptor_valid_xml_ID(rdf_parser, bag_id)) {
               raptor_parser_error(rdf_parser, "Illegal rdf:bagID value '%s'", 
@@ -1961,8 +2036,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
               if(element->parent->object)
                 raptor_free_term(element->parent->object);
 
-              element->parent->object = raptor_new_term_from_blank(rdf_parser->world,
-                                                                   idList);
+              element->parent->object = raptor_term_copy(idList_term);
             } else {
               raptor_term* tail_id_term;
 
@@ -2047,6 +2121,8 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
 
       case RAPTOR_STATE_PARSETYPE_LITERAL:
         raptor_xml_writer_start_element(rdf_xml_parser->xml_writer, xml_element);
+        if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer))
+          goto oom;
         element->child_state = RAPTOR_STATE_PARSETYPE_LITERAL;
         element->child_content_type = RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL;
         
@@ -2386,7 +2462,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
   return;
 
   oom:
-  rdf_parser->failed = 1;
+  raptor_rdfxml_fail(rdf_parser);
   element->state = RAPTOR_STATE_SKIPPING;
 }
 
@@ -2403,6 +2479,7 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
   const unsigned char *el_name;
   int element_in_rdf_ns;
   raptor_uri* element_name_uri;
+  int nfc;
 
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
 
@@ -2518,6 +2595,8 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
         element->parent->content_type = RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL;
 
         raptor_xml_writer_end_element(rdf_xml_parser->xml_writer, xml_element);
+        if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer))
+          goto oom;
 
         finished = 1;
         break;
@@ -2768,8 +2847,11 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                 /* an empty stringbuffer - empty CDATA - is OK */
                 if(raptor_stringbuffer_length(xml_element->content_cdata_sb)) {
                   literal = raptor_stringbuffer_as_string(xml_element->content_cdata_sb);
-                  if(!literal)
+                  if(!literal) {
+                    if(predicate_ordinal >= 0 && predicate_uri)
+                      raptor_free_uri(predicate_uri);
                     goto oom;
+                  }
                 }
                 
                 literal_datatype = element->object_literal_datatype;
@@ -2777,9 +2859,15 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                   literal_language = (unsigned char*)raptor_sax2_inscope_xml_language(
                       rdf_xml_parser->sax2_event_source);
 
-                if(!literal_datatype && literal &&
-                   !raptor_unicode_check_utf8_nfc_string(literal,
-                                                         xml_element->content_cdata_length)) {
+                nfc = (!literal_datatype && literal) ?
+                  raptor_unicode_check_utf8_nfc_string(literal,
+                                                       xml_element->content_cdata_length) : 1;
+                if(nfc < 0) {
+                  if(predicate_ordinal >= 0 && predicate_uri)
+                    raptor_free_uri(predicate_uri);
+                  goto oom;
+                }
+                if(!nfc) {
                   raptor_log_level l;
 
                   raptor_rdfxml_update_document_locator(rdf_parser);
@@ -2791,10 +2879,20 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                                           el_name, literal);
                 }
 
-                object_term = raptor_new_term_from_literal(rdf_parser->world,
-                                                           literal,
-                                                           literal_datatype,
-                                                           literal_language);
+                if(literal_language &&
+                   strlen((const char*)literal_language) > 255) {
+                  /* A term cannot hold it.  This is a fault in the
+                   * input, unlike a term that could not be allocated,
+                   * so it has to be diagnosed. */
+                  raptor_rdfxml_update_document_locator(rdf_parser);
+                  raptor_parser_error(rdf_parser,
+                                      "Language tag exceeds 255 bytes");
+                  object_term = NULL;
+                } else
+                  object_term = raptor_new_term_from_literal(rdf_parser->world,
+                                                             literal,
+                                                             literal_datatype,
+                                                             literal_language);
               } else {
                 object_term = raptor_term_copy(element->object);
               }
@@ -2806,7 +2904,7 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                                                element->reified,
                                                element->parent);
 
-              if(predicate_ordinal >= 0)
+              if(predicate_ordinal >= 0 && predicate_uri)
                 raptor_free_uri(predicate_uri);
 
               raptor_free_term(object_term);
@@ -2824,6 +2922,8 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
               if(rdf_xml_parser->xml_writer) {
                 raptor_xml_writer_flush(rdf_xml_parser->xml_writer);
 
+                if(raptor_iostream_write_end(rdf_xml_parser->iostream))
+                  goto oom;
                 raptor_free_iostream(rdf_xml_parser->iostream);
                 rdf_xml_parser->iostream = NULL;
                 
@@ -2834,7 +2934,10 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                 length = xml_element->content_cdata_length;
               }
 
-              if(!raptor_unicode_check_utf8_nfc_string(buffer, length)) {
+              nfc = raptor_unicode_check_utf8_nfc_string(buffer, length);
+              if(nfc < 0)
+                goto oom;
+              if(!nfc) {
                 raptor_log_level l;
 
                 raptor_rdfxml_update_document_locator(rdf_parser);
@@ -2936,7 +3039,7 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
   return;
 
   oom:
-  rdf_parser->failed = 1;
+  raptor_rdfxml_fail(rdf_parser);
   element->state = RAPTOR_STATE_SKIPPING;
 }
 
@@ -3056,11 +3159,21 @@ raptor_rdfxml_cdata_grammar(raptor_parser *rdf_parser,
 #endif
   }
 
-  if(element->child_content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL)
+  if(element->child_content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL) {
+    /* Failing here, and not when the literal ends, keeps a failure in
+     * a chunk that does not reach the end tag from looking like
+     * success, or like bad XML if the input is cut short. */
     raptor_xml_writer_cdata_counted(rdf_xml_parser->xml_writer, s, len);
-  else {
-    raptor_stringbuffer_append_counted_string(xml_element->content_cdata_sb,
-                                              s, len, 1);
+    if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer)) {
+      raptor_rdfxml_fail(rdf_parser);
+      return;
+    }
+  } else {
+    if(raptor_stringbuffer_append_counted_string(xml_element->content_cdata_sb,
+                                                 s, len, 1)) {
+      raptor_rdfxml_fail(rdf_parser);
+      return;
+    }
     element->content_cdata_all_whitespace &= all_whitespace;
     
     /* adjust stored length */
@@ -3135,10 +3248,16 @@ raptor_rdfxml_record_ID(raptor_parser *rdf_parser,
   id_len = strlen((const char*)id);
 
   rc = raptor_id_set_add(rdf_xml_parser->id_set, base_uri, id, id_len);
-  if(rc < 0)
-    raptor_parser_fatal_error(rdf_parser, "Failed to record rdf:%s value '%s'",
-                              name, id);
-  else if(rc > 0)
+  if(rc < 0) {
+    /* The set takes no empty ID, which is in the document and is
+     * reported.  Anything else it could not record is a failed
+     * allocation, which is not an error in the input. */
+    if(!id_len)
+      raptor_parser_fatal_error(rdf_parser,
+                                "Failed to record rdf:%s value '%s'",
+                                name, id);
+    raptor_rdfxml_fail(rdf_parser);
+  } else if(rc > 0)
     raptor_parser_error(rdf_parser, "Duplicated rdf:%s value '%s'", name, id);
 
   return rc;
