@@ -138,10 +138,15 @@ raptor_parsers_init(raptor_world *world)
 void
 raptor_parsers_finish(raptor_world *world)
 {
-  if(world->parsers) {
-    raptor_free_sequence(world->parsers);
-    world->parsers = NULL;
-  }
+  /* raptor_parsers_init() makes the sequence first, so without one the
+   * GRDDL setup did not run either.  Its teardown cleans up libxslt for
+   * the whole process and must not run for a world that never set it
+   * up. */
+  if(!world->parsers)
+    return;
+
+  raptor_free_sequence(world->parsers);
+  world->parsers = NULL;
 #if defined(RAPTOR_PARSER_GRDDL)
   raptor_terminate_parser_grddl_common(world);
 #endif
@@ -259,7 +264,8 @@ raptor_world_get_parsers_count(raptor_world* world)
 {
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, -1);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return -1;
 
   return raptor_sequence_size(world->parsers);
 }
@@ -282,7 +288,8 @@ raptor_world_get_parser_description(raptor_world* world,
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, NULL);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
   
   factory = (raptor_parser_factory*)raptor_sequence_get_at(world->parsers,
                                                            counter);
@@ -311,7 +318,8 @@ raptor_world_is_parser_name(raptor_world* world, const char *name)
   
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, 0);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return 0;
   
   return (raptor_world_get_parser_factory(world, name) != NULL);
 }
@@ -334,7 +342,8 @@ raptor_new_parser(raptor_world* world, const char *name)
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
   
   factory = raptor_world_get_parser_factory(world, name);
   if(!factory)
@@ -406,7 +415,8 @@ raptor_new_parser_for_content(raptor_world* world,
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   name = raptor_world_guess_parser_name(world, uri, mime_type,
                                         buffer, len, identifier);
@@ -1359,7 +1369,8 @@ raptor_world_guess_parser_name(raptor_world* world,
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, NULL);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   scores = RAPTOR_CALLOC(struct syntax_score*,
                          raptor_sequence_size(world->parsers),

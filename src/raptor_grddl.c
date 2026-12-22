@@ -2153,6 +2153,8 @@ raptor_init_parser_grddl_common(raptor_world* world)
     xsltSecurityPrefsPtr raptor_xslt_sec = NULL;
 
     raptor_xslt_sec = xsltNewSecurityPrefs();
+    if(!raptor_xslt_sec)
+      return 1;
 
     /* no read from file (read from URI with scheme = file) */
     xsltSetSecurityPrefs(raptor_xslt_sec, XSLT_SECPREF_READ_FILE,

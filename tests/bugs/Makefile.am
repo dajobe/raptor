@@ -88,6 +88,7 @@ raptor_turtle_streaming_test_LDADD=$(RAPTOR_IMPL_LIBS)
 # support.  Each part of the library has its tests in a file of its own.
 # Keep the wrapped functions in sync with CMakeLists.txt.
 raptor_issue142_test_SOURCES=issue142.c issue142.h
+raptor_issue142_test_SOURCES+=issue142_world.c
 raptor_issue142_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue142_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup \

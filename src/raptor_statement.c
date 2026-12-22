@@ -59,7 +59,8 @@ raptor_new_statement(raptor_world *world)
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   statement = RAPTOR_CALLOC(raptor_statement*, 1, sizeof(*statement));
   if(!statement)

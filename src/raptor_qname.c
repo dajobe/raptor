@@ -259,7 +259,8 @@ raptor_new_qname_from_namespace_local_name(raptor_world* world,
 
   local_name_length = (unsigned int)strlen((char*)local_name);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   qname = RAPTOR_CALLOC(raptor_qname*, 1, sizeof(*qname));
   if(!qname)

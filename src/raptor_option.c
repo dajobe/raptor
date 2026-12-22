@@ -379,7 +379,8 @@ raptor_world_get_option_description(raptor_world* world,
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, NULL);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
   
   area = raptor_option_get_option_area_for_domain(domain);
   if(area == RAPTOR_OPTION_AREA_NONE)
@@ -475,7 +476,8 @@ raptor_world_get_option_from_uri(raptor_world* world, raptor_uri *uri)
   
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, (raptor_option)-1);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return option;
   
   uri_string = raptor_uri_as_string(uri);
   if(strncmp((const char*)uri_string, raptor_option_uri_prefix,

@@ -479,7 +479,8 @@ raptor_new_xml_writer(raptor_world* world,
   if(!iostr)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   xml_writer = RAPTOR_CALLOC(raptor_xml_writer*, 1, sizeof(*xml_writer));
   if(!xml_writer)

@@ -207,7 +207,8 @@ raptor_new_turtle_writer(raptor_world* world,
   if(!nstack || !iostr)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   turtle_writer = RAPTOR_CALLOC(raptor_turtle_writer*, 1,
                                 sizeof(*turtle_writer));

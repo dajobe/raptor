@@ -81,7 +81,8 @@ raptor_new_sax2(raptor_world *world, raptor_locator *locator,
   if(!locator)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   sax2 = RAPTOR_CALLOC(raptor_sax2*, 1, sizeof(*sax2));
   if(!sax2)

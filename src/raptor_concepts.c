@@ -183,17 +183,23 @@ raptor_concepts_finish(raptor_world* world)
     }
     if(world->terms[i])
       raptor_free_term(world->terms[i]);
+    world->terms[i] = NULL;
   }
 
   if(world->xsd_boolean_uri)
     raptor_free_uri(world->xsd_boolean_uri);
+  world->xsd_boolean_uri = NULL;
   if(world->xsd_decimal_uri)
     raptor_free_uri(world->xsd_decimal_uri);
+  world->xsd_decimal_uri = NULL;
   if(world->xsd_double_uri)
     raptor_free_uri(world->xsd_double_uri);
+  world->xsd_double_uri = NULL;
   if(world->xsd_integer_uri)
     raptor_free_uri(world->xsd_integer_uri);
+  world->xsd_integer_uri = NULL;
 
   if(world->xsd_namespace_uri)
     raptor_free_uri(world->xsd_namespace_uri);
+  world->xsd_namespace_uri = NULL;
 }

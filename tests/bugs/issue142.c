@@ -1390,6 +1390,7 @@ static const struct {
   const issue142_test* tests;
   int own_world;
 } suites[] = {
+  { "world", tests_world, 1 },
   { NULL, NULL, 0 }
 };
 

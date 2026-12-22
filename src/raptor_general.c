@@ -184,35 +184,53 @@ raptor_world_open(raptor_world* world)
 
   rc = raptor_uri_init(world);
   if(rc)
-    return rc;
+    goto failed;
 
   rc = raptor_concepts_init(world);
   if(rc)
-    return rc;
+    goto finish_concepts;
 
   rc = raptor_parsers_init(world);
   if(rc)
-    return rc;
+    goto finish_parsers;
 
   rc = raptor_serializers_init(world);
   if(rc)
-    return rc;
+    goto finish_serializers;
 
   rc = raptor_sax2_init(world);
   if(rc)
-    return rc;
+    goto finish_sax2;
 
-  rc = raptor_www_init(world); 
+  rc = raptor_www_init(world);
   if(rc)
-    return rc;
+    goto finish_sax2;
 
 #ifdef RAPTOR_XML_LIBXML
   rc = raptor_libxml_init(world);
-  if(rc)
-    return rc;
+  if(rc) {
+    raptor_libxml_finish(world);
+    raptor_www_finish(world);
+    goto finish_sax2;
+  }
 #endif
-  
+
   return 0;
+
+  /* Constructors call world_open recursively.  Keep opened set until
+   * partial state has been released, then allow a fresh attempt. */
+  finish_sax2:
+  raptor_sax2_finish(world);
+  finish_serializers:
+  raptor_serializers_finish(world);
+  finish_parsers:
+  raptor_parsers_finish(world);
+  finish_concepts:
+  raptor_concepts_finish(world);
+  raptor_uri_finish(world);
+  failed:
+  world->opened = 0;
+  return rc;
 }
 
 
@@ -233,17 +251,15 @@ raptor_free_world(raptor_world* world)
   if(world->default_generate_bnodeid_handler_prefix)
     RAPTOR_FREE(char*, world->default_generate_bnodeid_handler_prefix);
 
+  if(world->opened) {
 #ifdef RAPTOR_XML_LIBXML
-  raptor_libxml_finish(world);
+    raptor_libxml_finish(world);
 #endif
-
-  raptor_www_finish(world);
-
-  raptor_sax2_finish(world);
-
-  raptor_serializers_finish(world);
-
-  raptor_parsers_finish(world);
+    raptor_www_finish(world);
+    raptor_sax2_finish(world);
+    raptor_serializers_finish(world);
+    raptor_parsers_finish(world);
+  }
 
   raptor_concepts_finish(world);
 
@@ -726,6 +742,8 @@ raptor_sign_malloc(size_t size)
   size += sizeof(int);
   
   p = (int*)malloc(size);
+  if(!p)
+    return NULL;
   *p++ = RAPTOR_SIGN_KEY;
   return p;
 }
@@ -739,6 +757,8 @@ raptor_sign_calloc(size_t nmemb, size_t size)
   size = nmemb*size + sizeof(int);
   
   p = (int*)calloc(1, size);
+  if(!p)
+    return NULL;
   *p++ = RAPTOR_SIGN_KEY;
   return p;
 }
@@ -759,7 +779,10 @@ raptor_sign_realloc(void *ptr, size_t size)
 
   size += sizeof(int);
   
+  /* On failure the original block is left signed and still owned */
   p = (int*)realloc(p, size);
+  if(!p)
+    return NULL;
   *p++= RAPTOR_SIGN_KEY;
   return p;
 }

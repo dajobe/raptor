@@ -618,7 +618,8 @@ raptor_xml_escape_string_any(raptor_world *world,
   
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, -1);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return -1;
 
   if(quote != '\"' && quote != '\'')
     quote='\0';
@@ -769,7 +770,8 @@ raptor_xml_escape_string(raptor_world *world,
   
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, -1);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return -1;
 
   return raptor_xml_escape_string_any(world, string, len,
                                       buffer, length,

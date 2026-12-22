@@ -63,7 +63,8 @@ raptor_new_term_from_uri(raptor_world* world, raptor_uri* uri)
   if(!uri)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   t = RAPTOR_CALLOC(raptor_term*, 1, sizeof(*t));
   if(!t)
@@ -183,7 +184,8 @@ raptor_new_term_from_counted_literal(raptor_world* world,
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   if(language && !*language)
     language = NULL;
@@ -306,7 +308,8 @@ raptor_new_term_from_literal(raptor_world* world,
   
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   if(literal)
     literal_len = strlen(RAPTOR_GOOD_CAST(const char*, literal));
@@ -351,7 +354,8 @@ raptor_new_term_from_counted_blank(raptor_world* world,
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   if (blank) {
     if(RAPTOR_SIZE_T_ADD_OVERFLOWS(length, 1))
@@ -405,7 +409,8 @@ raptor_new_term_from_blank(raptor_world* world, const unsigned char* blank)
   
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   if(blank) {
     if(*blank)
@@ -455,7 +460,8 @@ raptor_new_term_from_counted_string(raptor_world* world,
   if(length == (size_t)-1)
     return NULL;
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   /* raptor_ntriples_parse_term() decodes escapes in place, so parse a
    * private NUL-terminated copy rather than the caller's string.

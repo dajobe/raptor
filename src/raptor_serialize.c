@@ -202,7 +202,8 @@ raptor_get_serializer_factory(raptor_world* world, const char *name)
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, NULL);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   /* return 1st serializer if no particular one wanted - why? */
   if(!name) {
@@ -246,7 +247,8 @@ raptor_world_get_serializers_count(raptor_world* world)
 {
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, -1);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return -1;
 
   return raptor_sequence_size(world->serializers);
 }
@@ -269,7 +271,8 @@ raptor_world_get_serializer_description(raptor_world* world,
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, NULL);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   factory = (raptor_serializer_factory*)raptor_sequence_get_at(world->serializers,
                                                                counter);
@@ -298,7 +301,8 @@ raptor_world_is_serializer_name(raptor_world* world, const char *name)
   
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(world, raptor_world, 0);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return 0;
 
   return (raptor_get_serializer_factory(world, name) != NULL);
 }
@@ -321,7 +325,8 @@ raptor_new_serializer(raptor_world* world, const char *name)
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   factory = raptor_get_serializer_factory(world, name);
   if(!factory)

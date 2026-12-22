@@ -249,7 +249,8 @@ raptor_new_uri_from_counted_string(raptor_world* world,
   if(memchr(uri_string, '\0', length))
     return NULL;
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   if(world->uris_tree) {
     raptor_uri key; /* on stack - not allocated */
@@ -344,7 +345,8 @@ raptor_new_uri(raptor_world* world, const unsigned char *uri_string)
   if(!uri_string)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   return raptor_new_uri_from_counted_string(world, uri_string,
                                             strlen((const char*)uri_string));
@@ -380,7 +382,8 @@ raptor_new_uri_from_uri_local_name(raptor_world* world, raptor_uri *uri,
   if(!uri || !local_name)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   local_name_length = strlen((const char*)local_name);
   
@@ -436,7 +439,8 @@ raptor_new_uri_relative_to_base_counted(raptor_world* world,
   if(!uri_len)
     uri_len = strlen(RAPTOR_GOOD_CAST(const char*, uri_string));
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   /* If URI string is empty, just copy base URI */
   if(!*uri_string)
@@ -511,7 +515,8 @@ raptor_new_uri_from_id(raptor_world *world, raptor_uri *base_uri,
   if(!base_uri || !id)
     return NULL;
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG2("Using ID %s\n", id);
@@ -561,7 +566,8 @@ raptor_new_uri_for_rdf_concept(raptor_world* world, const unsigned char *name)
   if(!name)
     return NULL;
   
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   name_len = strlen((const char*)name);
   if(RAPTOR_SIZE_T_ADD_OVERFLOWS(base_uri_string_len, name_len))
@@ -1463,14 +1469,8 @@ raptor_uri_init(raptor_world* world)
   if(world->uri_interning && !world->uris_tree) {
     world->uris_tree = raptor_new_avltree((raptor_data_compare_handler)raptor_uri_compare,
                                           /* free */ NULL, 0);
-    if(!world->uris_tree) {
-#ifdef RAPTOR_DEBUG
-      RAPTOR_FATAL1("Failed to create raptor URI avltree");
-#else
-      raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                       "Failed to create raptor URI avltree");
-#endif
-    }
+    if(!world->uris_tree)
+      return 1;
     
   }
 

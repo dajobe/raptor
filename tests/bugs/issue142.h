@@ -145,4 +145,8 @@ int check_serializer_reuse(raptor_world* world, const char* name,
                            const unsigned char* first,
                            const unsigned char* second);
 
+
+/* The tests of each part of the library, one file each */
+extern const issue142_test tests_world[];
+
 #endif

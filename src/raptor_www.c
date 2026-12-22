@@ -70,7 +70,7 @@ raptor_www_init(raptor_world* world)
 #endif
   }
 
-  world->www_initialized = 1;
+  world->www_initialized = !rc;
   return rc;
 }
 
@@ -92,6 +92,7 @@ raptor_www_finish(raptor_world* world)
     curl_global_cleanup();
 #endif
   }
+  world->www_initialized = 0;
 }
 
 
@@ -116,7 +117,8 @@ raptor_new_www_with_connection(raptor_world* world, void *connection)
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   www = RAPTOR_CALLOC(raptor_www*, 1, sizeof(*www));
   if(!www)
@@ -159,7 +161,8 @@ raptor_new_www(raptor_world* world)
 {
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   return raptor_new_www_with_connection(world, NULL);
 }

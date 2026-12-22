@@ -204,7 +204,8 @@ raptor_new_namespaces(raptor_world* world, int defaults)
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
-  raptor_world_open(world);
+  if(raptor_world_open(world))
+    return NULL;
 
   nstack = RAPTOR_CALLOC(raptor_namespace_stack*, 1, sizeof(*nstack));
   if(!nstack)
