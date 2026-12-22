@@ -840,6 +840,12 @@ turtle_token_print(raptor_world* world, int token, YYSTYPE *lval)
     case BASE:
       return "BASE";
 
+    case SPARQL_PREFIX:
+      return "SPARQL_PREFIX";
+
+    case SPARQL_BASE:
+      return "SPARQL_BASE";
+
     case A:
       return "A";
 
@@ -857,6 +863,18 @@ turtle_token_print(raptor_world* world, int token, YYSTYPE *lval)
 
     case RIGHT_SQUARE:
       return "RIGHT_SQUARE";
+
+    case LEFT_ROUND:
+      return "LEFT_ROUND";
+
+    case RIGHT_ROUND:
+      return "RIGHT_ROUND";
+
+    case TRUE_TOKEN:
+      return "TRUE";
+
+    case FALSE_TOKEN:
+      return "FALSE";
 
     case HAT:
       return "HAT";
