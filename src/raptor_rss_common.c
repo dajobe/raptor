@@ -598,7 +598,7 @@ raptor_rss_item_set_uri(raptor_rss_item *item, raptor_uri* uri)
   if(item->term)
     raptor_free_term(item->term);
   item->term = raptor_new_term_from_uri(item->world, item->uri);
-  return 0;
+  return !item->term;
 }
 
 
@@ -711,6 +711,7 @@ raptor_rss_set_date_field(raptor_rss_field* field, time_t unix_time)
   
   if(raptor_rss_format_iso_date((char*)field->value, len, unix_time)) {
     RAPTOR_FREE(char*, field->value);
+    field->value = NULL;
     return 1;
   }
 
@@ -733,7 +734,7 @@ raptor_rss_field_conversion_date_uplift(raptor_rss_field* from_field,
   if(unix_time < 0)
     return 1;
 
-  return raptor_rss_set_date_field(to_field, unix_time);
+  return raptor_rss_set_date_field(to_field, unix_time) ? -1 : 0;
 #else
   return 1;
 #endif

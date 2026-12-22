@@ -1396,6 +1396,7 @@ static const struct {
   { "rdfxml-serializer", tests_rdfxml_serializer, 0 },
   { "sax2", tests_sax2, 0 },
   { "rdfxml", tests_rdfxml, 0 },
+  { "rss", tests_rss, 0 },
   { NULL, NULL, 0 }
 };
 
