@@ -95,6 +95,7 @@ typedef struct {
 
   /* non-0 if this is an atom 1.0 serializer */
   int is_atom;
+  int failed;
 
   /* 0 = none
    * 1 = existing rss:item item containg rdf/xml encoding of any extra
@@ -171,8 +172,8 @@ raptor_rss10_set_item_group(raptor_rss10_serializer_context *rss_serializer,
   gm->term = raptor_term_copy(term);
   gm->item = item;
   
-  raptor_avltree_add(rss_serializer->group_map, gm);
-  return 0;
+  return raptor_avltree_add(rss_serializer->group_map, gm);
+
 }
 
 
@@ -193,8 +194,11 @@ raptor_rss10_serialize_init(raptor_serializer* serializer, const char *name)
   rss_serializer = (raptor_rss10_serializer_context*)serializer->context;
   rss_serializer->world = serializer->world;
 
-  raptor_rss_common_init(serializer->world);
+  if(raptor_rss_common_init(serializer->world))
+    return 1;
   raptor_rss_model_init(serializer->world, &rss_serializer->model);
+  if(!RAPTOR_RSS_RSS_items_URI(&rss_serializer->model))
+    return 1;
 
   rss_serializer->triples = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement, (raptor_data_print_handler)raptor_statement_print);
 
@@ -214,7 +218,10 @@ raptor_rss10_serialize_init(raptor_serializer* serializer, const char *name)
   rss_serializer->xml_literal_dt = raptor_new_uri(serializer->world,
                                                   raptor_xml_literal_datatype_uri_string);
 
-  return 0;
+  return !rss_serializer->triples || !rss_serializer->items ||
+         !rss_serializer->enclosures || !rss_serializer->group_map ||
+         !rss_serializer->user_namespaces || !rss_serializer->nstack ||
+         !rss_serializer->xml_literal_dt;
 }
   
 
@@ -402,14 +409,16 @@ raptor_rss10_move_statements(raptor_rss10_serializer_context *rss_serializer,
      * for this item, and to the group map (blank node closure)
      */
     if(s->object->type == RAPTOR_TERM_TYPE_BLANK) {
-      raptor_rss10_set_item_group(rss_serializer, s->object, item);
+      if(raptor_rss10_set_item_group(rss_serializer, s->object, item))
+        return -1;
 
       RAPTOR_DEBUG4("Moved anonymous value property URI <%s> for typed node %u - %s\n",
                     raptor_uri_as_string(s->predicate->value.uri),
                     type, raptor_rss_items_info[type].name);
       s = (raptor_statement*)raptor_sequence_delete_at(rss_serializer->triples,
                                                        t);
-      raptor_sequence_push(item->triples, s);
+      if(raptor_sequence_push(item->triples, s))
+        return -1;
       continue;
     }
 
@@ -443,7 +452,8 @@ raptor_rss10_move_statements(raptor_rss10_serializer_context *rss_serializer,
                   type, raptor_rss_items_info[type].name);
     s = (raptor_statement*)raptor_sequence_delete_at(rss_serializer->triples,
                                                      t);
-    raptor_sequence_push(item->triples, s);
+    if(raptor_sequence_push(item->triples, s))
+      return -1;
 
   } /* end for all triples */
 
@@ -496,14 +506,15 @@ raptor_rss10_move_anonymous_statements(raptor_rss10_serializer_context *rss_seri
         /* triple matched an existing item */
         s = (raptor_statement*)raptor_sequence_delete_at(rss_serializer->triples,
                                                          t);
-        raptor_sequence_push(item->triples, s);
+        if(raptor_sequence_push(item->triples, s))
+          return 1;
 #ifdef RAPTOR_DEBUG
         moved_count++;
 #endif
 
-        if(s->object->type == RAPTOR_TERM_TYPE_BLANK)
-          raptor_rss10_set_item_group(rss_serializer, s->object, item);
-        
+        if(s->object->type == RAPTOR_TERM_TYPE_BLANK &&
+           raptor_rss10_set_item_group(rss_serializer, s->object, item))
+          return 1;
 
         handled = 1;
       }
@@ -541,13 +552,15 @@ raptor_rss10_move_leftover_statements(raptor_rss10_serializer_context *rss_seria
   size = raptor_sequence_size(rss_serializer->items);
   for(i = 0; i < size; i++) {
     item = (raptor_rss_item*)raptor_sequence_get_at(rss_serializer->items, i);
-    raptor_rss10_move_statements(rss_serializer, (raptor_rss_type)type, item);
+    if(!item || raptor_rss10_move_statements(rss_serializer, (raptor_rss_type)type, item) < 0)
+      return 1;
   }
   
   type = RAPTOR_RSS_CHANNEL;
   if(rss_model->common[type]) {
     item = rss_model->common[type];
-    raptor_rss10_move_statements(rss_serializer, (raptor_rss_type)type, item);
+    if(!item || raptor_rss10_move_statements(rss_serializer, (raptor_rss_type)type, item) < 0)
+      return 1;
   }
 
   return 0;
@@ -707,7 +720,8 @@ raptor_rss10_store_statement(raptor_rss10_serializer_context *rss_serializer,
     /* Need to handle this later so copy it */
     t = raptor_statement_copy(s);
     if(t) {
-      raptor_sequence_push(rss_serializer->triples, t);
+      if(raptor_sequence_push(rss_serializer->triples, t))
+        return 0;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
       fprintf(stderr,"Stored statement: ");
@@ -729,6 +743,7 @@ raptor_rss10_serialize_start(raptor_serializer* serializer)
   const char* rss_triples;
   
   rss_serializer = (raptor_rss10_serializer_context*)serializer->context;
+  rss_serializer->failed = 0;
 
   rss_triples = (const char*)RAPTOR_OPTIONS_GET_STRING(serializer,
                                                        RAPTOR_OPTION_RSS_TRIPLES);
@@ -799,6 +814,9 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
     /* Look for triple (? rdf:type rdf:Seq) */
     if(raptor_uri_equals(object_uri, RAPTOR_RDF_Seq_URI(serializer->world))) {
       
+      /* The last sequence of a graph is the one that is used */
+      if(rss_serializer->seq_term)
+        raptor_free_term(rss_serializer->seq_term);
       rss_serializer->seq_term = raptor_term_copy(statement->subject);
       
       handled = 1;
@@ -813,13 +831,10 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
         type = (raptor_rss_type)i;
 
 #ifdef RAPTOR_DEBUG
-        if(1) {
-          unsigned char* ts;
-          ts = raptor_term_to_string(statement->subject);
-          RAPTOR_DEBUG4("Found typed node %u - %s with term %s\n", type,
-                        raptor_rss_items_info[type].name, ts);
-          RAPTOR_FREE(char*, ts);
-        }
+        RAPTOR_DEBUG3("Found typed node %u - %s: ", type,
+                        raptor_rss_items_info[type].name);
+        raptor_term_print_as_ntriples(statement->subject, stderr);
+        fputc('\n', stderr);
 #endif
         break;
       }
@@ -828,12 +843,9 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
 
   if(type == RAPTOR_RSS_NONE) {
 #ifdef RAPTOR_DEBUG
-    if(1) {
-      unsigned char* ts;
-      ts = raptor_term_to_string(statement->object);
-      RAPTOR_DEBUG2("UNKNOWN typed node with type term %s\n", ts);
-      RAPTOR_FREE(char*, ts);
-    }
+    RAPTOR_DEBUG1("UNKNOWN typed node with type: ");
+    raptor_term_print_as_ntriples(statement->object, stderr);
+    fputc('\n', stderr);
 #endif
     goto savetriple;
   }
@@ -852,13 +864,9 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
       RAPTOR_DEBUG2("Found RSS item at entry %d in sequence of items\n", i);
     } else {
 #ifdef RAPTOR_DEBUG
-      if(1) {
-        unsigned char* ts;
-        ts = raptor_term_to_string(statement->subject);
-          
-        RAPTOR_DEBUG2("RSS item term %s is not in sequence of items\n", ts);
-        RAPTOR_FREE(char*, ts);
-      }
+      RAPTOR_DEBUG1("RSS item is not in sequence of items: ");
+      raptor_term_print_as_ntriples(statement->subject, stderr);
+      fputc('\n', stderr);
 #endif
       item = NULL;
     }
@@ -874,30 +882,28 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
       RAPTOR_DEBUG2("Found enclosure at entry %d in sequence of enclosures\n", i);
     } else {
 #ifdef RAPTOR_DEBUG
-      if(1) {
-        unsigned char* ts;
-        ts = raptor_term_to_string(statement->subject);
-        RAPTOR_DEBUG2("Add new enclosure to sequence with term %s\n", ts);
-        RAPTOR_FREE(char*, ts);
-      }
+      RAPTOR_DEBUG1("Add new enclosure to sequence: ");
+      raptor_term_print_as_ntriples(statement->subject, stderr);
+      fputc('\n', stderr);
 #endif
       
       item = raptor_new_rss_item(rss_serializer->world);
-      raptor_sequence_push(rss_serializer->enclosures, item);
+      if(!item || raptor_sequence_push(rss_serializer->enclosures, item))
+        goto fail;
     }
   } else {
     item = raptor_rss_model_add_common(rss_model, type);
+    if(!item)
+      goto fail;
   }
   
 
   if(item && statement->subject->type == RAPTOR_TERM_TYPE_URI) {
-    raptor_rss_item_set_uri(item, statement->subject->value.uri);
-    
-    /* Move any existing statements to the newly discovered item */
-    raptor_rss10_move_statements(rss_serializer, type, item);
-    
-    raptor_rss10_set_item_group(rss_serializer, item->term, item);
-    
+    if(raptor_rss_item_set_uri(item, statement->subject->value.uri) ||
+       raptor_rss10_move_statements(rss_serializer, type, item) < 0 ||
+       raptor_rss10_set_item_group(rss_serializer, item->term, item))
+      goto fail;
+
     handled = 1;
   }
 
@@ -908,14 +914,18 @@ raptor_rss10_serialize_statement(raptor_serializer* serializer,
 
     /* failed to store */
     if(!handled)
-      return 1;
+      goto fail;
   }
 
   return 0;
+
+  fail:
+  rss_serializer->failed = 1;
+  return 1;
 }
 
 
-static void
+static int
 raptor_rss10_build_items(raptor_rss10_serializer_context *rss_serializer)
 {
   raptor_rss_model* rss_model = &rss_serializer->model;
@@ -923,7 +933,7 @@ raptor_rss10_build_items(raptor_rss10_serializer_context *rss_serializer)
   int size;
   
   if(!rss_serializer->seq_term)
-    return;
+    return 0;
   
   size = raptor_sequence_size(rss_serializer->triples);
   for(i = 0; i < size; i++) {
@@ -959,38 +969,42 @@ raptor_rss10_build_items(raptor_rss10_serializer_context *rss_serializer)
         ordinal= raptor_check_ordinal(uri_str + 44);
 
 #ifdef RAPTOR_DEBUG
-      if(1) {
-        unsigned char* ts;
-        ts = raptor_term_to_string(s->object);
-        RAPTOR_DEBUG3("Found RSS 1.0 item %d with term %s\n", ordinal, ts);
-        RAPTOR_FREE(char*, ts);
-      }
+      RAPTOR_DEBUG2("Found RSS 1.0 item %d: ", ordinal);
+      raptor_term_print_as_ntriples(s->object, stderr);
+      fputc('\n', stderr);
 #endif
 
       if(ordinal >= 0) {
         raptor_rss_item *item;
         
         item = raptor_new_rss_item(rss_serializer->world);
-
-        raptor_rss_item_set_uri(item, s->object->value.uri);
-
-        raptor_sequence_set_at(rss_serializer->items, ordinal - 1, item);
+        if(!item)
+          return 1;
+        if(raptor_rss_item_set_uri(item, s->object->value.uri)) {
+          raptor_free_rss_item(item);
+          return 1;
+        }
+        if(raptor_sequence_set_at(rss_serializer->items, ordinal - 1, item))
+          return 1;
 
         raptor_sequence_set_at(rss_serializer->triples, i, NULL);
 
         /* Move any existing statements to the newly discovered item */
-        raptor_rss10_move_statements(rss_serializer, RAPTOR_RSS_ITEM, item);
+        if(raptor_rss10_move_statements(rss_serializer, RAPTOR_RSS_ITEM, item) < 0 ||
+           raptor_rss10_set_item_group(rss_serializer, item->term, item))
+          return 1;
 
-        raptor_rss10_set_item_group(rss_serializer, item->term, item);
+
       }
     }
   }
 
   rss_model->items_count = raptor_sequence_size(rss_serializer->items);
+  return 0;
 }
 
 
-static void
+static int
 raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
 {
   raptor_world* world = serializer->world;
@@ -998,7 +1012,6 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
   raptor_rss_model* rss_model;
   raptor_uri *base_uri = serializer->base_uri;
   raptor_xml_element *element;
-  raptor_qname *qname;
   int root_ns_id;
   const unsigned char *root_local_name;
   int i;
@@ -1032,6 +1045,9 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
                                                     0);
 
 
+  if(!rss_serializer->xml_nspace)
+    return 1;
+
   /* Now we have a namespace stack, declare the namespaces */
   for(i = 0; i < RAPTOR_RSS_NAMESPACES_SIZE; i++) {
     raptor_uri* uri = serializer->world->rss_namespaces_info_uris[i];
@@ -1050,6 +1066,8 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
       raptor_namespace* nspace;
       nspace = raptor_new_namespace_from_uri(rss_serializer->nstack, prefix,
                                              uri, 0);
+      if(!nspace)
+        return 1;
       rss_serializer->nspaces[i] = nspace;
 
       if(i == default_ns_id) {
@@ -1063,19 +1081,18 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
   }
 
 
-  qname = raptor_new_qname_from_namespace_local_name(serializer->world,
-                                                     rss_serializer->nspaces[root_ns_id],
-                                                     root_local_name,
-                                                     NULL);
-  if(base_uri)
-    base_uri = raptor_uri_copy(base_uri);
-
-  element = raptor_new_xml_element(qname, NULL, base_uri);
+  if(!rss_serializer->nspaces[root_ns_id] || !rss_serializer->default_nspace)
+    return 1;
+  element = raptor_new_xml_element_from_namespace_local_name(
+      rss_serializer->nspaces[root_ns_id], root_local_name, NULL, base_uri);
+  if(!element)
+    return 1;
   rss_serializer->root_element = element;
 
 
   /* Declare the namespaces on the root element */
-  raptor_xml_element_declare_namespace(element, rss_serializer->default_nspace);
+  if(raptor_xml_element_declare_namespace(element, rss_serializer->default_nspace) < 0)
+    return 1;
 
   for(i = 0; i < RAPTOR_RSS_NAMESPACES_SIZE; i++) {
     const unsigned char *prefix;
@@ -1084,8 +1101,9 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
     if(!prefix && i != default_ns_id)
       continue;
 
-    if(rss_serializer->nspaces[i])
-      raptor_xml_element_declare_namespace(element, rss_serializer->nspaces[i]);
+    if(rss_serializer->nspaces[i] &&
+       raptor_xml_element_declare_namespace(element, rss_serializer->nspaces[i]) < 0)
+      return 1;
   }
 
   size = raptor_sequence_size(rss_serializer->user_namespaces);
@@ -1097,7 +1115,8 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
     if(!nspace->prefix)
       continue;
     
-    raptor_xml_element_declare_namespace(element, nspace);
+    if(raptor_xml_element_declare_namespace(element, nspace) < 0)
+      return 1;
   }
 
 
@@ -1105,7 +1124,7 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
                                                 RAPTOR_RSS_FIELDS_SIZE,
                                                 sizeof(raptor_qname*));
   if(!world->rss_fields_info_qnames)
-    return;
+    return 1;
 
   for(i = 0; i < RAPTOR_RSS_FIELDS_SIZE; i++) {
     int n = raptor_rss_fields_info[i].nspace;
@@ -1117,14 +1136,14 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
       raptor_new_qname_from_namespace_local_name(serializer->world,
                                                  nspace, lname, NULL);
     if(!world->rss_fields_info_qnames[i])
-      return;
+      return 1;
   }
 
   world->rss_types_info_qnames = RAPTOR_CALLOC(raptor_qname**,
                                                RAPTOR_RSS_COMMON_SIZE,
                                                sizeof(raptor_qname*));
   if(!world->rss_types_info_qnames)
-    return;
+    return 1;
   for(i = 0; i < RAPTOR_RSS_COMMON_SIZE; i++) {
     int n = raptor_rss_items_info[i].nspace;
     raptor_namespace* nspace = rss_serializer->nspaces[n];
@@ -1137,7 +1156,7 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
         raptor_new_qname_from_namespace_local_name(serializer->world,
                                                    nspace, lname, NULL);
       if(!world->rss_types_info_qnames[i])
-        return;
+        return 1;
     }
   }
   
@@ -1176,6 +1195,68 @@ raptor_rss10_build_xml_names(raptor_serializer *serializer, int is_entry)
     item->node_typei = RAPTOR_RSS_ENCLOSURE;
   }
 
+  return 0;
+}
+
+
+/*
+ * raptor_rss10_new_element:
+ * @context: serializer context
+ * @name: name of the element, or NULL if it could not be made
+ * @base: base URI of the element, or NULL
+ *
+ * INTERNAL - Make an XML element from a name and base URI that it takes.
+ *
+ * As raptor_new_xml_element() with no language, except that @name and
+ * @base are taken whether or not the element is made: they belong to
+ * the element that is returned and are freed when there is none.  That
+ * includes a @name that is NULL because the caller could not make it,
+ * so a caller can make the name and the base and check this result
+ * only.  A failure is recorded in the serializer context.
+ *
+ * Return value: a new XML element or NULL on failure
+ */
+static raptor_xml_element*
+raptor_rss10_new_element(raptor_rss10_serializer_context* context,
+                         raptor_qname* name, raptor_uri* base)
+{
+  raptor_xml_element* element = name ? raptor_new_xml_element(name, NULL, base) : NULL;
+  if(!element) {
+    context->failed = 1;
+    if(name)
+      raptor_free_qname(name);
+    if(base)
+      raptor_free_uri(base);
+  }
+  return element;
+}
+
+
+/*
+ * raptor_rss10_set_attributes:
+ * @element: XML element
+ * @attrs: array of attribute qnames with values
+ * @count: length of the array
+ *
+ * INTERNAL - Set the attributes of an XML element and check them.
+ *
+ * As raptor_xml_element_set_attributes(), and reports an attribute or
+ * a value of one that is missing because it could not be allocated.
+ * The array and what is in it belong to the element in either case, so
+ * on failure the caller frees the element only.
+ *
+ * Return value: non-0 if an attribute or its value is missing
+ */
+static int
+raptor_rss10_set_attributes(raptor_xml_element* element, raptor_qname** attrs,
+                            int count)
+{
+  int i;
+  raptor_xml_element_set_attributes(element, attrs, count);
+  for(i = 0; i < count; i++)
+    if(!attrs[i] || !attrs[i]->value)
+      return 1;
+  return 0;
 }
 
 
@@ -1199,8 +1280,10 @@ raptor_rss10_emit_atom_triples_map(raptor_serializer *serializer, int is_feed,
   at_map_root_qname = raptor_new_qname_from_namespace_local_name(serializer->world, at_nspace,
                                                                  (const unsigned char*)map_element_name,  NULL);
   base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-  at_map_root_element = raptor_new_xml_element(at_map_root_qname, NULL,
+  at_map_root_element = raptor_rss10_new_element(rss_serializer, at_map_root_qname,
                                                base_uri_copy);
+  if(!at_map_root_element)
+    return;
   
   raptor_xml_writer_start_element(xml_writer, at_map_root_element);
   
@@ -1237,13 +1320,16 @@ raptor_rss10_emit_atom_triples_map(raptor_serializer *serializer, int is_feed,
                                                               map_element_name,
                                                               NULL);
     base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-    at_map_element = raptor_new_xml_element(at_map_qname, NULL, base_uri_copy);
+    at_map_element = raptor_rss10_new_element(rss_serializer, at_map_qname, base_uri_copy);
+    if(!at_map_element)
+      break;
     
     
     at_map_attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
     if(!at_map_attrs) {
       raptor_free_xml_element(at_map_element);
-      continue;
+      rss_serializer->failed = 1;
+      break;
     }
 
     ruri_string = raptor_uri_to_relative_uri_string(base_uri,
@@ -1252,7 +1338,11 @@ raptor_rss10_emit_atom_triples_map(raptor_serializer *serializer, int is_feed,
                                      (const unsigned char*)"property", 
                                      ruri_string);
     raptor_free_memory(ruri_string);
-    raptor_xml_element_set_attributes(at_map_element, at_map_attrs, 1);
+    if(raptor_rss10_set_attributes(at_map_element, at_map_attrs, 1)) {
+      raptor_free_xml_element(at_map_element);
+      rss_serializer->failed = 1;
+      break;
+    }
     
     raptor_xml_writer_start_element(xml_writer, at_map_element);
     raptor_xml_writer_cdata(xml_writer, (const unsigned char*)predicate_prefix);
@@ -1295,16 +1385,24 @@ raptor_rss10_emit_atom_feed(raptor_serializer *serializer,
                                                                (const unsigned char*)"link",
                                                                NULL);
   base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-  atom_link_element = raptor_new_xml_element(atom_link_qname, NULL,
+  atom_link_element = raptor_rss10_new_element(rss_serializer, atom_link_qname,
                                              base_uri_copy);
+  if(!atom_link_element)
+    return;
 
   atom_link_attrs = RAPTOR_CALLOC(raptor_qname**, 2, sizeof(raptor_qname*));
   if(!atom_link_attrs) {
     raptor_free_xml_element(atom_link_element);
+    rss_serializer->failed = 1;
     return;
   }
 
-  ruri_string = raptor_uri_to_relative_uri_string(base_uri, item->uri);
+  /* A channel that is a blank node has no URI.  That is not a failure:
+   * the link is written with no address. */
+  if(item->uri)
+    ruri_string = raptor_uri_to_relative_uri_string(base_uri, item->uri);
+  else
+    ruri_string = RAPTOR_CALLOC(unsigned char*, 1, 1);
 
   atom_link_attrs[0] = raptor_new_qname(rss_serializer->nstack, 
                                         (const unsigned char*)"href", 
@@ -1313,7 +1411,11 @@ raptor_rss10_emit_atom_feed(raptor_serializer *serializer,
   atom_link_attrs[1] = raptor_new_qname(rss_serializer->nstack, 
                                         (const unsigned char*)"rel", 
                                         (const unsigned char*)"self");
-  raptor_xml_element_set_attributes(atom_link_element, atom_link_attrs, 2);
+  if(raptor_rss10_set_attributes(atom_link_element, atom_link_attrs, 2)) {
+    raptor_free_xml_element(atom_link_element);
+    rss_serializer->failed = 1;
+    return;
+  }
   
   raptor_xml_writer_empty_element(xml_writer, atom_link_element);
 
@@ -1355,12 +1457,19 @@ raptor_rss10_emit_rss_items(raptor_serializer *serializer)
                                                              NULL);
   
   base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-  rdf_Seq_element = raptor_new_xml_element(rdf_Seq_qname, NULL, base_uri_copy);
+  rdf_Seq_element = raptor_rss10_new_element(rss_serializer, rdf_Seq_qname, base_uri_copy);
+  if(!rdf_Seq_element)
+    return;
   
   /* make the <rss:items><rdf:Seq><rdf:li /> .... </rdf:Seq></rss:items> */
   
   base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-  rss_items_predicate = raptor_new_xml_element(raptor_qname_copy(serializer->world->rss_fields_info_qnames[RAPTOR_RSS_FIELD_ITEMS]), NULL, base_uri_copy);
+  rss_items_predicate = raptor_rss10_new_element(rss_serializer,
+      raptor_qname_copy(serializer->world->rss_fields_info_qnames[RAPTOR_RSS_FIELD_ITEMS]), base_uri_copy);
+  if(!rss_items_predicate) {
+    raptor_free_xml_element(rdf_Seq_element);
+    return;
+  }
   
   raptor_xml_writer_start_element(xml_writer, rss_items_predicate);
   
@@ -1380,11 +1489,14 @@ raptor_rss10_emit_rss_items(raptor_serializer *serializer)
                                                               (const unsigned char*)"li",
                                                               NULL);
     base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-    rdf_li_element = raptor_new_xml_element(rdf_li_qname, NULL, base_uri_copy);
+    rdf_li_element = raptor_rss10_new_element(rss_serializer, rdf_li_qname, base_uri_copy);
+    if(!rdf_li_element)
+      break;
     attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
     if(!attrs) {
       raptor_free_xml_element(rdf_li_element);
-      continue;
+      rss_serializer->failed = 1;
+      break;
     }
 
     ruri_string = raptor_uri_to_relative_uri_string(base_uri, item_item->uri);
@@ -1393,7 +1505,11 @@ raptor_rss10_emit_rss_items(raptor_serializer *serializer)
                                                           (const unsigned char*)"resource",
                                                           ruri_string);
     raptor_free_memory(ruri_string);
-    raptor_xml_element_set_attributes(rdf_li_element, attrs, 1);
+    if(raptor_rss10_set_attributes(rdf_li_element, attrs, 1)) {
+      raptor_free_xml_element(rdf_li_element);
+      rss_serializer->failed = 1;
+      break;
+    }
     
     raptor_xml_writer_empty_element(xml_writer, rdf_li_element);
     
@@ -1475,6 +1591,7 @@ raptor_rss10_emit_rdfxml_item_triples(raptor_serializer *serializer,
       if(base_uri)
         raptor_free_uri(base_uri);
       raptor_free_qname(root_qname);
+      goto oom;
     } else
       raptor_xml_writer_start_element(xml_writer, root_element);
   }
@@ -1483,10 +1600,11 @@ raptor_rss10_emit_rdfxml_item_triples(raptor_serializer *serializer,
   if(!ser)
     goto oom;
   
-  raptor_rdfxmla_serialize_set_xml_writer(ser, xml_writer,
-                                          rss_serializer->nstack);
-  raptor_rdfxmla_serialize_set_write_rdf_RDF(ser, 0);
-  raptor_rdfxmla_serialize_set_single_node(ser, item->uri);
+  if(raptor_rdfxmla_serialize_set_xml_writer(ser, xml_writer,
+                                             rss_serializer->nstack) ||
+     raptor_rdfxmla_serialize_set_write_rdf_RDF(ser, 0) ||
+     raptor_rdfxmla_serialize_set_single_node(ser, item->uri))
+    goto oom;
   if(rss_serializer->rss_triples_mode == 2) {
     /* raptor_rdfxmla_serialize_set_write_typed_nodes(ser, 0); */
   }
@@ -1495,21 +1613,27 @@ raptor_rss10_emit_rdfxml_item_triples(raptor_serializer *serializer,
    * NOT own serializer->iostream and will not destroy it
    * when raptor_free_serializer(ser) is called.
    */
-  raptor_serializer_start_to_iostream(ser, base_uri, serializer->iostream);
+  if(raptor_serializer_start_to_iostream(ser, base_uri, serializer->iostream))
+    goto oom;
   
   for(t = 0; t < t_max_count; t++) {
     raptor_statement* s;
     s = (raptor_statement*)raptor_sequence_get_at(item->triples, t);
-    if(s)
-      raptor_serializer_serialize_statement(ser, s);
+    if(s && raptor_serializer_serialize_statement(ser, s))
+      goto oom;
+
   }
   
-  raptor_serializer_serialize_end(ser);
-  
-  if(is_atom)
-    raptor_xml_writer_end_element(xml_writer, root_element);
-  
+  if(raptor_serializer_serialize_end(ser))
+    goto oom;
+  goto tidy;
+
   oom:
+  rss_serializer->failed = 1;
+  tidy:
+  if(root_element)
+    raptor_xml_writer_end_element(xml_writer, root_element);
+
   if(ser)
     raptor_free_serializer(ser);
 
@@ -1588,11 +1712,15 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
   if(item) {
     int f;
 
-    /* atom:id is required */
+    /* atom:id is required.  A channel that is a blank node has no URI
+     * to give it. */
     f = RAPTOR_RSS_FIELD_ATOM_ID;
     if(!item->fields[f]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
-      field->uri = raptor_uri_copy(item->uri);
+      if(!field)
+        return 1;
+      if(item->uri)
+        field->uri = raptor_uri_copy(item->uri);
       raptor_rss_item_add_field(item, f, field);
     }
 
@@ -1600,7 +1728,12 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
     f = RAPTOR_RSS_FIELD_ATOM_UPDATED;
     if(!item->fields[f]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
-      raptor_rss_set_date_field(field, now);
+      if(!field)
+        return 1;
+      if(raptor_rss_set_date_field(field, now)) {
+        raptor_rss_field_free(field);
+        return 1;
+      }
       raptor_rss_item_add_field(item, f, field);
     }
 
@@ -1637,6 +1770,8 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
     /* atom:id - defaults to item URI */
     if(!item->fields[RAPTOR_RSS_FIELD_ATOM_ID]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
+      if(!field)
+        return 1;
       field->uri = raptor_uri_copy(item->uri);
       raptor_rss_item_add_field(item, RAPTOR_RSS_FIELD_ATOM_ID, field);
     }
@@ -1644,6 +1779,8 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
     /* atom:title - defaults to "untitled" */
     if(!item->fields[RAPTOR_RSS_FIELD_ATOM_TITLE]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
+      if(!field)
+        return 1;
       field->value = RAPTOR_MALLOC(unsigned char*, 9);
       if(!field->value) {
         raptor_rss_field_free(field);
@@ -1657,7 +1794,12 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
     /* atom:updated - defaults to now time */
     if(!item->fields[RAPTOR_RSS_FIELD_ATOM_UPDATED]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
-      raptor_rss_set_date_field(field, now);
+      if(!field)
+        return 1;
+      if(raptor_rss_set_date_field(field, now)) {
+        raptor_rss_field_free(field);
+        return 1;
+      }
       raptor_rss_item_add_field(item, RAPTOR_RSS_FIELD_ATOM_UPDATED, field);
     }
     
@@ -1667,6 +1809,8 @@ raptor_rss10_ensure_atom_feed_valid(raptor_rss10_serializer_context *rss_seriali
     if(!item->fields[RAPTOR_RSS_FIELD_ATOM_CONTENT] &&
        !item->fields[RAPTOR_RSS_FIELD_ATOM_LINK]) {
       raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
+      if(!field)
+        return 1;
       field->uri = raptor_uri_copy(item->uri);
       raptor_rss_item_add_field(item, RAPTOR_RSS_FIELD_ATOM_LINK, field);
     }
@@ -1751,13 +1895,16 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
     
     qname_copy = raptor_qname_copy(serializer->world->rss_types_info_qnames[item->node_typei]);
     base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-    element = raptor_new_xml_element(qname_copy, NULL, base_uri_copy);
+    element = raptor_rss10_new_element(rss_serializer, qname_copy, base_uri_copy);
+    if(!element)
+      return;
 
     if(!is_atom && item->uri) {
       unsigned char* ruri_string;
       attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
       if(!attrs) {
         raptor_free_xml_element(element);
+        rss_serializer->failed = 1;
         return;
       }
 
@@ -1767,7 +1914,11 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                             (const unsigned char*)"about",
                                                             ruri_string);
       raptor_free_memory(ruri_string);
-      raptor_xml_element_set_attributes(element, attrs, 1);
+      if(raptor_rss10_set_attributes(element, attrs, 1)) {
+        raptor_free_xml_element(element);
+        rss_serializer->failed = 1;
+        return;
+      }
     }
 
     raptor_xml_writer_start_element(xml_writer, element);
@@ -1804,6 +1955,8 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
          */
         author_item = raptor_rss_model_add_common(rss_model, 
                                                   (raptor_rss_type)typei);
+        if(!author_item)
+          goto fail;
 
         author_item->node_type = &raptor_rss_items_info[typei];
         author_item->node_typei = typei;
@@ -1814,6 +1967,8 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
          */
         author_item->term = raptor_new_term_from_blank(serializer->world,
                                                        (unsigned char*)"author");
+        if(!author_item->term)
+          goto fail;
 
 
         /* Move atom:name author field, or create a dummy one */
@@ -1823,10 +1978,12 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
           item->fields[f] = NULL;
         } else {
           field = raptor_rss_new_field(serializer->world);
+          if(!field)
+            goto fail;
           field->value = RAPTOR_MALLOC(unsigned char*, 8);
           if(!field->value) {
             raptor_rss_field_free(field);
-            return;
+            goto fail;
           }
 
           memcpy(field->value, "unknown", 8);
@@ -1866,7 +2023,10 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
         continue;
 
       base_uri_copy = base_uri ? raptor_uri_copy(base_uri) : NULL;
-      predicate = raptor_new_xml_element(raptor_qname_copy(serializer->world->rss_fields_info_qnames[f]), NULL, base_uri_copy);
+      predicate = raptor_rss10_new_element(rss_serializer,
+          raptor_qname_copy(serializer->world->rss_fields_info_qnames[f]), base_uri_copy);
+      if(!predicate)
+        goto fail;
 
       if(is_atom && field->uri) {
         unsigned char* ruri_string;
@@ -1879,6 +2039,10 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
         ruri_string = raptor_uri_to_relative_counted_uri_string(my_base_uri, 
                                                                 field->uri,
                                                                 &len);
+        if(!ruri_string) {
+          raptor_free_xml_element(predicate);
+          goto fail;
+        }
 
         if(f == RAPTOR_RSS_FIELD_ATOM_LINK &&
            !item->fields[RAPTOR_RSS_FIELD_ATOM_CONTENT]) {
@@ -1889,7 +2053,7 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
           if(!predicate_attrs) {
             raptor_free_memory(ruri_string);
             raptor_free_xml_element(predicate);
-            continue;
+            goto fail;
           }
 
           predicate_attrs[0] = raptor_new_qname_from_namespace_local_name(rss_serializer->world,
@@ -1900,7 +2064,11 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                                           NULL, 
                                                                           (const unsigned char*)"rel", 
                                                                           (const unsigned char*)"alternate");
-          raptor_xml_element_set_attributes(predicate, predicate_attrs, 2);
+          if(raptor_rss10_set_attributes(predicate, predicate_attrs, 2)) {
+            raptor_free_memory(ruri_string);
+            raptor_free_xml_element(predicate);
+            goto fail;
+          }
           raptor_xml_writer_empty_element(xml_writer, predicate);
         } else if(f == RAPTOR_RSS_FIELD_ATOM_CONTENT) {
           /* <atom:content src="{uri value}" type="{type}" /> */
@@ -1920,7 +2088,7 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
           if(!predicate_attrs) {
             raptor_free_memory(ruri_string);
             raptor_free_xml_element(predicate);
-            continue;
+            goto fail;
           }
 
           predicate_attrs[0] = raptor_new_qname_from_namespace_local_name(rss_serializer->world,
@@ -1937,7 +2105,11 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
             item->fields[RAPTOR_RSS_FIELD_AT_CONTENT_TYPE] = NULL;
           }
 
-          raptor_xml_element_set_attributes(predicate, predicate_attrs, 2);
+          if(raptor_rss10_set_attributes(predicate, predicate_attrs, 2)) {
+            raptor_free_memory(ruri_string);
+            raptor_free_xml_element(predicate);
+            goto fail;
+          }
           raptor_xml_writer_empty_element(xml_writer, predicate);
         } else {
           raptor_xml_writer_start_element(xml_writer, predicate);
@@ -1967,7 +2139,7 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
             attrs = RAPTOR_CALLOC(raptor_qname**, 3, sizeof(raptor_qname*));
             if(!attrs) {
               raptor_free_xml_element(predicate);
-              continue;
+              goto fail;
             }
 
             ruri_string = raptor_uri_to_relative_uri_string(base_uri, field->uri);
@@ -1993,7 +2165,10 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                                              (const unsigned char*)enclosure_item->fields[RAPTOR_RSS_RDF_ENCLOSURE_LENGTH]->value);
               attr_count++;
             }
-            raptor_xml_element_set_attributes(predicate, attrs, attr_count);
+            if(raptor_rss10_set_attributes(predicate, attrs, attr_count)) {
+              raptor_free_xml_element(predicate);
+              goto fail;
+            }
           } else {
             RAPTOR_DEBUG2("Enclosure item with URI %s could not be found in list of enclosures\n", raptor_uri_as_string(enclosure_uri));
           }
@@ -2004,7 +2179,7 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
           attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
           if(!attrs) {
             raptor_free_xml_element(predicate);
-            continue;
+            goto fail;
           }
 
           ruri_string = raptor_uri_to_relative_uri_string(base_uri, field->uri);
@@ -2013,7 +2188,10 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                                 (const unsigned char*)"resource",
                                                                 ruri_string);
           raptor_free_memory(ruri_string);
-          raptor_xml_element_set_attributes(predicate, attrs, 1);
+          if(raptor_rss10_set_attributes(predicate, attrs, 1)) {
+            raptor_free_xml_element(predicate);
+            goto fail;
+          }
         }
         raptor_xml_writer_empty_element(xml_writer, predicate);		
       } else if(field->value) {
@@ -2027,7 +2205,7 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                           sizeof(raptor_qname*));
           if(!predicate_attrs) {
             raptor_free_xml_element(predicate);
-            continue;
+            goto fail;
           }
 
           if(is_atom)
@@ -2040,7 +2218,10 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                                             rss_serializer->rdf_nspace,
                                                                             (const unsigned char*)"parseType",
                                                                             (const unsigned char*)"Literal");
-          raptor_xml_element_set_attributes(predicate, predicate_attrs, 1);
+          if(raptor_rss10_set_attributes(predicate, predicate_attrs, 1)) {
+            raptor_free_xml_element(predicate);
+            goto fail;
+          }
         }
 
         raptor_xml_writer_start_element(xml_writer, predicate);
@@ -2076,6 +2257,11 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
   /* Add an RDF/XML block with remaining triples if Atom */
   if(item->triples && raptor_sequence_size(item->triples))
     raptor_rss10_emit_rdfxml_item_triples(serializer, item);
+  goto tidy;
+
+  fail:
+  rss_serializer->failed = 1;
+  tidy:
 
   if(emit_container) {
     raptor_xml_writer_end_element(xml_writer, element);
@@ -2113,25 +2299,30 @@ raptor_rss10_serialize_end(raptor_serializer* serializer)
   rss_model = &rss_serializer->model;
   is_atom = rss_serializer->is_atom;
 
-  raptor_rss10_build_items(rss_serializer);
-
-  raptor_rss10_move_leftover_statements(rss_serializer);
-
-  raptor_rss10_move_anonymous_statements(rss_serializer);
+  if(rss_serializer->failed ||
+     raptor_rss10_build_items(rss_serializer) ||
+     raptor_rss10_move_leftover_statements(rss_serializer) ||
+     raptor_rss10_move_anonymous_statements(rss_serializer))
+    return 1;
 
   if(is_atom) {
     char* entry_uri_string;
     
-    raptor_rss10_ensure_atom_feed_valid(rss_serializer);
+    if(raptor_rss10_ensure_atom_feed_valid(rss_serializer))
+      return 1;
 
     raptor_rss10_remove_mapped_fields(rss_serializer);
 
     entry_uri_string = RAPTOR_OPTIONS_GET_STRING(serializer,
                                                  RAPTOR_OPTION_ATOM_ENTRY_URI);
-    if(entry_uri_string) {
+    /* An empty string is no URI: like a URI that matches no entry, it
+     * selects none and the whole feed is written */
+    if(entry_uri_string && *entry_uri_string) {
       int size = raptor_sequence_size(rss_serializer->items);
       entry_uri = raptor_new_uri(rss_serializer->world, 
                                  (const unsigned char*)entry_uri_string);
+      if(!entry_uri)
+        return 1;
       for(i = 0; i < size; i++) {
         raptor_rss_item* item;
         item = (raptor_rss_item*)raptor_sequence_get_at(rss_serializer->items, i);
@@ -2183,6 +2374,8 @@ raptor_rss10_serialize_end(raptor_serializer* serializer)
                                      rss_serializer->nstack,
                                      serializer->iostream);
   rss_serializer->xml_writer = xml_writer;
+  if(!xml_writer)
+    goto fail;
   raptor_xml_writer_set_option(xml_writer,
                                RAPTOR_OPTION_WRITER_AUTO_INDENT, NULL, 1);
   raptor_xml_writer_set_option(xml_writer,
@@ -2192,26 +2385,26 @@ raptor_rss10_serialize_end(raptor_serializer* serializer)
                                RAPTOR_OPTIONS_GET_NUMERIC(serializer,
                                RAPTOR_OPTION_WRITER_LINE_LENGTH));
 
-  raptor_rss10_build_xml_names(serializer, (is_atom && entry_uri));
+  if(raptor_rss10_build_xml_names(serializer, (is_atom && entry_uri)))
+    goto fail;
 
   if(serializer->base_uri &&
      RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_WRITE_BASE_URI)) {
     const unsigned char* base_uri_string;
 
     attrs = RAPTOR_CALLOC(raptor_qname**, 1, sizeof(raptor_qname*));
-    if(!attrs) {
-      if(entry_uri)
-        raptor_free_uri(entry_uri);
-      raptor_free_xml_element(rss_serializer->root_element);
-      rss_serializer->root_element = NULL;
-      return 1;
-    }
+    if(!attrs)
+      goto fail;
 
     base_uri_string = raptor_uri_as_string(serializer->base_uri);
     attrs[attrs_count++] = raptor_new_qname_from_namespace_local_name(rss_serializer->world,
                                                                       rss_serializer->xml_nspace,
                                                                       (const unsigned char*)"base",
                                                                       base_uri_string);
+    if(!attrs[0]) {
+      RAPTOR_FREE(qnamearray, attrs);
+      goto fail;
+    }
   }
 
   if(attrs_count)
@@ -2272,12 +2465,22 @@ raptor_rss10_serialize_end(raptor_serializer* serializer)
   raptor_xml_writer_end_element(xml_writer, rss_serializer->root_element);
 
   raptor_free_xml_element(rss_serializer->root_element);
+  rss_serializer->root_element = NULL;
 
   raptor_xml_writer_newline(xml_writer);
 
   raptor_xml_writer_flush(xml_writer);
 
-  return 0;
+  return rss_serializer->failed || raptor_xml_writer_failed(xml_writer);
+
+  fail:
+  if(entry_uri)
+    raptor_free_uri(entry_uri);
+  if(rss_serializer->root_element) {
+    raptor_free_xml_element(rss_serializer->root_element);
+    rss_serializer->root_element = NULL;
+  }
+  return 1;
 }
 
 
@@ -2316,8 +2519,8 @@ raptor_rss10_serialize_declare_namespace_from_namespace(raptor_serializer* seria
   if(!nspace)
     return 1;
 
-  raptor_sequence_push(rss_serializer->user_namespaces, nspace);
-  return 0;
+  /* The sequence owns nspace even on insertion failure. */
+  return raptor_sequence_push(rss_serializer->user_namespaces, nspace);
 }
 
 
@@ -2334,6 +2537,8 @@ raptor_rss10_serialize_declare_namespace(raptor_serializer* serializer,
   rss_serializer = (raptor_rss10_serializer_context*)serializer->context;
 
   ns = raptor_new_namespace_from_uri(rss_serializer->nstack, prefix, uri, 0);
+  if(!ns)
+    return 1;
   rc = raptor_rss10_serialize_declare_namespace_from_namespace(serializer, ns);
   raptor_free_namespace(ns);
 

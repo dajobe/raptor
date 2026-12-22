@@ -210,6 +210,7 @@ IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
 			issue142_sax2.c
 			issue142_rdfxml.c
 			issue142_rss.c
+			issue142_rss_serializer.c
 		)
 		# The build directory comes first, as it does for the library:
 		# the source directory can hold a raptor_config.h from an
