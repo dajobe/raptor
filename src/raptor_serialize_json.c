@@ -168,7 +168,9 @@ raptor_json_serialize_statement(raptor_serializer* serializer,
     raptor_statement* s = raptor_statement_copy(statement);
     if(!s)
       return 1;
-    return raptor_avltree_add(context->avltree, s);
+    /* The tree keeps one of two equal statements and says so, which is
+     * not a failure to store this one */
+    return raptor_avltree_add(context->avltree, s) < 0;
   }
 
   if(context->need_subject_comma) {

@@ -448,6 +448,7 @@ void raptor_concepts_finish(raptor_world* world);
 /* raptor_iostream.c */
 void raptor_iostream_set_failed(raptor_iostream* iostr);
 int raptor_iostream_failed(raptor_iostream* iostr);
+void raptor_iostream_abandon(raptor_iostream* iostr);
 raptor_world* raptor_iostream_get_world(raptor_iostream *iostr);
 
 
@@ -667,7 +668,8 @@ struct raptor_serializer_s {
   /* can be filled with error location information */
   raptor_locator locator;
   
-  /* non 0 if serializer had fatal error and cannot continue */
+  /* non 0 if a statement of the current document could not be
+   * serialized, so the document is not complete */
   int failed;
 
   /* base URI of RDF/XML */

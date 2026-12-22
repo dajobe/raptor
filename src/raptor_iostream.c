@@ -74,6 +74,19 @@ raptor_iostream_failed(raptor_iostream* iostr)
 }
 
 
+/* Destroy a stream whose output will never be completed.  It is closed
+ * as a failed stream, so a string stream stores no string. */
+void
+raptor_iostream_abandon(raptor_iostream* iostr)
+{
+  if(!iostr)
+    return;
+
+  iostr->failed = 1;
+  raptor_free_iostream(iostr);
+}
+
+
 
 /* prototypes for local functions */
 

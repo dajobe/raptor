@@ -181,8 +181,12 @@ raptor_json_writer_key_uri_value(raptor_json_writer* json_writer,
   int rc = 0;
   
   value = (const char*)raptor_uri_to_relative_counted_uri_string(json_writer->base_uri, uri, &value_len);
-  if(!value)
+  if(!value) {
+    /* The callers do not look at the result, and the document has lost
+     * a key or a value, so its stream fails. */
+    raptor_iostream_set_failed(json_writer->iostr);
     return 1;
+  }
 
   if(key)
     rc = raptor_json_writer_key_value(json_writer, key, key_len, 

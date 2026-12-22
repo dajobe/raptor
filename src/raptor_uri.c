@@ -1884,6 +1884,8 @@ raptor_uri_to_relative_counted_uri_string(raptor_uri *base_uri,
                                                   suffix_len,
                                                   length_p);
       RAPTOR_FREE(char*, suffix);
+      if(!result)
+        goto err;
     }
   }
 

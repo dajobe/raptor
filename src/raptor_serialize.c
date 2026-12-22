@@ -358,6 +358,65 @@ raptor_new_serializer(raptor_world* world, const char *name)
 }
 
 
+/*
+ * raptor_serializer_abandon_iostream:
+ * @rdf_serializer: the #raptor_serializer
+ *
+ * INTERNAL - Let go of the iostream of a document that will not end.
+ *
+ * This is a document whose start failed, or one that was started and is
+ * being replaced by a new start or destroyed with the serializer before
+ * raptor_serializer_serialize_end() was called.  An iostream that the
+ * serializer owns is destroyed as a failed stream, which closes a file
+ * and stores no string.  One that the caller passed in is forgotten.
+ */
+static void
+raptor_serializer_abandon_iostream(raptor_serializer *rdf_serializer)
+{
+  if(rdf_serializer->iostream && rdf_serializer->free_iostream_on_end)
+    raptor_iostream_abandon(rdf_serializer->iostream);
+  rdf_serializer->iostream = NULL;
+}
+
+
+/*
+ * raptor_serializer_start:
+ * @rdf_serializer: the #raptor_serializer
+ *
+ * INTERNAL - Start the syntax serializer on the current iostream.
+ *
+ * A start callback need not check each write of its header, so a stream
+ * that has failed by the time it returns is a failed start too.
+ *
+ * If the start fails the caller is not obliged to call
+ * raptor_serializer_serialize_end(), so the serializer lets go of the
+ * iostream here: one that it owns is abandoned and one that the caller
+ * passed in, and may now destroy, is forgotten.  The writers keep only a
+ * pointer to the iostream and none of the calls that use it run without
+ * one.
+ *
+ * Return value: non-0 on failure.
+ */
+static int
+raptor_serializer_start(raptor_serializer *rdf_serializer)
+{
+  int rc = 0;
+
+  rdf_serializer->failed = 0;
+
+  if(rdf_serializer->factory->serialize_start)
+    rc = rdf_serializer->factory->serialize_start(rdf_serializer);
+
+  if(!rc)
+    rc = raptor_iostream_failed(rdf_serializer->iostream);
+
+  if(rc)
+    raptor_serializer_abandon_iostream(rdf_serializer);
+
+  return rc;
+}
+
+
 /**
  * raptor_serializer_start_to_iostream:
  * @rdf_serializer:  the #raptor_serializer
@@ -376,12 +435,22 @@ int
 raptor_serializer_start_to_iostream(raptor_serializer *rdf_serializer,
                                     raptor_uri *uri, raptor_iostream *iostream) 
 {
+  if(!iostream)
+    return 1;
+
+  /* The iostream that raptor_serializer_get_iostream() returns for a
+   * document started to a string or a file belongs to the serializer
+   * and is destroyed with that document, so it cannot be the caller's
+   * iostream for the next one.  The document carries on. */
+  if(iostream == rdf_serializer->iostream &&
+     rdf_serializer->free_iostream_on_end)
+    return 1;
+
+  raptor_serializer_abandon_iostream(rdf_serializer);
+
   if(rdf_serializer->base_uri)
     raptor_free_uri(rdf_serializer->base_uri);
 
-  if(!iostream)
-    return 1;
-  
   if(uri)
     uri = raptor_uri_copy(uri);
   
@@ -393,9 +462,7 @@ raptor_serializer_start_to_iostream(raptor_serializer *rdf_serializer,
 
   rdf_serializer->free_iostream_on_end = 0;
 
-  if(rdf_serializer->factory->serialize_start)
-    return rdf_serializer->factory->serialize_start(rdf_serializer);
-  return 0;
+  return raptor_serializer_start(rdf_serializer);
 }
 
 
@@ -412,7 +479,12 @@ int
 raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
                                     const char *filename)
 {
-  unsigned char *uri_string = raptor_uri_filename_to_uri_string(filename);
+  unsigned char *uri_string;
+
+  /* Closed before the file is opened again, in case it is the same one */
+  raptor_serializer_abandon_iostream(rdf_serializer);
+
+  uri_string = raptor_uri_filename_to_uri_string(filename);
   if(!uri_string)
     return 1;
 
@@ -425,6 +497,10 @@ raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
 
   RAPTOR_FREE(char*, uri_string);
 
+  /* Checked before the file is opened, which would truncate it */
+  if(!rdf_serializer->base_uri)
+    return 1;
+
   rdf_serializer->iostream = raptor_new_iostream_to_filename(rdf_serializer->world,
                                                              filename);
   if(!rdf_serializer->iostream)
@@ -432,9 +508,7 @@ raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
 
   rdf_serializer->free_iostream_on_end = 1;
 
-  if(rdf_serializer->factory->serialize_start)
-    return rdf_serializer->factory->serialize_start(rdf_serializer);
-  return 0;
+  return raptor_serializer_start(rdf_serializer);
 }
 
 
@@ -453,8 +527,10 @@ raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
 int
 raptor_serializer_start_to_string(raptor_serializer *rdf_serializer,
                                   raptor_uri *uri,
-                                  void **string_p, size_t *length_p) 
+                                  void **string_p, size_t *length_p)
 {
+  raptor_serializer_abandon_iostream(rdf_serializer);
+
   if(rdf_serializer->base_uri)
     raptor_free_uri(rdf_serializer->base_uri);
 
@@ -474,9 +550,9 @@ raptor_serializer_start_to_string(raptor_serializer *rdf_serializer,
 
   rdf_serializer->free_iostream_on_end = 1;
 
-  if(rdf_serializer->factory->serialize_start)
-    return rdf_serializer->factory->serialize_start(rdf_serializer);
-  return 0;
+  /* A failed start abandons the iostream, which stores no string, so
+   * the outputs stay as the constructor cleared them. */
+  return raptor_serializer_start(rdf_serializer);
 }
 
 
@@ -494,8 +570,10 @@ raptor_serializer_start_to_string(raptor_serializer *rdf_serializer,
  **/
 int
 raptor_serializer_start_to_file_handle(raptor_serializer *rdf_serializer,
-                                       raptor_uri *uri, FILE *fh) 
+                                       raptor_uri *uri, FILE *fh)
 {
+  raptor_serializer_abandon_iostream(rdf_serializer);
+
   if(rdf_serializer->base_uri)
     raptor_free_uri(rdf_serializer->base_uri);
 
@@ -512,9 +590,7 @@ raptor_serializer_start_to_file_handle(raptor_serializer *rdf_serializer,
 
   rdf_serializer->free_iostream_on_end = 1;
 
-  if(rdf_serializer->factory->serialize_start)
-    return rdf_serializer->factory->serialize_start(rdf_serializer);
-  return 0;
+  return raptor_serializer_start(rdf_serializer);
 }
 
 
@@ -574,6 +650,10 @@ raptor_serializer_set_namespace_from_namespace(raptor_serializer* rdf_serializer
  * @statement: #raptor_statement to serialize to a syntax
  *
  * Serialize a statement.
+ *
+ * A statement that fails is missing from the document, in whole or in
+ * part, so the document has failed too: raptor_serializer_serialize_end()
+ * will report that, including to a caller that did not check here.
  * 
  * Return value: non-0 on failure.
  **/
@@ -584,8 +664,11 @@ raptor_serializer_serialize_statement(raptor_serializer* rdf_serializer,
   if(!rdf_serializer->iostream)
     return 1;
 
-  return rdf_serializer->factory->serialize_statement(rdf_serializer,
-                                                      statement);
+  if(rdf_serializer->factory->serialize_statement(rdf_serializer, statement)) {
+    rdf_serializer->failed = 1;
+    return 1;
+  }
+  return raptor_iostream_failed(rdf_serializer->iostream);
 }
 
 
@@ -594,6 +677,11 @@ raptor_serializer_serialize_statement(raptor_serializer* rdf_serializer,
  * @rdf_serializer:  the #raptor_serializer
  *
  * End a serialization.
+ *
+ * This fails if any part of the document did: a statement that
+ * raptor_serializer_serialize_statement() could not serialize, the end
+ * of the document itself or any write to the iostream.  A document that
+ * was being written to a string is then not stored.
  * 
  * Return value: non-0 on failure.
  **/
@@ -610,9 +698,23 @@ raptor_serializer_serialize_end(raptor_serializer *rdf_serializer)
   else
     rc = 0;
 
+  if(rdf_serializer->failed)
+    rc = 1;
+
   if(rdf_serializer->iostream) {
-    if(rdf_serializer->free_iostream_on_end)
+    if(raptor_iostream_failed(rdf_serializer->iostream))
+      rc = 1;
+    if(rc) {
+      /* The syntax can fail without the iostream knowing, such as when
+       * it cannot format what it was about to write or could not store
+       * a statement.  A document that failed is not handed over as a
+       * string. */
+      raptor_serializer_abandon_iostream(rdf_serializer);
+    } else if(rdf_serializer->free_iostream_on_end) {
+      if(raptor_iostream_write_end(rdf_serializer->iostream))
+        rc = 1;
       raptor_free_iostream(rdf_serializer->iostream);
+    }
     rdf_serializer->iostream = NULL;
   }
   return rc;
@@ -635,6 +737,9 @@ raptor_free_serializer(raptor_serializer* rdf_serializer)
 
   if(rdf_serializer->factory)
     rdf_serializer->factory->terminate(rdf_serializer);
+
+  /* After the writers, which point at it, are gone */
+  raptor_serializer_abandon_iostream(rdf_serializer);
 
   if(rdf_serializer->context)
     RAPTOR_FREE(raptor_serializer_context, rdf_serializer->context);
@@ -786,11 +891,14 @@ int
 raptor_serializer_flush(raptor_serializer *rdf_serializer)
 {
   int rc;
-  
+
+  if(!rdf_serializer->iostream)
+    return 1;
+
   if(rdf_serializer->factory->serialize_flush)
     rc = rdf_serializer->factory->serialize_flush(rdf_serializer);
   else
     rc = 0;
 
-  return rc;
+  return rc ? rc : raptor_iostream_failed(rdf_serializer->iostream);
 }
