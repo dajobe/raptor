@@ -1319,6 +1319,20 @@ turtle_parser_error(fsp_context* fsp_ctx, void* scanner,
 
   turtle_parser = (raptor_turtle_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx)->context;
 
+  /* Bison calls yyerror with this one message before returning 2, both
+   * when it cannot allocate a larger stack and when the stack already
+   * holds YYMAXDEPTH entries.  Only the second is a fault in the input:
+   * an allocation failure is propagated without a diagnostic.  Telling
+   * them apart needs the stack pointers kept in the push parser state. */
+  if(!strcmp(msg, YY_("memory exhausted"))) {
+    turtle_parser_pstate* pstate = turtle_parser->pstate;
+
+    if(!pstate || (pstate->yyssp - pstate->yyss) + 1 < YYMAXDEPTH)
+      return 0;
+
+    msg = "Turtle syntax is nested too deeply";
+  }
+
   if(turtle_parser->error_count++)
     return 0;
 

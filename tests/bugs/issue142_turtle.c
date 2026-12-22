@@ -551,6 +551,122 @@ test_long_language(raptor_world* world)
 }
 
 
+/* Open @depth nested collections in a chunk of their own and fail each
+ * allocation of that chunk in turn, counting the failures in @count.
+ * Only the opening parentheses are swept, so that the list nodes made
+ * later are not.  Returns non-zero if a pass went wrong. */
+static int
+sweep_nesting(raptor_parser* parser, raptor_uri* base, int depth, int* count)
+{
+  enum { limit = 256 };
+  unsigned char opening[limit + 1];
+  unsigned char closing[limit + 3];
+  const unsigned char start[] = "<s> <p> ";
+  int index;
+
+  if(depth > limit)
+    return 1;
+  memset(opening, '(', depth);
+  opening[depth] = ' ';
+  closing[0] = '1';
+  memset(closing + 1, ')', depth);
+  memcpy(closing + depth + 1, " .", 2);
+  *count = 0;
+  for(index = 1; ; index++) {
+    int rc;
+    logs = injected = 0;
+    if(raptor_parser_parse_start(parser, base) ||
+       raptor_parser_parse_chunk(parser, start, sizeof(start) - 1, 0))
+      return 1;
+    remaining = index;
+    rc = raptor_parser_parse_chunk(parser, opening, depth + 1, 0);
+    remaining = 0;
+    if(logs || !!rc != injected)
+      return 1;
+    if(!injected)
+      return raptor_parser_parse_chunk(parser, closing, depth + 3, 1) || logs;
+    (*count)++;
+    if(!raptor_parser_parse_chunk(parser, NULL, 0, 1) || logs)
+      return 1;
+  }
+}
+
+/* Force Bison to grow its initial 200-entry stack and fail to.  Nesting
+ * that fits the initial stack shows how many allocations the chunk has
+ * without the growth: the deep one must have more, or this test did not
+ * reach the stack and its depths need to change with the parser's. */
+static int
+test_stack(raptor_world* world)
+{
+  enum { shallow = 100, deep = 215 };
+  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  raptor_parser* parser = raptor_new_parser(world, "turtle");
+  int fits = 0;
+  int grows = 0;
+  int failed = 1;
+
+  if(parser && base) {
+    failed = sweep_nesting(parser, base, shallow, &fits) ||
+             sweep_nesting(parser, base, deep, &grows);
+    if(!failed && grows <= fits) {
+      fprintf(stderr, "Nesting %d deep had %d allocations and %d deep had %d\n",
+              shallow, fits, deep, grows);
+      failed = 1;
+    }
+  }
+  if(parser)
+    raptor_free_parser(parser);
+  if(base)
+    raptor_free_uri(base);
+  return failed;
+}
+
+
+/* Count the errors like count_logs() and note the ones about nesting */
+static void
+count_nesting_logs(void* data, raptor_log_message* message)
+{
+  int* nesting = (int*)data;
+  if(message->level >= RAPTOR_LOG_LEVEL_ERROR && message->text &&
+     strstr(message->text, "nested too deeply"))
+    (*nesting)++;
+  count_logs(NULL, message);
+}
+
+/* Bison reports its stack limit and a failed stack allocation with the
+ * same message.  Only the limit is a fault in the input, so it alone
+ * must be diagnosed, and as what it is; test_stack() covers the silent
+ * case.  The collections are closed again and the statement is ended,
+ * so the input has no other fault to report. */
+static int
+test_depth(raptor_world* world)
+{
+  enum { depth = 10100 };
+  static unsigned char doc[8 + 2 * depth + 2];
+  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  raptor_parser* parser = raptor_new_parser(world, "turtle");
+  int nesting = 0;
+  int failed = 1;
+
+  memcpy(doc, "<s> <p> ", 8);
+  memset(doc + 8, 0x28, depth);
+  memset(doc + 8 + depth, 0x29, depth);
+  memcpy(doc + 8 + 2 * depth, " .", 2);
+  if(parser && base && !raptor_parser_parse_start(parser, base)) {
+    raptor_world_set_log_handler(world, &nesting, count_nesting_logs);
+    logs = injected = 0;
+    failed = !raptor_parser_parse_chunk(parser, doc, sizeof(doc), 1) ||
+             logs != 1 || nesting != 1 || injected;
+    raptor_world_set_log_handler(world, NULL, count_logs);
+  }
+  if(parser)
+    raptor_free_parser(parser);
+  if(base)
+    raptor_free_uri(base);
+  return failed;
+}
+
+
 const issue142_test tests_turtle[] = {
   { "reuse", test_reuse },
   { "token", test_token },
@@ -561,5 +677,7 @@ const issue142_test tests_turtle[] = {
   { "recovery", test_recovery },
   { "streaming", test_streaming },
   { "long-language", test_long_language },
+  { "stack", test_stack },
+  { "depth", test_depth },
   TEST_END
 };
