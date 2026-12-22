@@ -103,7 +103,7 @@ static void raptor_turtle_end_declared_graph(raptor_parser *parser);
 static int raptor_turtle_end_graphs(raptor_parser *parser, int rc);
 static void raptor_turtle_generate_statement(raptor_parser *parser, raptor_statement *triple);
 
-static void raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *triple);
+static int raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *triple);
 
 static void raptor_turtle_handle_statement(raptor_parser *parser, raptor_statement *triple);
 static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
@@ -1180,7 +1180,14 @@ blankNodePropertyList: LEFT_SQUARE predicateObjectList RIGHT_SQUARE
     for(i = 0; i < raptor_sequence_size($2); i++) {
       raptor_statement* t2 = (raptor_statement*)raptor_sequence_get_at($2, i);
       t2->subject = raptor_term_copy($$);
-      raptor_turtle_defer_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
+      if(raptor_turtle_defer_statement(PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2)) {
+        /* YYABORT leaves this rule to release its own symbols; the
+         * statements, including the subject copies, go with $2. */
+        raptor_free_sequence($2);
+        raptor_free_term($$);
+        $$ = NULL;
+        YYABORT;
+      }
     }
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
@@ -1235,6 +1242,7 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
     raptor_term* temp;
     raptor_statement* t2 = (raptor_statement*)raptor_sequence_get_at($2, i);
     const unsigned char *blank_id;
+    int defer_failed;
 
     blank_id = raptor_world_generate_bnodeid(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world);
     if(!blank_id)
@@ -1249,18 +1257,25 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
     t2->subject = blank;
     t2->predicate = first_identifier;
     /* t2->object already set to the value we want */
-    raptor_turtle_defer_statement((raptor_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
+    defer_failed = raptor_turtle_defer_statement((raptor_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
     
     temp = t2->object;
     
-    t2->subject = blank;
-    t2->predicate = rest_identifier;
-    t2->object = object;
-    raptor_turtle_defer_statement((raptor_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
+    if(!defer_failed) {
+      t2->subject = blank;
+      t2->predicate = rest_identifier;
+      t2->object = object;
+      defer_failed = raptor_turtle_defer_statement((raptor_parser*)PARSER_FROM_FSP_CONTEXT(fsp_ctx), t2);
+    }
 
+    /* The item only borrowed these terms: hand back what it owns
+     * before it can be freed with $2 */
     t2->subject = NULL;
     t2->predicate = NULL;
     t2->object = temp;
+
+    if(defer_failed)
+      goto tidy_collection;
 
     raptor_free_term(object);
     object = blank;
@@ -1783,7 +1798,9 @@ raptor_turtle_emit_deferred(raptor_parser *parser)
   }
 }
 
-static void
+/* Returns non-0 on failure, with the parser marked as failed and
+ * nothing of @t retained */
+static int
 raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *t)
 {
   raptor_statement* st;
@@ -1792,7 +1809,9 @@ raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *t)
   raptor_turtle_clone_statement(parser, t);
   st = raptor_new_statement(parser->world);
   if(!st) {
-    return;
+    raptor_statement_clear(&parser->statement);
+    parser->failed = 1;
+    return 1;
   }
   /* copy static to dynamic statement, it's a move really */
   st->subject = parser->statement.subject, parser->statement.subject = NULL;
@@ -1805,14 +1824,18 @@ raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *t)
   if(!turtle_parser->deferred) {
     turtle_parser->deferred = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement, NULL);
     if(!turtle_parser->deferred) {
-      goto free_seq;
+      raptor_free_statement(st);
+      parser->failed = 1;
+      return 1;
     }
   }
-  /* append to deferred list */
+  /* append to deferred list; a failed push frees the statement */
   if(raptor_sequence_push(turtle_parser->deferred, st)) {
-  free_seq:
-    raptor_free_statement(st);
+    parser->failed = 1;
+    return 1;
   }
+
+  return 0;
 }
 
 

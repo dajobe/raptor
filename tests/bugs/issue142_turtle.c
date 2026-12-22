@@ -667,6 +667,13 @@ test_depth(raptor_world* world)
 }
 
 
+static int
+test_sweep(raptor_world* world)
+{
+  return sweep_parser(world, "turtle", turtle_doc, NULL);
+}
+
+
 const issue142_test tests_turtle[] = {
   { "reuse", test_reuse },
   { "token", test_token },
@@ -679,5 +686,6 @@ const issue142_test tests_turtle[] = {
   { "long-language", test_long_language },
   { "stack", test_stack },
   { "depth", test_depth },
+  { "sweep", test_sweep },
   TEST_END
 };
