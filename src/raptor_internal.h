@@ -596,9 +596,6 @@ struct raptor_parser_s {
   /* raptor_www pointer stored here to allow cleanup on error */
   raptor_www* www;
 
-  /* internal data for lexers */
-  void* lexer_user_data;
-
   /* internal read buffer */
   unsigned char buffer[RAPTOR_READ_BUFFER_SIZE + 1];
 };

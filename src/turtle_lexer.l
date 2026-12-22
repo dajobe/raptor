@@ -99,6 +99,7 @@
 #ifdef HAVE_STDLIB_H
 #include <stdlib.h>
 #endif
+#include <stddef.h>
 #ifdef HAVE_SETJMP_H
 #include <setjmp.h>
 #endif
@@ -143,6 +144,33 @@ int turtle_lexer_get_column(yyscan_t yyscanner);
 static void turtle_lexer_cleanup(yyscan_t yyscanner);
 #undef yycleanup
 #define yycleanup turtle_lexer_cleanup
+
+#ifdef LEXER_ALLOC_TRACKING
+/* Flex stores pointers, sizes and characters after each header.
+ * Keep the payload suitably aligned without requiring C11 max_align_t. */
+typedef union {
+  void* pointer;
+  yy_size_t size;
+  long double real;
+} turtle_lexer_align;
+
+typedef union turtle_lexer_block_u {
+  union turtle_lexer_block_u* next;
+  turtle_lexer_align align;
+} turtle_lexer_block;
+
+typedef union {
+  struct {
+    turtle_lexer_block* blocks;
+  } s;
+  turtle_lexer_align align;
+} turtle_lexer_state;
+
+/* Use yylex_init, never yylex_init_extra.  The first allocation must
+ * receive NULL so it can prepend a state header.  Flex's init_extra
+ * passes a temporary scanner on the stack that has no such header. */
+#define LEXER_STATE(scanner) (((turtle_lexer_state*)(scanner)) - 1)
+#endif
 
 #ifdef HAVE_SETJMP
 static jmp_buf turtle_lexer_fatal_error_longjmp_env;
@@ -601,242 +629,178 @@ static void turtle_lexer_error(yyscan_t yyscanner,
 }
 
 
-/* Define LEXER_ALLOC_TRACKING to enable allocated memory tracking
- * - fixes lexer memory leak when ensure_buffer_stack fails
+/* Define LEXER_ALLOC_TRACKING to make each scanner track its Flex
+ * allocations.  The Flex destructor frees every buffer that the scanner
+ * still refers to, so normal cleanup does not need this.  Tracking
+ * reclaims what Flex loses when one of its own allocations fails: a
+ * buffer that yy_create_buffer is still building, or a buffer or buffer
+ * stack whose pointer Flex overwrites after a failed resize.  Without it
+ * those blocks leak.  Tracking adds a header to each block and a list
+ * search to each resize and free.
  */
-
-#ifdef LEXER_ALLOC_TRACKING
-typedef struct {
-  /* Number of void* slots allocated */
-  int lexer_allocs_size;
-  /* Allocted void* slots follow in memory after this header */
-} lexer_alloc_tracker_header;
-
-/* Initial alloc tracker slot array size - 2 seems to be enough for almost all cases */
-static const int initial_lexer_allocs_size = 2;
-#endif
 
 /*
  * turtle_lexer_cleanup:
- * @yyscanner:
+ * @scanner: scanner
  *
- * INTERNAL - Clean up unfreed lexer allocs if LEXER_ALLOC_TRACKING is enabled.
+ * INTERNAL - Free the blocks that the scanner still tracks.
+ *
+ * Called as yycleanup by the destructor of the scanner, just before it
+ * frees the scanner itself.  Flex has freed the buffers it refers to
+ * by then, so what is left on the list is what it lost to a failed
+ * allocation.  Does nothing without LEXER_ALLOC_TRACKING.
  */
-static void turtle_lexer_cleanup(yyscan_t yyscanner)
+static void
+turtle_lexer_cleanup(yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
-  raptor_parser *rdf_parser;
-  lexer_alloc_tracker_header *tracker;
-  void **lexer_allocs;
-  int i;
-
-  if(!yyscanner)
-    return;
-
-  rdf_parser = (raptor_parser *)turtle_lexer_get_extra(yyscanner);
-  if(!rdf_parser)
-    return;
-
-  tracker = (lexer_alloc_tracker_header *)rdf_parser->lexer_user_data;
-  if(!tracker)
-    return;
-  lexer_allocs = (void**)&tracker[1];
-
-  for(i = 0; i < tracker->lexer_allocs_size; ++i) {
-    if(lexer_allocs[i])
-      free(lexer_allocs[i]);
-    lexer_allocs[i] = NULL;
+  turtle_lexer_state* state = LEXER_STATE(scanner);
+  while(state->s.blocks) {
+    turtle_lexer_block* block = state->s.blocks;
+    state->s.blocks = block->next;
+    free(block);
   }
-  free(rdf_parser->lexer_user_data);
-  rdf_parser->lexer_user_data = NULL;
+#else
+  (void)scanner;
 #endif
 }
 
 
 /*
  * turtle_lexer_alloc:
- * @size
- * @yyscanner
+ * @size: size of the block
+ * @scanner: scanner, or NULL when the block is the scanner itself
  *
- * INTERNAL - alloc replacement.
- * Tracks allocated cells if LEXER_ALLOC_TRACKING is enabled.
+ * INTERNAL - Allocate a block for Flex, as its yyalloc.
+ *
+ * With LEXER_ALLOC_TRACKING the scanner is given the state header in
+ * front of it, and every other block a link in front of it that puts
+ * it on the list of blocks of the scanner.
+ *
+ * Return value: the block or NULL on failure
  */
-void *turtle_lexer_alloc(yy_size_t size, yyscan_t yyscanner)
+void*
+turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
-  raptor_parser *rdf_parser;
-  lexer_alloc_tracker_header *tracker;
-  void **lexer_allocs;
-  int i;
-  void *ptr;
+  turtle_lexer_block* block;
 
-  /* yyscanner not initialized -> probably initializing yyscanner itself
-   * -> just malloc without tracking
-   */
-  if(!yyscanner)
-    return malloc(size);
-
-  rdf_parser = (raptor_parser *)turtle_lexer_get_extra(yyscanner);
-  if(!rdf_parser)
-    YY_FATAL_ERROR("lexer_alloc: yyscanner extra not initialized");
-
-  /* try to allocate tracker if it does not exist */
-  tracker = (lexer_alloc_tracker_header *)rdf_parser->lexer_user_data;
-  if(!tracker) {
-    /* allocate tracker header + array of void* slots */
-    tracker = (lexer_alloc_tracker_header*)calloc(1, sizeof(lexer_alloc_tracker_header)+initial_lexer_allocs_size*sizeof(void*));
-    if(!tracker)
-      YY_FATAL_ERROR("lexer_alloc: cannot allocate tracker");
-    tracker->lexer_allocs_size = initial_lexer_allocs_size;
-    rdf_parser->lexer_user_data = (void *)tracker;
+  if(!scanner) {
+    /* The scanner itself, which carries the state header */
+    turtle_lexer_state* state;
+    if(RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*state)))
+      return NULL;
+    state = (turtle_lexer_state*)calloc(1, sizeof(*state) + size);
+    return state ? state + 1 : NULL;
   }
-  lexer_allocs = (void**)&tracker[1];
-
-  /* allocate memory */
-  ptr = malloc(size);
-  
-  /* find a free slot for ptr */
-  for(i = 0; i < tracker->lexer_allocs_size; ++i) {
-    if(!lexer_allocs[i]) {
-      lexer_allocs[i] = ptr;
-      break;
-    }
-  }
-
-  /* no free slots -> grow tracker slot array */
-  if(i>=tracker->lexer_allocs_size) {
-    int j;
-    void **dest;
-    tracker = (lexer_alloc_tracker_header*)calloc(1, sizeof(lexer_alloc_tracker_header)+i*2*sizeof(void*));
-    if(!tracker) {
-      if(ptr)
-        free(ptr);
-      YY_FATAL_ERROR("lexer_alloc: cannot grow tracker");
-    }
-    tracker->lexer_allocs_size = i*2;
-    
-    /* copy data from old tracker */
-    dest = (void**)&tracker[1];
-    for(j = 0; j < i; ++j) {
-      dest[j] = lexer_allocs[j];
-    }
-    
-    /* set new item to first free slot */
-    dest[j] = ptr;
-
-    /* free old tracker and replace with new one */
-    free(rdf_parser->lexer_user_data);
-    rdf_parser->lexer_user_data = tracker;
-  }
-
-  return ptr;
+  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*block)))
+    return NULL;
+  block = (turtle_lexer_block*)malloc(sizeof(*block) + size);
+  if(!block)
+    return NULL;
+  block->next = LEXER_STATE(scanner)->s.blocks;
+  LEXER_STATE(scanner)->s.blocks = block;
+  return block + 1;
 #else
+  (void)scanner;
   return malloc(size);
 #endif
 }
 
 
+#ifdef LEXER_ALLOC_TRACKING
+/*
+ * turtle_lexer_find_block:
+ * @ptr: block as Flex holds it
+ * @scanner: scanner
+ *
+ * INTERNAL - Find a block on the list of blocks of the scanner.
+ *
+ * Return value: the address of the link to the block, which holds NULL
+ * if the block is not on the list
+ */
+static turtle_lexer_block**
+turtle_lexer_find_block(void* ptr, yyscan_t scanner)
+{
+  turtle_lexer_block** link = &LEXER_STATE(scanner)->s.blocks;
+  while(*link && *link + 1 != ptr)
+    link = &(*link)->next;
+  return link;
+}
+#endif
+
+
 /*
  * turtle_lexer_realloc:
+ * @ptr: block to resize, or NULL to allocate one
+ * @size: new size of the block
+ * @scanner: scanner
  *
- * INTERNAL - realloc replacement
- * Tracks allocated cells if LEXER_ALLOC_TRACKING is enabled.
+ * INTERNAL - Resize a block for Flex, as its yyrealloc.
+ *
+ * On failure the block is left as it was.  With LEXER_ALLOC_TRACKING
+ * it is still on the list of blocks of the scanner, so it is freed
+ * with the scanner when Flex overwrites its only pointer to it.
+ *
+ * Return value: the block or NULL on failure
  */
-void *turtle_lexer_realloc(void *ptr, yy_size_t size, yyscan_t yyscanner)
+void*
+turtle_lexer_realloc(void* ptr, yy_size_t size, yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
-  raptor_parser *rdf_parser;
-  lexer_alloc_tracker_header *tracker;
-  void **lexer_allocs;
-  int i;
-  void *newptr;
+  turtle_lexer_block** link;
+  turtle_lexer_block* block;
 
-  if(!yyscanner)
-    YY_FATAL_ERROR("lexer_realloc: yyscanner not initialized");
-
-  rdf_parser = (raptor_parser *)turtle_lexer_get_extra(yyscanner);
-  if(!rdf_parser)
-    YY_FATAL_ERROR("lexer_realloc: yyscanner extra not initialized");
-
-  tracker = (lexer_alloc_tracker_header *)rdf_parser->lexer_user_data;
-  if(!tracker)
-    YY_FATAL_ERROR("lexer_realloc: no alloc tracker");
-  lexer_allocs = (void**)&tracker[1];
-
-  /* find the old slot for ptr */
-  for(i = 0; i < tracker->lexer_allocs_size; ++i) {
-    if(lexer_allocs[i] == ptr)
-      break;
-  }
-
-  /* no old slot -> error */  
-  if(i>=tracker->lexer_allocs_size)
-    YY_FATAL_ERROR("lexer_realloc: cell not in tracker");
-
-  /* realloc */
-  newptr = realloc((char*)ptr, size);
-
-  /* replace entry in tracker */
-  lexer_allocs[i] = newptr;
-
-  return newptr;
+  if(!ptr)
+    return turtle_lexer_alloc(size, scanner);
+  link = turtle_lexer_find_block(ptr, scanner);
+  if(!*link || RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*block)))
+    return NULL;
+  block = (turtle_lexer_block*)realloc(*link, sizeof(*block) + size);
+  if(!block)
+    return NULL;
+  *link = block;
+  return block + 1;
 #else
-  return realloc((char*)ptr, size);
+  (void)scanner;
+  return realloc(ptr, size);
 #endif
 }
 
 
 /*
  * turtle_lexer_free:
+ * @ptr: block to free or NULL
+ * @scanner: scanner
  *
- * INTERNAL - free replacement.
- * Checks for NULL pointer to be freed unlike the default lexer free function.
- * Tracks allocated cells if LEXER_ALLOC_TRACKING is enabled.
+ * INTERNAL - Free a block for Flex, as its yyfree.
+ *
+ * With LEXER_ALLOC_TRACKING the scanner itself is freed with its state
+ * header, and any other block is taken off the list of blocks of the
+ * scanner.  A block that is not on the list is left alone.
  */
-void turtle_lexer_free(void *ptr, yyscan_t yyscanner)
+void
+turtle_lexer_free(void* ptr, yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
-  raptor_parser *rdf_parser;
-  lexer_alloc_tracker_header *tracker;
-  void **lexer_allocs;
-  int i;
+  turtle_lexer_block** link;
 
-  /* do not free NULL */
   if(!ptr)
     return;
-
-  /* free ptr even if we would encounter an error */
-  free(ptr);
-
-  /* yyscanner is allocated with turtle_lexer_alloc() but it's never stored in the tracker
-   * - we need yyscanner to access the tracker */
-  if(!yyscanner || ptr == yyscanner)
+  if(ptr == scanner) {
+    /* The libfsp postprocessor calls yycleanup just before this free. */
+    free(LEXER_STATE(scanner));
     return;
-
-  rdf_parser = (raptor_parser *)turtle_lexer_get_extra(yyscanner);
-  if(!rdf_parser)
-    return;
-
-  tracker = (lexer_alloc_tracker_header *)rdf_parser->lexer_user_data;
-  if(!tracker)
-    return;
-  lexer_allocs = (void**)&tracker[1];
-
-  /* find the slot for ptr */
-  for(i = 0; i < tracker->lexer_allocs_size; ++i) {
-    if(lexer_allocs[i] == ptr)
-      break;
   }
-
-  /* no slot -> error */  
-  if(i>=tracker->lexer_allocs_size)
-    YY_FATAL_ERROR("lexer_free: cell not in tracker");
-
-  /* remove entry from tracker */
-  lexer_allocs[i] = NULL;
+  link = turtle_lexer_find_block(ptr, scanner);
+  if(*link) {
+    turtle_lexer_block* block = *link;
+    *link = block->next;
+    free(block);
+  }
 #else
-  if(ptr)
-    free(ptr);
+  (void)scanner;
+  free(ptr);
 #endif
 }
 

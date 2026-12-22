@@ -156,5 +156,6 @@ extern const issue142_test tests_rdfxml[];
 extern const issue142_test tests_rss[];
 extern const issue142_test tests_rss_serializer[];
 extern const issue142_test tests_turtle[];
+extern const issue142_test tests_turtle_lexer[];
 
 #endif
