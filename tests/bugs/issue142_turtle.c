@@ -498,6 +498,59 @@ test_streaming(raptor_world* world)
 }
 
 
+/* Count the errors like count_logs() and note the ones about the length
+ * of a language tag */
+static void
+count_language_logs(void* data, raptor_log_message* message)
+{
+  int* language = (int*)data;
+  if(message->level >= RAPTOR_LOG_LEVEL_ERROR && message->text &&
+     strstr(message->text, "Language tag exceeds"))
+    (*language)++;
+  count_logs(NULL, message);
+}
+
+/* A term cannot hold a language tag of more than 255 bytes.  That is an
+ * error in the input and not a failed allocation: it is reported as what
+ * it is and fails the parse, and the grammar recovers from it like from
+ * a syntax error, so the statement after it is delivered. */
+static int
+test_long_language(raptor_world* world)
+{
+  enum { tag = 256 };
+  static const char head[] = "<s> <p> \"x\"@";
+  static const char tail[] = " .\n<s> <p> <o> .\n";
+  char doc[sizeof(head) + tag + sizeof(tail)];
+  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  raptor_parser* parser = raptor_new_parser(world, "turtle");
+  int language = 0;
+  int count = 0;
+  int rc = 0;
+  int failed = 1;
+
+  strcpy(doc, head);
+  memset(doc + sizeof(head) - 1, 'a', tag);
+  strcpy(doc + sizeof(head) - 1 + tag, tail);
+  logs = injected = 0;
+  if(parser && base && !raptor_parser_parse_start(parser, base)) {
+    raptor_parser_set_statement_handler(parser, &count, count_statement);
+    raptor_world_set_log_handler(world, &language, count_language_logs);
+    rc = raptor_parser_parse_chunk(parser, (const unsigned char*)doc,
+                                   strlen(doc), 1);
+    raptor_world_set_log_handler(world, NULL, count_logs);
+    failed = !rc || logs != 1 || language != 1 || count != 1 || injected;
+  }
+  if(failed)
+    fprintf(stderr, "Turtle long language tag: rc %d, logs %d of which %d "
+            "about the tag, %d statements\n", rc, logs, language, count);
+  if(parser)
+    raptor_free_parser(parser);
+  if(base)
+    raptor_free_uri(base);
+  return failed;
+}
+
+
 const issue142_test tests_turtle[] = {
   { "reuse", test_reuse },
   { "token", test_token },
@@ -507,5 +560,6 @@ const issue142_test tests_turtle[] = {
   { "graph-marks", test_graph_marks },
   { "recovery", test_recovery },
   { "streaming", test_streaming },
+  { "long-language", test_long_language },
   TEST_END
 };

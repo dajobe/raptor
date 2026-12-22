@@ -73,14 +73,6 @@
 /* Helper macro to get raptor_parser from fsp_context */
 #define PARSER_FROM_FSP_CONTEXT(fsp_ctx) ((raptor_parser*)fsp_get_user_data(fsp_ctx))
 
-/* Fail with an debug error message if RAPTOR_DEBUG > 1 */
-#if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-#define YYERROR_MSG(msg) do { fputs("** YYERROR ", RAPTOR_DEBUG_FH); fputs(msg, RAPTOR_DEBUG_FH); fputc('\n', RAPTOR_DEBUG_FH); YYERROR; } while(0)
-#else
-#define YYERROR_MSG(ignore) YYERROR
-#endif
-#define YYERR_MSG_GOTO(label,msg) do { errmsg = msg; goto label; } while(0)
-
 /* Slow down the grammar operation and watch it work */
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
 #undef YYDEBUG
@@ -494,11 +486,11 @@ objectList: objectList COMMA object
     triple = raptor_new_statement_from_nodes(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, NULL, NULL, $3, NULL);
     if(!triple) {
       raptor_free_sequence($1);
-      YYERROR;
+      YYABORT;
     }
     if(raptor_sequence_push($1, triple)) {
       raptor_free_sequence($1);
-      YYERROR;
+      YYABORT;
     }
     $$ = $1;
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
@@ -527,7 +519,7 @@ objectList: objectList COMMA object
   else {
     triple = raptor_new_statement_from_nodes(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, NULL, NULL, $1, NULL);
     if(!triple)
-      YYERROR;
+      YYABORT;
 #ifdef RAPTOR_DEBUG
     $$ = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement,
                              (raptor_data_print_handler)raptor_statement_print);
@@ -536,12 +528,12 @@ objectList: objectList COMMA object
 #endif
     if(!$$) {
       raptor_free_statement(triple);
-      YYERROR;
+      YYABORT;
     }
     if(raptor_sequence_push($$, triple)) {
       raptor_free_sequence($$);
       $$ = NULL;
-      YYERROR;
+      YYABORT;
     }
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
     printf(" objectList is now ");
@@ -578,11 +570,11 @@ itemList: itemList object
     triple = raptor_new_statement_from_nodes(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, NULL, NULL, $2, NULL);
     if(!triple) {
       raptor_free_sequence($1);
-      YYERROR;
+      YYABORT;
     }
     if(raptor_sequence_push($1, triple)) {
       raptor_free_sequence($1);
-      YYERROR;
+      YYABORT;
     }
     $$ = $1;
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
@@ -611,7 +603,7 @@ itemList: itemList object
   else {
     triple = raptor_new_statement_from_nodes(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, NULL, NULL, $1, NULL);
     if(!triple)
-      YYERROR;
+      YYABORT;
 #ifdef RAPTOR_DEBUG
     $$ = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement,
                              (raptor_data_print_handler)raptor_statement_print);
@@ -620,12 +612,12 @@ itemList: itemList object
 #endif
     if(!$$) {
       raptor_free_statement(triple);
-      YYERROR;
+      YYABORT;
     }
     if(raptor_sequence_push($$, triple)) {
       raptor_free_sequence($$);
       $$ = NULL;
-      YYERROR;
+      YYABORT;
     }
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
     printf(" objectList is now ");
@@ -654,7 +646,7 @@ verb: predicate
 
   $$ = raptor_term_copy(RAPTOR_RDF_type_term(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world));
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 ;
 
@@ -702,7 +694,7 @@ predicateObjectList: predicateObjectList SEMICOLON verb objectList
         raptor_free_sequence($1);
         raptor_free_term($3);
         raptor_free_sequence($4);
-        YYERROR;
+        YYABORT;
       }
     }
 
@@ -798,7 +790,7 @@ prefix: PREFIX IDENTIFIER URI_LITERAL DOT
   raptor_free_uri($3);
 
   if(!ns)
-    YYERROR;
+    YYABORT;
 }
 | SPARQL_PREFIX IDENTIFIER URI_LITERAL
 {
@@ -832,7 +824,7 @@ prefix: PREFIX IDENTIFIER URI_LITERAL DOT
   raptor_free_uri($3);
 
   if(!ns)
-    YYERROR;
+    YYABORT;
 }
 ;
 
@@ -912,12 +904,24 @@ literal: STRING_LITERAL LANGTAG
   printf("literal + language string=\"%s\"\n", $1.string);
 #endif
 
+  if(strlen((const char*)$2) > 255) {
+    /* An error in the input and not a failure of the parser, so the
+     * grammar recovers from it and goes on with the next statement.
+     * YYERROR does not call the error function. */
+    turtle_syntax_error(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
+                        "Language tag exceeds 255 bytes");
+    RAPTOR_FREE(char*, $1.string);
+    RAPTOR_FREE(char*, $2);
+    $$ = NULL;
+    YYERROR;
+  }
+
   $$ = raptor_turtle_new_literal(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
                                  $1.string, $1.length, NULL, $2);
   RAPTOR_FREE(char*, $1.string);
   RAPTOR_FREE(char*, $2);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | STRING_LITERAL LANGTAG HAT URI_LITERAL
 {
@@ -963,7 +967,7 @@ literal: STRING_LITERAL LANGTAG
     RAPTOR_FREE(char*, $1.string);
     raptor_free_uri($3);
     if(!$$)
-      YYERROR;
+      YYABORT;
   } else
     $$ = NULL;
     
@@ -980,7 +984,7 @@ literal: STRING_LITERAL LANGTAG
     RAPTOR_FREE(char*, $1.string);
     raptor_free_uri($3);
     if(!$$)
-      YYERROR;
+      YYABORT;
   } else
     $$ = NULL;
 }
@@ -994,7 +998,7 @@ literal: STRING_LITERAL LANGTAG
                                  $1.string, $1.length, NULL, NULL);
   RAPTOR_FREE(char*, $1.string);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | INTEGER_LITERAL
 {
@@ -1007,7 +1011,7 @@ literal: STRING_LITERAL LANGTAG
   RAPTOR_FREE(char*, $1);
   raptor_free_uri(uri);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | FLOATING_LITERAL
 {
@@ -1020,7 +1024,7 @@ literal: STRING_LITERAL LANGTAG
   RAPTOR_FREE(char*, $1);
   raptor_free_uri(uri);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | DECIMAL_LITERAL
 {
@@ -1031,13 +1035,13 @@ literal: STRING_LITERAL LANGTAG
   uri = raptor_uri_copy(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world->xsd_decimal_uri);
   if(!uri) {
     RAPTOR_FREE(char*, $1);
-    YYERROR;
+    YYABORT;
   }
   $$ = raptor_new_term_from_literal(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, $1, uri, NULL);
   RAPTOR_FREE(char*, $1);
   raptor_free_uri(uri);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | TRUE_TOKEN
 {
@@ -1050,7 +1054,7 @@ literal: STRING_LITERAL LANGTAG
                                     (const unsigned char*)"true", uri, NULL);
   raptor_free_uri(uri);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | FALSE_TOKEN
 {
@@ -1063,7 +1067,7 @@ literal: STRING_LITERAL LANGTAG
                                     (const unsigned char*)"false", uri, NULL);
   raptor_free_uri(uri);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 ;
 
@@ -1078,7 +1082,7 @@ resource: URI_LITERAL
     $$ = raptor_new_term_from_uri(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, $1);
     raptor_free_uri($1);
     if(!$$)
-      YYERROR;
+      YYABORT;
   } else
     $$ = NULL;
 }
@@ -1092,7 +1096,7 @@ resource: URI_LITERAL
     $$ = raptor_new_term_from_uri(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, $1);
     raptor_free_uri($1);
     if(!$$)
-      YYERROR;
+      YYABORT;
   } else
     $$ = NULL;
 }
@@ -1115,11 +1119,11 @@ blankNode: LEFT_SQUARE RIGHT_SQUARE
   raptor_world* world = PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world;
   unsigned char* id = raptor_world_generate_bnodeid(world);
   if(!id)
-    YYERROR;
+    YYABORT;
   $$ = raptor_new_term_from_blank(world, id);
   RAPTOR_FREE(char*, id);
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 | BLANK_LITERAL
 {
@@ -1129,13 +1133,13 @@ blankNode: LEFT_SQUARE RIGHT_SQUARE
 #endif
   id = raptor_world_internal_generate_id(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, $1);
   if(!id)
-    YYERROR;
+    YYABORT;
 
   $$ = raptor_new_term_from_blank(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, id);
   RAPTOR_FREE(char*, id);
 
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 ;
 
@@ -1148,7 +1152,7 @@ blankNodePropertyList: LEFT_SQUARE predicateObjectList RIGHT_SQUARE
   if(!id) {
     if($2)
       raptor_free_sequence($2);
-    YYERROR;
+    YYABORT;
   }
 
   $$ = raptor_new_term_from_blank(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world, id);
@@ -1156,7 +1160,7 @@ blankNodePropertyList: LEFT_SQUARE predicateObjectList RIGHT_SQUARE
   if(!$$) {
     if($2)
       raptor_free_sequence($2);
-    YYERROR;
+    YYABORT;
   }
 
   if($2 == NULL) {
@@ -1201,7 +1205,6 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
   raptor_term* rest_identifier = NULL;
   raptor_term* object = NULL;
   raptor_term* blank = NULL;
-  char const *errmsg = NULL;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
   printf("collection\n objectList=");
@@ -1209,12 +1212,13 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
   printf("\n");
 #endif
 
+  $$ = NULL;
   first_identifier = raptor_new_term_from_uri(world, RAPTOR_RDF_first_URI(world));
   if(!first_identifier)
-    YYERR_MSG_GOTO(err_collection, "Cannot create rdf:first term");
+    goto tidy_collection;
   rest_identifier = raptor_new_term_from_uri(world, RAPTOR_RDF_rest_URI(world));
   if(!rest_identifier)
-    YYERR_MSG_GOTO(err_collection, "Cannot create rdf:rest term");
+    goto tidy_collection;
   
   /* non-empty property list, handle it  */
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1  
@@ -1225,7 +1229,7 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
 
   object = raptor_new_term_from_uri(world, RAPTOR_RDF_nil_URI(world));
   if(!object)
-    YYERR_MSG_GOTO(err_collection, "Cannot create rdf:nil term");
+    goto tidy_collection;
 
   for(i = raptor_sequence_size($2)-1; i>=0; i--) {
     raptor_term* temp;
@@ -1234,13 +1238,13 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
 
     blank_id = raptor_world_generate_bnodeid(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world);
     if(!blank_id)
-      YYERR_MSG_GOTO(err_collection, "Cannot create bnodeid");
+      goto tidy_collection;
 
     blank = raptor_new_term_from_blank(PARSER_FROM_FSP_CONTEXT(fsp_ctx)->world,
                                        blank_id);
     RAPTOR_FREE(char*, blank_id);
     if(!blank)
-      YYERR_MSG_GOTO(err_collection, "Cannot create bnode");
+      goto tidy_collection;
     
     t2->subject = blank;
     t2->predicate = first_identifier;
@@ -1269,31 +1273,22 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
   printf("\n\n");
 #endif
 
+  $$ = object;
+  object = NULL;  /* The result now owns the head of the collection. */
+
+  tidy_collection:
+  if(blank)
+    raptor_free_term(blank);
+  if(object)
+    raptor_free_term(object);
+  if(rest_identifier)
+    raptor_free_term(rest_identifier);
+  if(first_identifier)
+    raptor_free_term(first_identifier);
   raptor_free_sequence($2);
 
-  raptor_free_term(first_identifier);
-  raptor_free_term(rest_identifier);
-
-  $$=object;
-
-  err_collection:
-  if(errmsg) {
-    if(blank)
-      raptor_free_term(blank);
-
-    if(object)
-      raptor_free_term(object);
-
-    if(rest_identifier)
-      raptor_free_term(rest_identifier);
-
-    if(first_identifier)
-      raptor_free_term(first_identifier);
-
-    raptor_free_sequence($2);
-
-    YYERROR_MSG(errmsg);
-  }
+  if(!$$)
+    YYABORT;
 }
 |  LEFT_ROUND RIGHT_ROUND 
 {
@@ -1305,7 +1300,7 @@ collection: LEFT_ROUND itemList RIGHT_ROUND
 
   $$ = raptor_new_term_from_uri(world, RAPTOR_RDF_nil_URI(world));
   if(!$$)
-    YYERROR;
+    YYABORT;
 }
 ;
 
@@ -1628,10 +1623,9 @@ raptor_turtle_new_literal(raptor_parser *parser, const unsigned char *string,
                           size_t length, raptor_uri *datatype,
                           const unsigned char *language)
 {
+  /* The grammar has rejected a language of more than 255 bytes, so a
+   * missing term here is a failed allocation */
   size_t language_len = language ? strlen((const char*)language) : 0;
-
-  if(language_len > 255)
-    return NULL;
 
   return raptor_new_term_from_counted_literal(parser->world, string, length,
                                                datatype, language,
