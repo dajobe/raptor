@@ -585,6 +585,11 @@ turtle_lexer_syntax_error(void* ctx, const char *message, ...)
                                   RAPTOR_LOG_LEVEL_ERROR, message, arguments);
 
   va_end(arguments);
+
+#ifdef STANDALONE
+  /* No grammar runs after the lexer here to fail on the missing token */
+  turtle_parser->error_count++;
+#endif
 }
 
 
@@ -979,8 +984,16 @@ main(int argc, char *argv[])
   size_t len;
   raptor_world* world;
   FILE *fh;
+  volatile int scan_failed = 0;
+  unsigned char *prefix = NULL;
+  /* 1 after a prefix keyword, 2 after its name, 3 after a base keyword */
+  int directive_state = 0;
   
   world = raptor_new_world();
+  if(!world) {
+    fprintf(stderr, "%s: Failed to create world\n", argv[0]);
+    return 1;
+  }
   
   if(argc > 1) {
     filename = argv[1];
@@ -1019,12 +1032,23 @@ main(int argc, char *argv[])
 
   rdf_parser.world = world;
 
-  /* discard namespace errors - caused by not interpreting @prefix 
-   * and hence causing failed qname construction
-   */
-  raptor_namespaces_init(rdf_parser.world, &turtle_parser.namespaces, 0);
+  /* The token loop below declares the prefixes it sees, as the lexer
+   * needs them to turn a prefixed name into a URI. */
+  if(raptor_namespaces_init(rdf_parser.world, &turtle_parser.namespaces, 0)) {
+    fprintf(stderr, "%s: Failed to create namespaces\n", argv[0]);
+    raptor_namespaces_clear(&turtle_parser.namespaces);
+    RAPTOR_FREE(char*, turtle_string);
+    raptor_free_world(world);
+    return 1;
+  }
 
-  yylex_init(&turtle_parser.scanner);
+  if(yylex_init(&turtle_parser.scanner)) {
+    fprintf(stderr, "%s: Failed to create scanner\n", argv[0]);
+    raptor_namespaces_clear(&turtle_parser.namespaces);
+    RAPTOR_FREE(char*, turtle_string);
+    raptor_free_world(world);
+    return 1;
+  }
   scanner = turtle_parser.scanner;
 
   buf =  RAPTOR_MALLOC(char*, len + 3);
@@ -1040,7 +1064,21 @@ main(int argc, char *argv[])
   memcpy(buf, turtle_string, len);
   buf[len] =  ' ';
   buf[len + 1] =  buf[len + 2] = '\0'; /* YY_END_OF_BUFFER_CHAR; */
-  (void)turtle_lexer__scan_buffer(buf, len + 3, scanner);
+  /* Flex reports a failed buffer allocation through YY_FATAL_ERROR, so
+   * the recovery point must exist before the first buffer is made. */
+  if(setjmp(LEXER_STATE(scanner)->s.recovery))
+    scan_failed = 1;
+  else if(!turtle_lexer__scan_buffer(buf, len + 3, scanner))
+    scan_failed = 1;
+  if(scan_failed) {
+    fprintf(stderr, "%s: Failed to create scanner buffer\n", argv[0]);
+    RAPTOR_FREE(char*, buf);
+    yylex_destroy(scanner);
+    raptor_namespaces_clear(&turtle_parser.namespaces);
+    RAPTOR_FREE(char*, turtle_string);
+    raptor_free_world(world);
+    return 1;
+  }
 
   /* The lexer finds the parser via the FSP context user data */
   fsp_ctx = fsp_create();
@@ -1065,10 +1103,16 @@ main(int argc, char *argv[])
   rdf_parser.locator.column = -1;
 
   uri_string = raptor_uri_filename_to_uri_string(filename);
-  rdf_parser.base_uri = raptor_new_uri(world, uri_string);
-  RAPTOR_FREE(char*, uri_string);
+  if(uri_string) {
+    rdf_parser.base_uri = raptor_new_uri(world, uri_string);
+    RAPTOR_FREE(char*, uri_string);
+  }
+  if(!rdf_parser.base_uri) {
+    fprintf(stderr, "%s: Failed to create base URI\n", argv[0]);
+    rdf_parser.failed = 1;
+  }
   
-  while(1) {
+  while(!rdf_parser.failed) {
     memset(&lval, 0, sizeof(YYSTYPE));
     if(turtle_lexer_get_text(scanner) != NULL)
       printf("yyinput '%s'\n", turtle_lexer_get_text(scanner));
@@ -1078,10 +1122,61 @@ main(int argc, char *argv[])
 #else
     printf("token %d\n", token);
 #endif
+
+    /* No grammar runs here to act on a prefix or base declaration, so
+     * follow its keyword, name and URI tokens and declare it.  A
+     * prefixed name whose prefix was never declared still fails the
+     * scan. */
+    if(token == PREFIX || token == SPARQL_PREFIX ||
+       token == BASE || token == SPARQL_BASE) {
+      /* a name still waiting for its URI belongs to no declaration */
+      if(prefix) {
+        RAPTOR_FREE(char*, prefix);
+        prefix = NULL;
+      }
+      directive_state = (token == PREFIX || token == SPARQL_PREFIX) ? 1 : 3;
+    } else if(directive_state == 1 && token == IDENTIFIER) {
+      /* the name is kept until the URI arrives */
+      prefix = lval.string;
+      lval.string = NULL;
+      directive_state = 2;
+    } else {
+      if(directive_state == 2 && token == URI_LITERAL) {
+        size_t prefix_len = strlen((const char*)prefix);
+
+        if(prefix_len && prefix[prefix_len - 1] == ':')
+          prefix[--prefix_len] = '\0';
+        if(raptor_namespaces_start_namespace_full(&turtle_parser.namespaces,
+                                                  prefix_len ? prefix : NULL,
+                                                  raptor_uri_as_string(lval.uri),
+                                                  0)) {
+          fprintf(stderr, "%s: Failed to declare prefix\n", argv[0]);
+          rdf_parser.failed = 1;
+        }
+      } else if(directive_state == 3 && token == URI_LITERAL) {
+        /* the scanner resolves the URIs that follow against this one */
+        raptor_free_uri(rdf_parser.base_uri);
+        rdf_parser.base_uri = raptor_uri_copy(lval.uri);
+      }
+      if(prefix) {
+        RAPTOR_FREE(char*, prefix);
+        prefix = NULL;
+      }
+      directive_state = 0;
+    }
+
     turtle_token_free(world, token, &lval);
     if(!token || token == EOF || token == ERROR_TOKEN)
       break;
   }
+
+  if(prefix)
+    RAPTOR_FREE(char*, prefix);
+
+  /* A failed token ends the loop with token 0, as the end of input does,
+   * and can leave a long literal unfinished. */
+  if(turtle_parser.sb)
+    raptor_free_stringbuffer(turtle_parser.sb);
 
   if(buf)
     RAPTOR_FREE(char*, buf);
@@ -1099,7 +1194,7 @@ main(int argc, char *argv[])
   raptor_free_world(world);
 
 
-  if(token == ERROR_TOKEN)
+  if(token == ERROR_TOKEN || rdf_parser.failed || turtle_parser.error_count)
     return 1;
  
   return 0;

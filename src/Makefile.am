@@ -256,10 +256,10 @@ endif
 
 # Actually it needs turtle_parser.h but nevermind
 turtle_lexer_test: $(srcdir)/turtle_lexer.c libraptor2_impl.la
-	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/turtle_lexer.c $(RAPTOR_STANDALONE_LIBS)
+	$(LINK) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/turtle_lexer.c $(RAPTOR_STANDALONE_LIBS)
 
 turtle_parser_test: $(srcdir)/turtle_parser.c libraptor2_impl.la
-	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/turtle_parser.c $(RAPTOR_STANDALONE_LIBS)
+	$(LINK) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE $(srcdir)/turtle_parser.c $(RAPTOR_STANDALONE_LIBS)
 
 raptor_parse_test: $(srcdir)/raptor_parse.c libraptor2_impl.la
 	$(LINK) $(DEFS) $(CPPFLAGS) -I$(srcdir) -I. -DSTANDALONE \
