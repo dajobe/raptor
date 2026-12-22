@@ -169,7 +169,8 @@ raptor_stringbuffer_append_turtle_string(raptor_stringbuffer* stringbuffer,
         if(is_uri && (unichar == 0x0020 || unichar == 0x003C || unichar == 0x003E)) {
           error_handler(error_data,
                         "Turtle %s error - illegal Unicode escape \\u%04lX in URI.", label, unichar);
-          break;
+          RAPTOR_FREE(char*, string);
+          return 1;
         }
 
         if(unichar > raptor_unicode_max_codepoint) {

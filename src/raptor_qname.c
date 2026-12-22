@@ -477,6 +477,31 @@ raptor_uri*
 raptor_qname_string_to_uri(raptor_namespace_stack *nstack, 
                            const unsigned char *name, size_t name_len)
 {
+  return raptor_qname_string_to_uri_checked(nstack, name, name_len, NULL);
+}
+
+
+/*
+ * raptor_qname_string_to_uri_checked:
+ * @nstack: #raptor_namespace_stack to decode the namespace
+ * @name: QName string or NULL
+ * @name_len: QName string length
+ * @undeclared_p: pointer to a flag for an undeclared prefix, or NULL
+ *
+ * INTERNAL - Get the URI for a qname and tell why there is none
+ *
+ * As raptor_qname_string_to_uri(), but with @undeclared_p an undeclared
+ * prefix sets the flag and is not logged, so that a parser can report it
+ * as an error of its own, with its place in the input.  NULL without the
+ * flag is a failed allocation.
+ *
+ * Return value: new #raptor_uri object or NULL on failure
+ */
+raptor_uri*
+raptor_qname_string_to_uri_checked(raptor_namespace_stack *nstack,
+                                   const unsigned char *name,
+                                   size_t name_len, int* undeclared_p)
+{
   raptor_uri *uri = NULL;
   const unsigned char *p;
   const unsigned char *original_name = name;
@@ -523,9 +548,11 @@ raptor_qname_string_to_uri(raptor_namespace_stack *nstack,
     }
   }
   
-  if(!ns) {
+  if(undeclared_p)
+    *undeclared_p = !ns;
+  else if(!ns) {
     raptor_log_error_formatted(nstack->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                               "The namespace prefix in \"%s\" was not declared.", 
+                               "The namespace prefix in \"%s\" was not declared.",
                                original_name);
   }
 

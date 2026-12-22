@@ -107,6 +107,8 @@ static void turtle_parser_error_simple(void* user_data, const char *msg, ...) RA
 /* Prototypes for local functions */
 static void raptor_turtle_emit_deferred(raptor_parser *parser);
 static void raptor_turtle_discard_deferred(raptor_turtle_parser *turtle_parser);
+static void raptor_turtle_end_declared_graph(raptor_parser *parser);
+static int raptor_turtle_end_graphs(raptor_parser *parser, int rc);
 static void raptor_turtle_generate_statement(raptor_parser *parser, raptor_statement *triple);
 
 static void raptor_turtle_defer_statement(raptor_parser *parser, raptor_statement *triple);
@@ -212,10 +214,13 @@ static raptor_term* raptor_turtle_new_literal(raptor_parser *parser,
 %type <sequence> triples objectList itemList predicateObjectList predicateObjectListOpt
 
 /* The parser borrows the graphStart term while reducing the graph body.
- * Error recovery and abandoned push parses must drop the reference too. */
+ * Error recovery and abandoned push parses must drop the reference too.
+ * A parse that fails inside the graph ends it here, while the term still
+ * names it. */
 %destructor {
   raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
+  raptor_turtle_end_declared_graph(parser);
   turtle_parser->graph_name = NULL;
   raptor_turtle_discard_deferred(turtle_parser);
   parser->emitted_default_graph = 0;
@@ -297,8 +302,10 @@ graphStart: graphHeader
     raptor_parser_end_graph(parser, NULL, 0);
   turtle_parser->graph_name = $$;
   /* The URI-only mark callback reserves NULL for the default graph. */
-  if(!$$ || $$->type == RAPTOR_TERM_TYPE_URI)
+  if(!$$ || $$->type == RAPTOR_TERM_TYPE_URI) {
     raptor_parser_start_graph(parser, $$ ? $$->value.uri : NULL, 1);
+    turtle_parser->graph_mark_open = 1;
+  }
   parser->emitted_default_graph = !$$;
 }
 ;
@@ -308,8 +315,7 @@ graph: graphStart graphBody RIGHT_CURLY
   raptor_parser* parser = PARSER_FROM_FSP_CONTEXT(fsp_ctx);
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)parser->context;
 
-  if(!$1 || $1->type == RAPTOR_TERM_TYPE_URI)
-    raptor_parser_end_graph(parser, $1 ? $1->value.uri : NULL, 1);
+  raptor_turtle_end_declared_graph(parser);
   turtle_parser->graph_name = NULL;
   parser->emitted_default_graph = 0;
   raptor_free_term($1);
@@ -919,7 +925,8 @@ literal: STRING_LITERAL LANGTAG
   printf("literal + language=\"%s\" datatype string=\"%s\" uri=\"%s\"\n", $1.string, $2, raptor_uri_as_string($4));
 #endif
 
-  raptor_parser_error(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
+  /* YYERROR does not call the error function, so count this one here */
+  turtle_syntax_error(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
                       "Language not allowed with datatyped literal");
   RAPTOR_FREE(char*, $1.string);
   RAPTOR_FREE(char*, $2);
@@ -934,7 +941,8 @@ literal: STRING_LITERAL LANGTAG
   printf("literal + language=\"%s\" datatype string=\"%s\" qname URI=<%s>\n", $1.string, $2, raptor_uri_as_string($4));
 #endif
 
-  raptor_parser_error(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
+  /* YYERROR does not call the error function, so count this one here */
+  turtle_syntax_error(PARSER_FROM_FSP_CONTEXT(fsp_ctx),
                       "Language not allowed with datatyped literal");
   RAPTOR_FREE(char*, $1.string);
   RAPTOR_FREE(char*, $2);
@@ -1392,6 +1400,8 @@ raptor_uri*
 turtle_qname_to_uri(raptor_parser *rdf_parser, unsigned char *name, size_t name_len)
 {
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)rdf_parser->context;
+  raptor_uri* uri;
+  int undeclared = 0;
 
   if(!turtle_parser)
     return NULL;
@@ -1406,7 +1416,14 @@ turtle_qname_to_uri(raptor_parser *rdf_parser, unsigned char *name, size_t name_
   if(!name_len)
     return NULL;
   
-  return raptor_qname_string_to_uri(&turtle_parser->namespaces, name, name_len);
+  uri = raptor_qname_string_to_uri_checked(&turtle_parser->namespaces,
+                                           name, name_len, &undeclared);
+  /* An error of this parse: it is counted as one and has the line */
+  if(undeclared)
+    raptor_parser_error(rdf_parser,
+                        "The namespace prefix in \"%s\" was not declared.",
+                        (const char*)name);
+  return uri;
 }
 
 
@@ -1477,6 +1494,15 @@ turtle_push_parse(fsp_context *fsp_ctx, yyscan_t scanner)
 
     /* Get next token from lexer */
     token = turtle_lexer_lex(&lval, scanner);
+    if(rdf_parser->failed) {
+      /* The lexer returns no token when it fails the parse itself, but
+       * the parse can be failed from outside while it runs, as when a
+       * log handler aborts it over a diagnostic.  Bison is not given
+       * a token that arrives then, so release what it holds here. */
+      if(token > 0)
+        turtle_token_free(rdf_parser->world, token, &lval);
+      return 1;
+    }
 
     if(token == FSP_LEXER_NEED_MORE ||
        (!token && !is_end && fsp_input_would_block(fsp_ctx))) {
@@ -1505,6 +1531,8 @@ turtle_push_parse(fsp_context *fsp_ctx, yyscan_t scanner)
     /* Push token to Bison push parser */
     rc = turtle_parser_push_parse(pstate, token, &lval, fsp_ctx, scanner);
 
+    if(rdf_parser->failed)
+      return 1;
     if(rc != YYPUSH_MORE) {
       /* Parse complete or error occurred */
       if(rc) {
@@ -1547,6 +1575,9 @@ raptor_turtle_parse_init(raptor_parser* rdf_parser, const char *name) {
 static void
 raptor_turtle_parse_terminate(raptor_parser *rdf_parser) {
   raptor_turtle_parser *turtle_parser = (raptor_turtle_parser*)rdf_parser->context;
+
+  /* Marks belong to a parse: none is delivered while it is discarded */
+  turtle_parser->graph_mark_open = 0;
 
   if(turtle_parser->pstate) {
     turtle_parser_pstate *pstate = turtle_parser->pstate;
@@ -1682,6 +1713,71 @@ raptor_turtle_generate_statement(raptor_parser *parser, raptor_statement *t)
   raptor_statement_clear(&parser->statement);
 }
 
+/*
+ * raptor_turtle_end_declared_graph:
+ * @parser: parser
+ *
+ * INTERNAL - End the declared graph whose start mark was delivered.
+ *
+ * Does nothing when no such graph is open.  The grammar calls this at
+ * the closing brace of a graph.  A parse that fails inside the graph
+ * does not get that far, so the chunk that fails calls it as well,
+ * while the graph term is still on the parser stack to name the graph
+ * in the end mark.
+ */
+static void
+raptor_turtle_end_declared_graph(raptor_parser *parser)
+{
+  raptor_turtle_parser *turtle_parser = (raptor_turtle_parser*)parser->context;
+  raptor_term *name = turtle_parser->graph_name;
+
+  if(!turtle_parser->graph_mark_open)
+    return;
+
+  /* a declared default graph is the one that this flag refers to */
+  turtle_parser->graph_mark_open = 0;
+  parser->emitted_default_graph = 0;
+  raptor_parser_end_graph(parser, name ? name->value.uri : NULL, 1);
+}
+
+
+/*
+ * raptor_turtle_end_graphs:
+ * @parser: parser
+ * @rc: result of the parse so far, non-0 if it failed
+ *
+ * INTERNAL - End the graphs that are open at the end of a parse.
+ *
+ * The end of a parse is the last chunk or a chunk that failed.  A
+ * failed parse can stop inside a declared graph, which is ended here.
+ * Otherwise the default graph is ended if its start mark was
+ * delivered.  Every start mark that a handler saw is matched by an end
+ * mark this way, however the parse ended.
+ *
+ * Return value: @rc, or non-0 if the handler of a graph mark aborted
+ * the parse
+ */
+static int
+raptor_turtle_end_graphs(raptor_parser *parser, int rc)
+{
+  raptor_turtle_parser *turtle_parser = (raptor_turtle_parser*)parser->context;
+
+  if(rc) {
+    raptor_turtle_end_declared_graph(parser);
+    /* The graph has ended.  Its name is borrowed from the parser stack,
+     * which still holds the term and releases it. */
+    turtle_parser->graph_name = NULL;
+  }
+
+  if(parser->emitted_default_graph) {
+    raptor_parser_end_graph(parser, NULL, 0);
+    parser->emitted_default_graph = 0;
+  }
+
+  return parser->failed ? 1 : rc;
+}
+
+
 static void
 raptor_turtle_discard_deferred(raptor_turtle_parser *turtle_parser)
 {
@@ -1765,9 +1861,11 @@ raptor_turtle_parse_chunk(raptor_parser *rdf_parser,
   fsp_context *fsp_ctx = turtle_parser->fsp_ctx;
   int rc = 0;
 
-  /* A new push after YYABORT would restart Bison on the unread input. */
+  /* A new push after YYABORT would restart Bison on the unread input.
+   * A parse that failed in an earlier chunk has ended its graphs; one
+   * that was aborted since then has not. */
   if(rdf_parser->failed)
-    return 1;
+    return raptor_turtle_end_graphs(rdf_parser, 1);
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG2("adding %d bytes to FSP buffer\n", (int)len);
@@ -1787,21 +1885,20 @@ raptor_turtle_parse_chunk(raptor_parser *rdf_parser,
   /* Append the chunk and signal EOF through libfsp. */
   if(fsp_parse_chunk(fsp_ctx, (const char*)s, len, is_end) ==
      FSP_STATUS_NO_MEMORY)
-    return 1;
-
-  if(!fsp_input_ready(fsp_ctx))
-    return 0;
-
-  rc = turtle_push_parse(fsp_ctx, turtle_parser->scanner);
+    rc = 1;
+  else if(fsp_input_ready(fsp_ctx))
+    rc = turtle_push_parse(fsp_ctx, turtle_parser->scanner);
+  /* A syntax error fails the chunk even where the grammar recovered from
+   * it and went on to the end of the chunk, and the parse ends here. */
+  if(rdf_parser->failed || turtle_parser->error_count > 0)
+    rc = 1;
   if(rc)
     rdf_parser->failed = 1;
 
-  if((is_end || rc) && rdf_parser->emitted_default_graph) {
-    raptor_parser_end_graph(rdf_parser, NULL, 0);
-    rdf_parser->emitted_default_graph = 0;
-  }
+  if(is_end || rc)
+    rc = raptor_turtle_end_graphs(rdf_parser, rc);
 
-  return (turtle_parser->error_count > 0) ? 1 : rc;
+  return rc;
 }
 
 

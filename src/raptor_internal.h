@@ -877,6 +877,7 @@ struct raptor_qname_s {
 
 
 /* raptor_qname.c */
+raptor_uri* raptor_qname_string_to_uri_checked(raptor_namespace_stack* nstack, const unsigned char* name, size_t name_len, int* undeclared_p);
 #ifdef RAPTOR_DEBUG
 void raptor_qname_print(FILE *stream, raptor_qname* name);
 #endif

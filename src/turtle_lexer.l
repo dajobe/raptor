@@ -163,18 +163,15 @@ static jmp_buf turtle_lexer_fatal_error_longjmp_env;
 #define YY_INPUT(buf,result,max_size) \
   result = fsp_read_input(yyextra, buf, max_size)
 
+
 static void turtle_lexer_error(yyscan_t yyscanner, raptor_log_level level, yyconst char *message, ...) RAPTOR_PRINTF_FORMAT(3, 4);
 
-/* Fatal error handler that returns EOF instead of abort()/longjmp()
- * so that parser can clean up properly */
-#define YY_FATAL_ERROR_EOF(msg) do { \
-    turtle_lexer_error(yyscanner, RAPTOR_LOG_LEVEL_FATAL, "%s", msg);   \
+/* Do not feed a failed token to Bison as EOF.  The decoder reports
+ * invalid input itself, while allocation failures need no diagnostic. */
+#define TURTLE_LEXER_FAIL() do { \
+    rdf_parser->failed = 1; \
     yyterminate(); \
 } while(0)
-
-/* Out-of-memory reporting macro */
-#define TURTLE_LEXER_OOM() YY_FATAL_ERROR_EOF(turtle_lexer_oom_text)
-static char turtle_lexer_oom_text[]="turtle_lexer: Out of memory";
 
 /* Do not need input() to to read from stdin */
 #define YY_NO_INPUT 1
@@ -258,20 +255,20 @@ EXPONENT [eE][+-]?[0-9]+
 
 \"([^\"\\\n\r]|\\[^\n\r])*\"   { yylval->literal.string = turtle_copy_string_token(rdf_parser, (unsigned char*)yytext+1, yyleng-2, '"', &yylval->literal.length); /* ' */
                                 if(!yylval->literal.string)
-                                  yyterminate();
+                                  TURTLE_LEXER_FAIL();
 
                                 return STRING_LITERAL; }
 
 \'([^\'\\\n\r]|\\[^\n\r])*\'   { yylval->literal.string = turtle_copy_string_token(rdf_parser, (unsigned char*)yytext+1, yyleng-2, '"', &yylval->literal.length); /* ' */
                                 if(!yylval->literal.string)
-                                  yyterminate();
+                                  TURTLE_LEXER_FAIL();
 
                                 return STRING_LITERAL; }
 
 \"\"\"				{ BEGIN(LONG_DLITERAL); 
                                   turtle_parser->sb = raptor_new_stringbuffer();
                                   if(!turtle_parser->sb)
-                                    TURTLE_LEXER_OOM();
+                                    TURTLE_LEXER_FAIL();
                           }
 
 <LONG_DLITERAL>\"\"\"			{
@@ -281,7 +278,7 @@ EXPONENT [eE][+-]?[0-9]+
                   len = raptor_stringbuffer_length(turtle_parser->sb);
                   yylval->literal.string = RAPTOR_MALLOC(unsigned char*, len + 1);
                   if(!yylval->literal.string)
-                    TURTLE_LEXER_OOM();
+                    TURTLE_LEXER_FAIL();
                   raptor_stringbuffer_copy_to_string(turtle_parser->sb, yylval->literal.string, len + 1);
                   yylval->literal.string[len]='\0';
                   yylval->literal.length = len;
@@ -303,7 +300,7 @@ EXPONENT [eE][+-]?[0-9]+
                     BEGIN(INITIAL);
                     raptor_free_stringbuffer(turtle_parser->sb);
                     turtle_parser->sb = NULL;
-                    YY_FATAL_ERROR_EOF("raptor_stringbuffer_append_turtle_string failed");
+                    TURTLE_LEXER_FAIL();
                   }
                   
    }
@@ -333,7 +330,7 @@ EXPONENT [eE][+-]?[0-9]+
 \'\'\'				{ BEGIN(LONG_SLITERAL); 
                                   turtle_parser->sb = raptor_new_stringbuffer();
                                   if(!turtle_parser->sb)
-                                    TURTLE_LEXER_OOM();
+                                    TURTLE_LEXER_FAIL();
                           }
 
 <LONG_SLITERAL>\'\'\'			{
@@ -343,7 +340,7 @@ EXPONENT [eE][+-]?[0-9]+
                   len = raptor_stringbuffer_length(turtle_parser->sb);
                   yylval->literal.string = RAPTOR_MALLOC(unsigned char*, len + 1);
                   if(!yylval->literal.string)
-                    TURTLE_LEXER_OOM();
+                    TURTLE_LEXER_FAIL();
                   raptor_stringbuffer_copy_to_string(turtle_parser->sb, yylval->literal.string, len + 1);
                   yylval->literal.string[len]='\0';
                   yylval->literal.length = len;
@@ -365,7 +362,7 @@ EXPONENT [eE][+-]?[0-9]+
                     BEGIN(INITIAL);
                     raptor_free_stringbuffer(turtle_parser->sb);
                     turtle_parser->sb = NULL;
-                    YY_FATAL_ERROR_EOF("raptor_stringbuffer_append_turtle_string failed");
+                    TURTLE_LEXER_FAIL();
                   }
                   
    }
@@ -394,44 +391,42 @@ EXPONENT [eE][+-]?[0-9]+
     
 "_:"{BN_LABEL}	{ yylval->string = turtle_copy_token((unsigned char*)yytext+2, yyleng-2);
           if(!yylval->string)
-            YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+            TURTLE_LEXER_FAIL();
                           return BLANK_LITERAL; }
 
 {QNAME}	{ yylval->uri = turtle_qname_to_uri(rdf_parser, (unsigned char*)yytext, yyleng);
-          if(!yylval->uri) {
-            turtle_lexer_error(yyscanner, RAPTOR_LOG_LEVEL_ERROR, "Failed to convert qname %s to URI", yytext);
-            yyterminate();
-          }
+          if(!yylval->uri)
+            TURTLE_LEXER_FAIL();
 
                           return QNAME_LITERAL; }
 
 {DECIMAL}	{ yylval->string = turtle_copy_token((unsigned char*)yytext, yyleng);
                   if(!yylval->string)
-                    YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+                    TURTLE_LEXER_FAIL();
                         return DECIMAL_LITERAL;
 }
 
 {DOUBLE} { yylval->string = turtle_copy_token((unsigned char*)yytext, yyleng);
                   if(!yylval->string)
-                    YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+                    TURTLE_LEXER_FAIL();
                         return FLOATING_LITERAL;
 }
 
 {INTEGER}        { yylval->string = turtle_copy_token((unsigned char*)yytext, yyleng);
                   if(!yylval->string)
-                    YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+                    TURTLE_LEXER_FAIL();
                           return INTEGER_LITERAL; }
 
 <PREF>[\ \t\v]+ { /* eat up leading whitespace */ }
 <PREF>{PN_PREFIX}":"	{ yylval->string=turtle_copy_token((unsigned char*)yytext, yyleng);
                             if(!yylval->string)
-                              YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+                              TURTLE_LEXER_FAIL();
                           BEGIN(INITIAL);
                           return IDENTIFIER; }
 <PREF>":"	{ BEGIN(INITIAL);
 		  yylval->string = turtle_copy_token((unsigned char*)yytext, 0);
       if(!yylval->string)
-        YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+        TURTLE_LEXER_FAIL();
                   return IDENTIFIER; }
 
 <PREF>(.|\n)	{ BEGIN(INITIAL);
@@ -454,16 +449,20 @@ EXPONENT [eE][+-]?[0-9]+
                   yytext[yyleng-1]='\0';
                   sb = raptor_new_stringbuffer();
                   if(!sb)
-                    TURTLE_LEXER_OOM();
+                    TURTLE_LEXER_FAIL();
                   if(raptor_stringbuffer_append_turtle_string(sb, (unsigned char*)yytext+1, yyleng-1, '>', (raptor_simple_message_handler)turtle_lexer_syntax_error, rdf_parser, 1)) {
                     raptor_free_stringbuffer(sb);
-                    YY_FATAL_ERROR_EOF("raptor_stringbuffer_append_turtle_string failed");
+                    TURTLE_LEXER_FAIL();
                   }
                   uri_string = raptor_stringbuffer_as_string(sb);
+                  if(!uri_string) {
+                    raptor_free_stringbuffer(sb);
+                    TURTLE_LEXER_FAIL();
+                  }
                   yylval->uri = raptor_new_uri_relative_to_base(rdf_parser->world, rdf_parser->base_uri, uri_string);
                   if(!yylval->uri) {
                     raptor_free_stringbuffer(sb);
-                    TURTLE_LEXER_OOM();
+                    TURTLE_LEXER_FAIL();
                   }
                   raptor_free_stringbuffer(sb);
                 }
@@ -471,7 +470,7 @@ EXPONENT [eE][+-]?[0-9]+
 
 {LANGTAG}	{ yylval->string = turtle_copy_token((unsigned char*)yytext+1, yyleng-1);
                   if(!yylval->string)
-                    YY_FATAL_ERROR_EOF("turtle_copy_token failed");
+                    TURTLE_LEXER_FAIL();
                           return LANGTAG; }
 
 \#[^\r\n]*(\r\n|\r|\n)	{ /* # comment */
@@ -965,6 +964,10 @@ turtle_token_free(raptor_world* world, int token, YYSTYPE *lval)
       break;
     case BLANK_LITERAL:
     case IDENTIFIER:
+    case LANGTAG:
+    case INTEGER_LITERAL:
+    case DECIMAL_LITERAL:
+    case FLOATING_LITERAL:
       if(lval->string)
         RAPTOR_FREE(char*, lval->string);
       break;

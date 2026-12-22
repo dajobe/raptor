@@ -84,6 +84,10 @@ struct raptor_turtle_parser_s {
   /* TRIG graph name */
   raptor_term* graph_name;
 
+  /* non-0 while the start mark of a declared TRIG graph has been
+   * delivered and its end mark has not */
+  int graph_mark_open;
+
   /* Allow TRIG extensions */
   int trig;
 };
