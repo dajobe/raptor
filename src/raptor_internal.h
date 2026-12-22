@@ -1521,12 +1521,10 @@ struct raptor_world_s {
   /* raptor_rss_common initialisation counter */
   int rss_common_initialised;
 
-  /* raptor_rss_{namespaces,types,fields}_info const data initialized to raptor_uri,raptor_qname objects */
+  /* raptor_rss_{namespaces,types,fields}_info const data initialized to raptor_uri objects */
   raptor_uri **rss_namespaces_info_uris;
   raptor_uri **rss_types_info_uris;
-  raptor_qname **rss_types_info_qnames;
   raptor_uri **rss_fields_info_uris;
-  raptor_qname **rss_fields_info_qnames;
 
   /* raptor_www v2 flags */
   int www_skip_www_init_finish;

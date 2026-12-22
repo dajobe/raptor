@@ -310,6 +310,127 @@ test_writer(raptor_world* world)
 }
 
 
+/* The stream of a feed that writes a second feed, with a serializer of
+ * its own, when the first one starts to arrive */
+struct nested_feed {
+  raptor_world* world;
+  raptor_uri* base;
+  const char* name;            /* Syntax of the second feed, until written */
+  int failed;
+  raptor_stringbuffer* text;   /* The first feed */
+};
+
+static int
+nested_write_bytes(void* data, const void* ptr, size_t size, size_t nmemb)
+{
+  struct nested_feed* nested = (struct nested_feed*)data;
+
+  if(nested->name) {
+    raptor_serializer* ser = raptor_new_serializer(nested->world, nested->name);
+    void* output = NULL;
+    size_t length = 0;
+
+    nested->name = NULL;
+    if(!ser ||
+       raptor_serializer_start_to_string(ser, nested->base, &output, &length) ||
+       add_graph(nested->world, ser, nested->base, turtle_doc) ||
+       raptor_serializer_serialize_end(ser) || !output || !length)
+      nested->failed = 1;
+    if(ser)
+      raptor_free_serializer(ser);
+    if(output)
+      raptor_free_memory(output);
+  }
+  if(raptor_stringbuffer_append_counted_string(nested->text,
+                                               (const unsigned char*)ptr,
+                                               size * nmemb, 1))
+    return -1;
+  return (int)nmemb;
+}
+
+static int
+nested_write_byte(void* data, const int byte)
+{
+  unsigned char c = (unsigned char)byte;
+  return nested_write_bytes(data, &c, 1, 1) != 1;
+}
+
+/* Write the shared graph as a feed in syntax @name to a string or, if
+ * @nested is given, to its stream.  Returns non-zero on failure. */
+static int
+write_feed(raptor_world* world, const char* name, raptor_uri* base,
+           struct nested_feed* nested, void** output, size_t* length)
+{
+  static const raptor_iostream_handler handler = {
+    2, NULL, NULL, nested_write_byte, nested_write_bytes, NULL, NULL, NULL
+  };
+  raptor_serializer* ser = raptor_new_serializer(world, name);
+  raptor_iostream* io = NULL;
+  int failed = 1;
+
+  if(nested)
+    io = raptor_new_iostream_from_handler(world, nested, &handler);
+  if(ser && (io || !nested))
+    failed = (nested ? raptor_serializer_start_to_iostream(ser, base, io) :
+                       raptor_serializer_start_to_string(ser, base, output, length)) ||
+             add_graph(world, ser, base, turtle_doc) ||
+             raptor_serializer_serialize_end(ser);
+  if(ser)
+    raptor_free_serializer(ser);
+  if(io)
+    raptor_free_iostream(io);
+  return failed;
+}
+
+/* Two feed serializers of one world each have the XML names of their own
+ * document.  While one is writing its feed, another starts, writes all
+ * of a feed and is destroyed: the first feed must come out as it does
+ * alone.  The names used to be shared through the world, where the
+ * second serializer replaced and then freed the ones in use. */
+static int
+check_nested_feeds(raptor_world* world, const char* outer, const char* inner)
+{
+  struct nested_feed nested;
+  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  void* expected = NULL;
+  size_t length = 0;
+  int failed = 1;
+
+  nested.world = world;
+  nested.base = base;
+  nested.name = inner;
+  nested.failed = 0;
+  nested.text = raptor_new_stringbuffer();
+  logs = injected = 0;
+  if(base && nested.text &&
+     !write_feed(world, outer, base, NULL, &expected, &length) && expected &&
+     !write_feed(world, outer, base, &nested, NULL, NULL)) {
+    const unsigned char* found = raptor_stringbuffer_as_string(nested.text);
+    failed = nested.failed || nested.name || logs || !found ||
+             raptor_stringbuffer_length(nested.text) != length ||
+             memcmp(found, expected, length);
+  }
+  if(failed)
+    fprintf(stderr, "%s feed written around a %s feed failed (logs %d)\n",
+            outer, inner, logs);
+  if(nested.text)
+    raptor_free_stringbuffer(nested.text);
+  if(expected)
+    raptor_free_memory(expected);
+  if(base)
+    raptor_free_uri(base);
+  return failed;
+}
+
+static int
+test_nested(raptor_world* world)
+{
+  return check_nested_feeds(world, "rss-1.0", "atom") ||
+         check_nested_feeds(world, "atom", "rss-1.0") ||
+         check_nested_feeds(world, "rss-1.0", "rss-1.0");
+}
+
+
 const issue142_test tests_rss_serializer[] = {
   { "rss", test_rss },
   { "rss-triples", test_rss_triples },
@@ -322,5 +443,6 @@ const issue142_test tests_rss_serializer[] = {
   { "blank-channel", test_blank_channel },
   { "sequences", test_sequences },
   { "writer", test_writer },
+  { "nested", test_nested },
   TEST_END
 };
