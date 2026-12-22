@@ -331,7 +331,7 @@ CPPFLAGS="$extra_compiler_cflags $CPPFLAGS"
 
 
 dnl Checks for header files.
-AC_CHECK_HEADERS(errno.h fcntl.h getopt.h limits.h setjmp.h stddef.h stdlib.h strings.h string.h sys/param.h sys/stat.h sys/time.h time.h unistd.h)
+AC_CHECK_HEADERS(errno.h fcntl.h getopt.h limits.h stddef.h stdlib.h strings.h string.h sys/param.h sys/stat.h sys/time.h time.h unistd.h)
 AC_CHECK_FUNCS(stat)
 
 dnl Checks for typedefs, structures, and compiler characteristics.
@@ -483,7 +483,7 @@ AC_SUBST(RAPTOR_LIBTOOL_VERSION)
 
 
 dnl Checks for library functions.
-AC_CHECK_FUNCS(gettimeofday getopt getopt_long vsnprintf isascii setjmp qsort_r qsort_s stricmp strcasecmp)
+AC_CHECK_FUNCS(gettimeofday getopt getopt_long vsnprintf isascii qsort_r qsort_s stricmp strcasecmp)
 
 AC_MSG_CHECKING(strtok_r)
 have_strtok_r=no

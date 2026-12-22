@@ -99,10 +99,7 @@
 #ifdef HAVE_STDLIB_H
 #include <stdlib.h>
 #endif
-#include <stddef.h>
-#ifdef HAVE_SETJMP_H
 #include <setjmp.h>
-#endif
 
 #include "raptor2.h"
 #include "raptor_internal.h"
@@ -145,7 +142,6 @@ static void turtle_lexer_cleanup(yyscan_t yyscanner);
 #undef yycleanup
 #define yycleanup turtle_lexer_cleanup
 
-#ifdef LEXER_ALLOC_TRACKING
 /* Flex stores pointers, sizes and characters after each header.
  * Keep the payload suitably aligned without requiring C11 max_align_t. */
 typedef union {
@@ -154,45 +150,44 @@ typedef union {
   long double real;
 } turtle_lexer_align;
 
+#ifdef LEXER_ALLOC_TRACKING
 typedef union turtle_lexer_block_u {
   union turtle_lexer_block_u* next;
   turtle_lexer_align align;
 } turtle_lexer_block;
+#endif
 
 typedef union {
   struct {
+    jmp_buf recovery;
+#ifdef LEXER_ALLOC_TRACKING
     turtle_lexer_block* blocks;
+#endif
   } s;
   turtle_lexer_align align;
 } turtle_lexer_state;
 
-/* Use yylex_init, never yylex_init_extra.  The first allocation must
- * receive NULL so it can prepend a state header.  Flex's init_extra
- * passes a temporary scanner on the stack that has no such header. */
+/* The first allocation must receive NULL so it can prepend a state
+ * header.  The yylex_init_extra that Flex generates instead passes a
+ * temporary scanner on the stack that has no such header, so it is
+ * renamed out of the way and replaced below by one that uses yylex_init. */
 #define LEXER_STATE(scanner) (((turtle_lexer_state*)(scanner)) - 1)
-#endif
+#undef yylex_init_extra
+#define yylex_init_extra turtle_lexer_flex_init_extra
+int turtle_lexer_lex_init_extra(fsp_context* extra, yyscan_t* scanner_p);
 
-#ifdef HAVE_SETJMP
-static jmp_buf turtle_lexer_fatal_error_longjmp_env;
-
-/* fatal error handler declaration */
-#define YY_FATAL_ERROR(msg) do {                                  \
-    turtle_lexer_error(yyscanner, RAPTOR_LOG_LEVEL_FATAL, msg);   \
-    longjmp(turtle_lexer_fatal_error_longjmp_env, 1);             \
-} while(0)
-#else
-#define YY_FATAL_ERROR(msg) do {                                   \
-    turtle_lexer_error(yyscanner, RAPTOR_LOG_LEVEL_FATAL, msg);    \
-    abort();                                                       \
-} while(0)
-#endif
+/* Flex creates buffers before the rules prologue, so turtle_lexer_lex
+ * wraps the whole generated scanner.  Any other call that can invoke
+ * YY_FATAL_ERROR (including yy_scan_buffer) needs its own live setjmp
+ * on this scanner.  The saved frame expires when the wrapper returns. */
+#define YY_FATAL_ERROR(msg) longjmp(LEXER_STATE(yyscanner)->s.recovery, 1)
+#define YY_DECL static int turtle_scan_token(YYSTYPE* yylval_param, yyscan_t yyscanner)
+int turtle_lexer_lex(YYSTYPE* value, yyscan_t scanner);
  
 /* Enable streaming via libfsp */
 #define YY_INPUT(buf,result,max_size) \
   result = fsp_read_input(yyextra, buf, max_size)
 
-
-static void turtle_lexer_error(yyscan_t yyscanner, raptor_log_level level, yyconst char *message, ...) RAPTOR_PRINTF_FORMAT(3, 4);
 
 /* Do not feed a failed token to Bison as EOF.  The decoder reports
  * invalid input itself, while allocation failures need no diagnostic. */
@@ -246,11 +241,6 @@ EXPONENT [eE][+-]?[0-9]+
   fsp_context *fsp_ctx = yyextra;
   raptor_parser *rdf_parser = (raptor_parser*)fsp_get_user_data(fsp_ctx);
   raptor_turtle_parser* turtle_parser = (raptor_turtle_parser*)rdf_parser->context;
-
-#ifdef HAVE_SETJMP
-  if(setjmp(turtle_lexer_fatal_error_longjmp_env))
-    return 1;
-#endif
 %}
     
 
@@ -599,33 +589,53 @@ turtle_lexer_syntax_error(void* ctx, const char *message, ...)
 
 
 /*
- * turtle_lexer_error:
- * @yyscanner: scanner object
- * @level: log level RAPTOR_LOG_LEVEL_FATAL otherwise error
- * @message: erro message
+ * turtle_lexer_lex:
+ * @value: address to store the value of the token
+ * @scanner: scanner
  *
- * INTERNAL - replacement for the generated error handler.
+ * INTERNAL - Get the next token, recovering from a fatal error in Flex.
+ *
+ * Flex reports what it cannot carry on from, such as a buffer that it
+ * could not allocate, through YY_FATAL_ERROR.  That jumps back to here
+ * from inside the scanner, and the parser is marked as failed and the
+ * token for the end of input is returned.  The caller tells this from
+ * a real end of input by the failed flag of the parser.
+ *
+ * Return value: the token, or 0 at the end of input or on failure
  */
-static void turtle_lexer_error(yyscan_t yyscanner,
-                               raptor_log_level level,
-                               yyconst char *message, ...)
+int
+turtle_lexer_lex(YYSTYPE* value, yyscan_t scanner)
 {
-  raptor_parser *rdf_parser = NULL;
-  fsp_context *fsp_ctx = NULL;
-  va_list arguments;
+  if(setjmp(LEXER_STATE(scanner)->s.recovery)) {
+    fsp_context* ctx = turtle_lexer_get_extra(scanner);
+    raptor_parser* parser = (raptor_parser*)fsp_get_user_data(ctx);
+    parser->failed = 1;
+    return 0;
+  }
+  return turtle_scan_token(value, scanner);
+}
 
-  va_start(arguments, message);
 
-  if(yyscanner)
-    fsp_ctx = (fsp_context*)turtle_lexer_get_extra(yyscanner);
-
-  if(fsp_ctx)
-    rdf_parser = (raptor_parser*)fsp_get_user_data(fsp_ctx);
-
-  /* This handles NULL rdf_parser properly */
-  raptor_parser_log_error_varargs(rdf_parser, level, message, arguments);
-
-  va_end(arguments);
+/*
+ * turtle_lexer_lex_init_extra:
+ * @extra: user data for the scanner
+ * @scanner_p: address to store the new scanner
+ *
+ * INTERNAL - Make a scanner that has user data.
+ *
+ * Replaces the initializer that Flex generates, for the reason in the
+ * note at LEXER_STATE.  The scanner is made first, which allocates it
+ * with its state header, and is then given @extra.
+ *
+ * Return value: non-0 on failure
+ */
+int
+turtle_lexer_lex_init_extra(fsp_context* extra, yyscan_t* scanner_p)
+{
+  if(turtle_lexer_lex_init(scanner_p))
+    return 1;
+  turtle_lexer_set_extra(extra, *scanner_p);
+  return 0;
 }
 
 
@@ -673,9 +683,9 @@ turtle_lexer_cleanup(yyscan_t scanner)
  *
  * INTERNAL - Allocate a block for Flex, as its yyalloc.
  *
- * With LEXER_ALLOC_TRACKING the scanner is given the state header in
- * front of it, and every other block a link in front of it that puts
- * it on the list of blocks of the scanner.
+ * The scanner is given the state header in front of it.  With
+ * LEXER_ALLOC_TRACKING every other block is given a link in front of
+ * it that puts it on the list of blocks of the scanner.
  *
  * Return value: the block or NULL on failure
  */
@@ -684,6 +694,7 @@ turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
   turtle_lexer_block* block;
+#endif
 
   if(!scanner) {
     /* The scanner itself, which carries the state header */
@@ -693,6 +704,7 @@ turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
     state = (turtle_lexer_state*)calloc(1, sizeof(*state) + size);
     return state ? state + 1 : NULL;
   }
+#ifdef LEXER_ALLOC_TRACKING
   if(RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*block)))
     return NULL;
   block = (turtle_lexer_block*)malloc(sizeof(*block) + size);
@@ -702,7 +714,6 @@ turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
   LEXER_STATE(scanner)->s.blocks = block;
   return block + 1;
 #else
-  (void)scanner;
   return malloc(size);
 #endif
 }
@@ -775,15 +786,16 @@ turtle_lexer_realloc(void* ptr, yy_size_t size, yyscan_t scanner)
  *
  * INTERNAL - Free a block for Flex, as its yyfree.
  *
- * With LEXER_ALLOC_TRACKING the scanner itself is freed with its state
- * header, and any other block is taken off the list of blocks of the
- * scanner.  A block that is not on the list is left alone.
+ * The scanner itself is freed with its state header.  With
+ * LEXER_ALLOC_TRACKING any other block is taken off the list of blocks
+ * of the scanner, and a block that is not on the list is left alone.
  */
 void
 turtle_lexer_free(void* ptr, yyscan_t scanner)
 {
 #ifdef LEXER_ALLOC_TRACKING
   turtle_lexer_block** link;
+#endif
 
   if(!ptr)
     return;
@@ -792,6 +804,7 @@ turtle_lexer_free(void* ptr, yyscan_t scanner)
     free(LEXER_STATE(scanner));
     return;
   }
+#ifdef LEXER_ALLOC_TRACKING
   link = turtle_lexer_find_block(ptr, scanner);
   if(*link) {
     turtle_lexer_block* block = *link;
@@ -799,7 +812,6 @@ turtle_lexer_free(void* ptr, yyscan_t scanner)
     free(block);
   }
 #else
-  (void)scanner;
   free(ptr);
 #endif
 }

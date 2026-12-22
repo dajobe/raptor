@@ -8,7 +8,6 @@
 #cmakedefine HAVE_GETOPT_H
 #cmakedefine HAVE_LIMITS_H
 #cmakedefine HAVE_MATH_H
-#cmakedefine HAVE_SETJMP_H
 #cmakedefine HAVE_STDDEF_H
 #cmakedefine HAVE_STDLIB_H
 #cmakedefine HAVE_STRING_H
@@ -28,7 +27,6 @@
 #cmakedefine HAVE_GETOPT_LONG
 #cmakedefine HAVE_GETTIMEOFDAY
 #cmakedefine HAVE_ISASCII
-#cmakedefine HAVE_SETJMP
 #cmakedefine HAVE_SNPRINTF
 #cmakedefine HAVE__SNPRINTF
 #cmakedefine HAVE_STAT

@@ -26,6 +26,8 @@
 void* turtle_lexer_alloc(size_t, void*);
 void* turtle_lexer_realloc(void*, size_t, void*);
 void turtle_lexer_free(void*, void*);
+int turtle_lexer_lex_init_extra(void*, void**);
+int turtle_lexer_lex_destroy(void*);
 
 
 /* Flex stores pointers and structures in memory from the lexer
@@ -70,7 +72,22 @@ test_alignment(raptor_world* world)
 }
 
 
+/* Flex's own init_extra would allocate a scanner without the state
+ * header, which the destructor then frees from the wrong address. */
+static int
+test_init_extra(raptor_world* world)
+{
+  void* scanner = NULL;
+
+  if(turtle_lexer_lex_init_extra(NULL, &scanner) || !scanner)
+    return 1;
+  turtle_lexer_lex_destroy(scanner);
+  return 0;
+}
+
+
 const issue142_test tests_turtle_lexer[] = {
   { "alignment", test_alignment },
+  { "init-extra", test_init_extra },
   TEST_END
 };
