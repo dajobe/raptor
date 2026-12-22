@@ -88,6 +88,8 @@ struct raptor_uri_s {
 
 #define RAPTOR_URI_GETCWD_MAX 65536
 
+static char* raptor_uri_uri_string_to_filename_checked(const unsigned char *uri_string, size_t* len_p, unsigned char **fragment_p, size_t* fragment_len_p, int* failed_p);
+
 static int
 raptor_uri_hex_digit(unsigned char c)
 {
@@ -625,6 +627,7 @@ raptor_new_uri_from_uri_or_file_string(raptor_world* world,
   raptor_uri* new_uri = NULL;
   const unsigned char* new_uri_string = NULL;
   const char* path = NULL;
+  int failed = 0;
 
   if(!uri_or_file_string)
     return NULL;
@@ -634,8 +637,8 @@ raptor_new_uri_from_uri_or_file_string(raptor_world* world,
     if(!new_uri)
       return NULL;
     new_uri_string = raptor_uri_as_string(new_uri);
-    path = raptor_uri_uri_string_to_counted_filename_fragment(new_uri_string,
-                                                              NULL, NULL, NULL);
+    path = raptor_uri_uri_string_to_filename_checked(new_uri_string, NULL,
+                                                     NULL, NULL, &failed);
   } else if(raptor_uri_filename_exists(uri_or_file_string) > 0) {
     /* uri_or_file_string is a file name, not a file: URI */
     path = RAPTOR_GOOD_CAST(const char*, uri_or_file_string);
@@ -645,8 +648,16 @@ raptor_new_uri_from_uri_or_file_string(raptor_world* world,
     if(!new_uri)
       return NULL;
     new_uri_string = raptor_uri_as_string(new_uri);
-    path = raptor_uri_uri_string_to_counted_filename_fragment(new_uri_string, 
-                                                              NULL, NULL, NULL);
+    path = raptor_uri_uri_string_to_filename_checked(new_uri_string, NULL,
+                                                     NULL, NULL, &failed);
+  }
+
+  if(failed) {
+    /* The URI may name a local file whose name could not be made.  That
+     * is not a URI with no file name, which is used as it was written,
+     * so the caller gets no URI rather than a different one. */
+    raptor_free_uri(new_uri);
+    return NULL;
   }
   
   if(path) {
@@ -1114,7 +1125,38 @@ char *
 raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_string,
                                                    size_t* len_p,
                                                    unsigned char **fragment_p,
-                                                   size_t* fragment_len_p) 
+                                                   size_t* fragment_len_p)
+{
+  int failed = 0;
+
+  return raptor_uri_uri_string_to_filename_checked(uri_string, len_p,
+                                                   fragment_p, fragment_len_p,
+                                                   &failed);
+}
+
+
+/*
+ * raptor_uri_uri_string_to_filename_checked:
+ * @uri_string: The file: URI to convert
+ * @len_p: address of filename length variable or NULL
+ * @fragment_p: Address of pointer to store any URI fragment or NULL
+ * @fragment_len_p: address of length variable or NULL
+ * @failed_p: address of a flag that is set when an allocation failed
+ *
+ * INTERNAL - Convert a file: URI to a counted filename and fragment.
+ *
+ * As raptor_uri_uri_string_to_counted_filename_fragment(), and tells a
+ * URI that has no local file name, where @failed_p is left alone, from
+ * a file name that could not be allocated.
+ *
+ * Return value: A newly allocated string with the filename or NULL
+ */
+static char *
+raptor_uri_uri_string_to_filename_checked(const unsigned char *uri_string,
+                                          size_t* len_p,
+                                          unsigned char **fragment_p,
+                                          size_t* fragment_len_p,
+                                          int* failed_p)
 {
   char *filename;
   size_t len = 0;
@@ -1132,9 +1174,10 @@ raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_stri
     return NULL;
   
   ud = raptor_new_uri_detail(uri_string);
-  if(!ud)
+  if(!ud) {
+    *failed_p = 1;
     return NULL;
-  
+  }
 
   if(!ud->scheme || raptor_strcasecmp((const char*)ud->scheme, "file")) {
     raptor_free_uri_detail(ud);
@@ -1222,6 +1265,7 @@ raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_stri
   filename = RAPTOR_MALLOC(char*, len + 1);
   if(!filename) {
     raptor_free_uri_detail(ud);
+    *failed_p = 1;
     return NULL;
   }
 
@@ -1286,6 +1330,7 @@ raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_stri
       if(!*fragment_p) {
         RAPTOR_FREE(char*, filename);
         raptor_free_uri_detail(ud);
+        *failed_p = 1;
         return NULL;
       }
       memcpy(*fragment_p, ud->fragment, fragment_len + 1);

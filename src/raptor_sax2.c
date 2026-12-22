@@ -436,16 +436,23 @@ raptor_sax2_simple_error(void* user_data, const char *message, ...)
 void
 raptor_sax2_parse_start(raptor_sax2* sax2, raptor_uri *base_uri)
 {
+  raptor_xml_element* element;
+
+  /* The caller may pass the URI of the document being abandoned, such
+   * as raptor_sax2_inscope_base_uri() gave it, so hold the new base
+   * before letting go of the elements and the base that own that one. */
+  if(base_uri)
+    base_uri = raptor_uri_copy(base_uri);
+
+  while((element = raptor_xml_element_pop(sax2)))
+    raptor_free_xml_element(element);
   sax2->depth = 0;
-  sax2->root_element = NULL;
-  sax2->current_element = NULL;
+  sax2->failed = 0;
+  sax2->aborted = 0;
 
   if(sax2->base_uri)
     raptor_free_uri(sax2->base_uri);
-  if(base_uri)
-    sax2->base_uri = raptor_uri_copy(base_uri);
-  else
-    sax2->base_uri = NULL;
+  sax2->base_uri = base_uri;
 
 #ifdef RAPTOR_XML_LIBXML
   raptor_libxml_sax_init(sax2);
@@ -462,52 +469,85 @@ raptor_sax2_parse_start(raptor_sax2* sax2, raptor_uri *base_uri)
 
   raptor_namespaces_clear(&sax2->namespaces);
 
-  if(raptor_namespaces_init(sax2->world, &sax2->namespaces, 1)) {
-    /* log a fatal error and set sax2 to failed state
-       since the function signature does not currently support returning an error */
-    raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_FATAL, sax2->locator,
-                     "raptor_namespaces_init() failed");
-    sax2->failed = 1;
-  }
+  if(raptor_namespaces_init(sax2->world, &sax2->namespaces, 1))
+    sax2->failed = sax2->aborted = 1;
 }
 
 
-/**
- * raptor_sax2_parse_chunk:
+/*
+ * raptor_sax2_parse_chunk_read:
  * @sax2: sax2 object
  * @buffer: input buffer
- * @len: input buffer lenght
+ * @len: input buffer length
  * @is_end: non-0 if end of data
  *
- * Parse a chunk of XML data generating SAX2 events
+ * INTERNAL - Give a chunk of XML data to the XML parser.
+ *
+ * This is the reading half of raptor_sax2_parse_chunk(), which is the
+ * only caller.  It does not look at what libxml reported about memory
+ * while the chunk was read, apart from the one check described below;
+ * the caller judges that after any of the returns from here.
+ *
+ * The XML parser is made from the first chunk that has data.  A chunk
+ * with no data that is not the last one is ignored, so it neither
+ * starts nor ends the document.  A document that ends with no data
+ * given at all is reported as an error here, since there is no XML
+ * parser to report it.
+ *
+ * Failure is kept in @sax2: once a chunk has failed, here or in an
+ * event handler that called raptor_sax2_parse_abort(), every later
+ * chunk fails without being read or reported again, until
+ * raptor_sax2_parse_start() begins another document.  The parse is
+ * also marked as aborted when the failure is not an error in the
+ * document: the XML parser could not be made, or libxml returned that
+ * it had no memory.
+ *
+ * When the first chunk is also the last, the XML parser is made and
+ * then told the input has ended.  libxml can fail to allocate the
+ * buffer of that chunk and report it only to the error handler, so the
+ * memory errors counted for the world are checked between the two
+ * steps; ending a document that was never read would report an XML
+ * error in it.
  *
  * Return value: non-0 on failure
  */
-int
-raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
-                        size_t len, int is_end) 
+static int
+raptor_sax2_parse_chunk_read(raptor_sax2* sax2, const unsigned char *buffer,
+                             size_t len, int is_end)
 {
 #ifdef RAPTOR_XML_LIBXML
   /* parser context */
   xmlParserCtxtPtr xc = sax2->xc;
-  int rc;
+  int rc = 0;
   
+  if(sax2->failed)
+    return 1;
+
+  /* An empty chunk that is not the last one says nothing about the
+   * document: it neither starts it nor ends it. */
+  if(!len && !is_end)
+    return 0;
+
   if(!xc) {
     int libxml_options = 0;
 
     if(!len) {
-      /* no data given at all */
+      /* the document ended with no data given at all */
       raptor_sax2_update_document_locator(sax2, sax2->locator);
       raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_ERROR, sax2->locator,
                        "XML Parsing failed - no element found");
+      /* kept like any other failure, so it is reported once only */
+      sax2->failed = 1;
       return 1;
     }
 
     xc = xmlCreatePushParserCtxt(&sax2->sax, sax2, /* user data */
                                  (char*)buffer, RAPTOR_BAD_CAST(int, len),
                                  NULL);
-    if(!xc)
+    if(!xc) {
+      sax2->aborted = 1;
       goto handle_error;
+    }
 
 #ifdef RAPTOR_LIBXML_XML_PARSE_NONET
     if(RAPTOR_OPTIONS_GET_NUMERIC(sax2, RAPTOR_OPTION_NO_NET))
@@ -535,15 +575,25 @@ raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
 #endif
     sax2->xc = xc;
 
-    if(is_end)
-      len = 0;
-    else
-      return 0;
+    /* libxml can make the parser and not the buffer of its first chunk,
+     * which it tells the error handler and not its caller.  Ending a
+     * document that it did not read would report an error in it. */
+    if(sax2->world->libxml_memory_errors) {
+      rc = XML_ERR_NO_MEMORY;
+      goto handle_error;
+    }
+
+    /* Initial parsing can already have failed in a SAX callback. */
+    if(sax2->failed || !is_end)
+      return sax2->failed;
+    len = 0;
   }
 
   if(!len) {
     rc = xmlParseChunk(xc, (char*)buffer, 0, 1);
-    return rc;
+    if(rc)
+      goto handle_error;
+    return sax2->failed;
   }
 
 
@@ -568,8 +618,10 @@ raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
     if(rc && rc != XML_WAR_UNDECLARED_ENTITY)
       goto handle_error;
     /* end */
-    xmlParseChunk(xc, (char*)buffer, 0, 1);
-    return 0;
+    rc = xmlParseChunk(xc, (char*)buffer, 0, 1);
+    if(rc)
+      goto handle_error;
+    return sax2->failed;
   }
 #endif
 
@@ -580,15 +632,85 @@ raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
   rc = xmlParseChunk(xc, (char*)buffer, RAPTOR_BAD_CAST(int, len), is_end);
   if(rc && rc != XML_WAR_UNDECLARED_ENTITY) /* libxml: non 0 is failure */
     goto handle_error;
-  if(is_end)
-    return 0;
-
-  return rc;
+  if(sax2->failed)
+    return 1;
+  return is_end ? 0 : rc;
 
   handle_error:
+  /* Memory that libxml could not get is not an error in the document */
+  if(rc == XML_ERR_NO_MEMORY)
+    sax2->aborted = 1;
+  sax2->failed = 1;
 #endif
 
   return 1;
+}
+
+
+/**
+ * raptor_sax2_parse_chunk:
+ * @sax2: sax2 object
+ * @buffer: input buffer
+ * @len: input buffer lenght
+ * @is_end: non-0 if end of data
+ *
+ * Parse a chunk of XML data generating SAX2 events
+ *
+ * Return value: non-0 on failure
+ */
+int
+raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
+                        size_t len, int is_end)
+{
+  int rc;
+#ifdef RAPTOR_XML_LIBXML
+  /* What libxml reports about memory is counted from 0 for this chunk.
+   * The chunk can be read from a handler of another parse of the world,
+   * whose own count is kept here until this one is done. */
+  unsigned int outer_memory_errors = sax2->world->libxml_memory_errors;
+
+  sax2->world->libxml_memory_errors = 0;
+#endif
+
+  rc = raptor_sax2_parse_chunk_read(sax2, buffer, len, is_end);
+
+#ifdef RAPTOR_XML_LIBXML
+  /* libxml can run out of memory and return as if the input had ended,
+   * or as if it had an error.  It has told the error handler, and the
+   * chunk fails as one that the parse was aborted in. */
+  if(sax2->world->libxml_memory_errors) {
+    sax2->failed = 1;
+    sax2->aborted = 1;
+    rc = 1;
+  }
+  sax2->world->libxml_memory_errors = outer_memory_errors;
+#endif
+
+  return rc;
+}
+
+
+/*
+ * raptor_sax2_parse_abort:
+ * @sax2: sax2 object
+ *
+ * INTERNAL - Stop parsing after a failure in an event handler.
+ *
+ * No more events are delivered and the rest of the input, which is being
+ * abandoned, is not checked, so no XML error is reported for it.  The
+ * parse is marked as aborted, which a caller that carries on after an
+ * XML error in the document can tell from one.
+ */
+void
+raptor_sax2_parse_abort(raptor_sax2* sax2)
+{
+  sax2->failed = 1;
+  sax2->aborted = 1;
+#ifdef RAPTOR_XML_LIBXML
+  /* Stop libxml before it diagnoses a truncated document at EOF. */
+  if(sax2->xc)
+    xmlStopParser(sax2->xc);
+#endif
 }
 
 
@@ -678,11 +800,8 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
       unsigned char *src = value;
       unsigned char *dst = xmlStrdup(value);
 
-      if(!dst) {
-        raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_FATAL,
-                         sax2->locator, "Out of memory");
-        return;
-      }
+      if(!dst)
+        goto fail;
 
       atts[i+1] = dst;
 
@@ -753,15 +872,18 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
 
           if(sax2->namespace_handler)
             (*sax2->namespace_handler)(sax2->user_data, nspace);
+        } else if(!prefix || (namespace_name && *namespace_name)) {
+          /* The namespace could not be made.  A prefix declared with
+           * no namespace name gives none either, but that is an error
+           * in the document, which has been reported: the declaration
+           * is ignored and the parse goes on. */
+          goto fail;
         }
       } else if(!strcmp((char*)atts[i], "xml:lang")) {
         size_t lang_len = strlen((char*)atts[i+1]);
         xml_language = RAPTOR_MALLOC(unsigned char*, lang_len + 1);
-        if(!xml_language) {
-          raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_FATAL,
-                           sax2->locator, "Out of memory");
+        if(!xml_language)
           goto fail;
-        }
 
         /* optionally normalize language to lowercase */
         if(RAPTOR_OPTIONS_GET_NUMERIC(sax2, RAPTOR_OPTION_NORMALIZE_LANGUAGE)) {
@@ -781,9 +903,22 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
         raptor_uri* base_uri;
         raptor_uri* xuri;
         base_uri = raptor_sax2_inscope_base_uri(sax2);
-        xuri = raptor_new_uri_relative_to_base(sax2->world, base_uri, atts[i+1]);
+        if(base_uri)
+          xuri = raptor_new_uri_relative_to_base(sax2->world, base_uri, atts[i+1]);
+        else if(raptor_uri_uri_string_is_absolute(atts[i+1]))
+          xuri = raptor_new_uri(sax2->world, atts[i+1]);
+        else {
+          raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_WARN, sax2->locator,
+                           "Ignoring relative xml:base without a document URI");
+          atts[i] = NULL;
+          continue;
+        }
+        if(!xuri)
+          goto fail;
         xml_base = raptor_new_uri_for_xmlbase(xuri);
         raptor_free_uri(xuri);
+        if(!xml_base)
+          goto fail;
       }
 
       /* delete all xml attributes whether processed above or not */
@@ -823,11 +958,8 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
     /* Allocate new array to hold namespaced-attributes */
     named_attrs = RAPTOR_CALLOC(raptor_qname**, ns_attributes_count, 
                                 sizeof(raptor_qname*));
-    if(!named_attrs) {
-      raptor_log_error(sax2->world, RAPTOR_LOG_LEVEL_FATAL,
-                       sax2->locator, "Out of memory");
+    if(!named_attrs)
       goto fail;
-    }
 
     for(i = 0; i < all_atts_count; i++) {
       raptor_qname* attr;
@@ -841,7 +973,7 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
       if(!attr) { /* failed - tidy up and return */
         int j;
 
-        for(j = 0; j < i; j++)
+        for(j = 0; j < offset; j++)
           raptor_free_qname(named_attrs[j]);
         RAPTOR_FREE(raptor_qname_array, named_attrs);
         goto fail;
@@ -873,8 +1005,11 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
   return;
 
   fail:
-  if(xml_atts_copy)
+  raptor_sax2_parse_abort(sax2);
+  if(xml_atts_copy) {
+    memcpy((void*)atts, xml_atts_copy, xml_atts_size);
     RAPTOR_FREE(cstringpointer, xml_atts_copy);
+  }
   if(xml_base)
     raptor_free_uri(xml_base);
   if(xml_language)
@@ -1022,13 +1157,32 @@ int
 raptor_sax2_check_load_uri_string(raptor_sax2* sax2, 
                                   const unsigned char* uri_string)
 {
+  raptor_uri* base_uri = sax2->base_uri;
+  raptor_uri* cwd_uri = NULL;
   raptor_uri* abs_uri;
   const unsigned char* abs_uri_string;
   int abs_uri_is_file;
   int load_uri = 0;
-  
-  abs_uri = raptor_new_uri_from_uri_or_file_string(sax2->world, sax2->base_uri,
+
+  if(!base_uri && raptor_uri_uri_string_is_absolute(uri_string) <= 0) {
+    /* The XML parser reads a relative reference of a document with no
+     * base URI from the current directory, so the policy is asked
+     * about the file there. */
+    unsigned char* cwd_string = raptor_uri_filename_to_uri_string(".");
+
+    if(cwd_string) {
+      cwd_uri = raptor_new_uri(sax2->world, cwd_string);
+      RAPTOR_FREE(char*, cwd_string);
+    }
+    if(!cwd_uri)
+      return -1;
+    base_uri = cwd_uri;
+  }
+
+  abs_uri = raptor_new_uri_from_uri_or_file_string(sax2->world, base_uri,
                                                    uri_string);
+  if(cwd_uri)
+    raptor_free_uri(cwd_uri);
   if(!abs_uri)
     return -1;
 

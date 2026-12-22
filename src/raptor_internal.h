@@ -1211,6 +1211,9 @@ struct raptor_sax2_s {
 
   /* sax2 init failed - do not try to do anything with it */
   int failed;
+
+  /* failed for a reason other than an XML error in the document */
+  int aborted;
   
   /* call SAX2 handlers if non-0 */
   int enabled;
@@ -1230,6 +1233,7 @@ void raptor_sax2_inc_depth(raptor_sax2* sax2);
 void raptor_sax2_dec_depth(raptor_sax2* sax2);
 void raptor_sax2_update_document_locator(raptor_sax2* sax2, raptor_locator* locator);
 int raptor_sax2_set_option(raptor_sax2 *sax2, raptor_option option, char* string, int integer);
+void raptor_sax2_parse_abort(raptor_sax2* sax2);
   
 #ifdef RAPTOR_DEBUG
 void raptor_print_xml_element(raptor_xml_element *element, FILE* stream);
@@ -1547,6 +1551,14 @@ struct raptor_world_s {
   int libxml_skip_cleanup;
 
 #ifdef RAPTOR_XML_LIBXML
+  /* How often libxml has told the error handler of this world that it
+   * could not get memory while the SAX2 chunk in progress was read.
+   * What a libxml call returns does not always say so, and its callers
+   * read this count.  A chunk counts from 0 and puts back what it found
+   * when it is done, so a parse that is run from a handler of another
+   * parse leaves the count of that one as it was. */
+  unsigned int libxml_memory_errors;
+
   void *libxml_saved_structured_error_context;
   xmlStructuredErrorFunc libxml_saved_structured_error_handler;
   

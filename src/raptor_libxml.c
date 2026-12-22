@@ -162,8 +162,15 @@ raptor_libxml_resolveEntity(void* user_data,
     uri_string = RAPTOR_GOOD_CAST(const unsigned char *, ctxt->directory);
 
   load_entity = RAPTOR_OPTIONS_GET_NUMERIC(sax2, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES);
-  if(load_entity)
+  if(load_entity && uri_string) {
     load_entity = raptor_sax2_check_load_uri_string(sax2, uri_string);
+    if(load_entity < 0) {
+      /* The policy could not be checked, so nothing is loaded and the
+       * parse fails: the application's filter was not asked. */
+      raptor_sax2_parse_abort(sax2);
+      load_entity = 0;
+    }
+  }
 
   if(load_entity) {
     entity_input = xmlLoadExternalEntity(RAPTOR_GOOD_CAST(const char*, uri_string),
@@ -228,19 +235,43 @@ raptor_libxml_getEntity(void* user_data, const xmlChar *name)
     int load_entity = 0;
 
     load_entity = RAPTOR_OPTIONS_GET_NUMERIC(sax2, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES);
-    if(load_entity)
+    if(load_entity && ret->URI) {
       load_entity = raptor_sax2_check_load_uri_string(sax2, ret->URI);
+      if(load_entity < 0) {
+        /* The policy could not be checked, so nothing is loaded and
+         * the parse fails: the application's filter was not asked. */
+        raptor_sax2_parse_abort(sax2);
+        return NULL;
+      }
+    }
 
     if(!load_entity) {
       RAPTOR_DEBUG2("Not getting entity URI %s by policy\n", ret->URI);
       children = xmlNewText((const xmlChar*)"");
+      if(!children) {
+        /* Without its empty replacement the entity would be handed
+         * back unfinished and the document would seem complete. */
+        raptor_sax2_parse_abort(sax2);
+        return NULL;
+      }
     } else {
+      unsigned int memory_errors = sax2->world->libxml_memory_errors;
+
       /* Disable SAX2 handlers so that the SAX2 events do not all get
        * sent to callbacks during dealing with the entity parsing.
        */
       sax2->enabled = 0;
       val = xmlParseCtxtExternalEntity(xc, ret->URI, ret->ExternalID, &children);
       sax2->enabled = 1;
+      if(val == XML_ERR_NO_MEMORY ||
+         sax2->world->libxml_memory_errors != memory_errors) {
+        /* Memory that libxml could not get is not an error in the
+         * entity, which an undefined one would be reported as.  The
+         * result of the call can be another error, or none, when
+         * libxml has told the error handler about the memory. */
+        raptor_sax2_parse_abort(sax2);
+        return NULL;
+      }
     }
     
     if(!val) {
@@ -766,47 +797,55 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
                                                 raptor_xmlErrorPtr err)
 {
   raptor_stringbuffer* sb;
-  char *nmsg;
+  char *nmsg = NULL;
   raptor_log_level level = RAPTOR_LOG_LEVEL_ERROR;
 
   if(err == NULL || err->code == XML_ERR_OK || err->level == XML_ERR_NONE)
     return;
 
+  /* Counted for the callers of libxml: see the field */
+  if(world && err->code == XML_ERR_NO_MEMORY)
+    world->libxml_memory_errors++;
+
   /* Do not warn about things with no location */
   if(err->level == XML_ERR_WARNING && !err->file)
     return;
 
+  if(err->level == XML_ERR_FATAL || err->level == XML_ERR_ERROR)
+    level = RAPTOR_LOG_LEVEL_ERROR;
+  else
+    level = RAPTOR_LOG_LEVEL_WARN;
+
+  if(err->message) {
+    size_t len = strlen(err->message);
+    if(len && err->message[len - 1] == '\n')
+      err->message[len - 1] = '\0';
+  }
+
   sb = raptor_new_stringbuffer();
-  if(err->domain != XML_FROM_HTML)
-    raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)"XML ",
-                                              4, 1);
-  
+  if(!sb)
+    goto tidy;
+
+  if(err->domain != XML_FROM_HTML &&
+     raptor_stringbuffer_append_string(sb, (const unsigned char*)"XML ", 1))
+    goto tidy;
+
   if(err->domain != XML_FROM_NONE && err->domain < XML_LAST_DL) {
     const unsigned char* label;
     label = (const unsigned char*)raptor_libxml_domain_labels[(int)err->domain];
-    raptor_stringbuffer_append_string(sb, label, 1);
-    raptor_stringbuffer_append_counted_string(sb, 
-                                              (const unsigned char*)" ", 1, 1);
+    if(raptor_stringbuffer_append_string(sb, label, 1) ||
+       raptor_stringbuffer_append_string(sb, (const unsigned char*)" ", 1))
+      goto tidy;
   }
-  
-  if(err->level == XML_ERR_WARNING)
-    raptor_stringbuffer_append_counted_string(sb, 
-                                              (const unsigned char*)"warning: ", 
-                                              9, 1);
-  else /*  XML_ERR_ERROR or XML_ERR_FATAL */
-    raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)"error: ", 
-                                              7, 1);
-  
-  if(err->message) {
-    unsigned char* msg;
-    size_t len;
-    msg = (unsigned char*)err->message;
-    len= strlen((const char*)msg);
-    if(len && msg[len-1] == '\n')
-      msg[--len]='\0';
-    
-    raptor_stringbuffer_append_counted_string(sb, msg, len, 1);
-  }
+
+  if(raptor_stringbuffer_append_string(sb, (const unsigned char*)
+       (err->level == XML_ERR_WARNING ? "warning: " : "error: "), 1))
+    goto tidy;
+
+  if(err->message &&
+     raptor_stringbuffer_append_string(sb, (const unsigned char*)err->message,
+                                       1))
+    goto tidy;
 
 #if LIBXML_VERSION >= 20618
   /* 2005-02-13 - v2.6.18 */
@@ -820,9 +859,11 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
     if(len && msg[len-1] == '\n')
       msg[--len]='\0';
     
-    raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)" - ",
-                                              3, 1);
-    raptor_stringbuffer_append_counted_string(sb, msg, len, 1);
+    if(raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)" - ",
+                                              3, 1))
+      goto tidy;
+    if(raptor_stringbuffer_append_counted_string(sb, msg, len, 1))
+      goto tidy;
   }
 #endif
   
@@ -830,20 +871,25 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
    * the offset into err->str1, the line with the error
    */
   if(err->domain == XML_FROM_XPATH && err->str1) {
-    raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)" in ",
-                                              4, 1);
-    raptor_stringbuffer_append_string(sb, (const unsigned char*)err->str1, 1);
+    if(raptor_stringbuffer_append_counted_string(sb, (const unsigned char*)" in ",
+                                              4, 1))
+      goto tidy;
+    if(raptor_stringbuffer_append_string(sb, (const unsigned char*)err->str1, 1))
+      goto tidy;
   }
 
   nmsg = (char*)raptor_stringbuffer_as_string(sb);
-  if(err->level == XML_ERR_FATAL || err->level == XML_ERR_ERROR)
-    level = RAPTOR_LOG_LEVEL_ERROR;
-  else
-    level = RAPTOR_LOG_LEVEL_WARN;
 
-  raptor_log_error(world, level, locator, nmsg);
-  
-  raptor_free_stringbuffer(sb);
+  tidy:
+  /* The message could not be built.  What it reports is still so, and
+   * must not pass unseen: it is given in the words of libxml alone. */
+  if(!nmsg)
+    nmsg = err->message;
+  if(nmsg)
+    raptor_log_error(world, level, locator, nmsg);
+
+  if(sb)
+    raptor_free_stringbuffer(sb);
 }
 
 
@@ -889,6 +935,10 @@ raptor_libxml_xmlStructuredError_handler_parsing(void *user_data,
         sax2 = NULL;
     }
   }
+
+  /* libxml may report EOF inside the same call that failed a callback. */
+  if(sax2 && sax2->failed)
+    return;
 
   if(sax2)
     raptor_libxml_xmlStructuredError_handler_common(sax2->world, sax2->locator,
