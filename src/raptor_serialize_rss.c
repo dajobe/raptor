@@ -294,7 +294,73 @@ raptor_rss10_serialize_terminate(raptor_serializer* serializer)
   if(rss_serializer->xml_literal_dt)
     raptor_free_uri(rss_serializer->xml_literal_dt);
 }
-  
+
+
+/*
+ * raptor_rss10_add_field:
+ * @context: serializer context
+ * @item: item to add the field to
+ * @f: field type, a #raptor_rss_fields_type
+ * @object: object of the statement that gives the field
+ *
+ * INTERNAL - Add a field to an item from the object of a statement.
+ *
+ * A URI object becomes the URI of the field and a literal its value.
+ * The value is a copy, since statements and their terms can be shared
+ * with the caller or with other fields.  It is marked as XML for an
+ * rdf:XMLLiteral, for content:encoded, and for an Atom summary that
+ * starts with markup.
+ *
+ * When writing Atom, a field that raptor_atom_to_rss[] gives an
+ * equivalent for is stored as the equivalent and marked as mapped,
+ * unless that is an Atom 0.3 field or the item already has a value for
+ * it.
+ *
+ * Return value: non-0 on failure, with nothing added to @item
+ */
+static int
+raptor_rss10_add_field(raptor_rss10_serializer_context* context,
+                       raptor_rss_item* item, int f, const raptor_term* object)
+{
+  raptor_rss_field* field = raptor_rss_new_field(context->world);
+  if(!field)
+    return 1;
+
+  if(object->type == RAPTOR_TERM_TYPE_URI) {
+    field->uri = raptor_uri_copy(object->value.uri);
+  } else {
+    size_t length = object->value.literal.string_len;
+    field->value = RAPTOR_MALLOC(unsigned char*, length + 1);
+    if(!field->value) {
+      raptor_rss_field_free(field);
+      return 1;
+    }
+    memcpy(field->value, object->value.literal.string, length + 1);
+    if(f == RAPTOR_RSS_FIELD_CONTENT_ENCODED ||
+       (object->value.literal.datatype &&
+        raptor_uri_equals(object->value.literal.datatype, context->xml_literal_dt)))
+      field->is_xml = 1;
+  }
+
+  if(context->is_atom) {
+    int i;
+    for(i = 0; raptor_atom_to_rss[i].from != RAPTOR_RSS_FIELD_UNKNOWN; i++) {
+      int target = raptor_atom_to_rss[i].from;
+      if(f == (int)raptor_atom_to_rss[i].to &&
+         raptor_rss_fields_info[target].nspace != ATOM0_3_NS &&
+         !(item->fields[target] && item->fields[target]->value)) {
+        f = target;
+        field->is_mapped = 1;
+        break;
+      }
+    }
+  }
+  if(f == RAPTOR_RSS_FIELD_ATOM_SUMMARY && field->value && *field->value == '<')
+    field->is_xml = 1;
+  raptor_rss_item_add_field(item, f, field);
+  return 0;
+}
+
 
 /**
  * raptor_rss10_move_statements:
@@ -305,7 +371,7 @@ raptor_rss10_serialize_terminate(raptor_serializer* serializer)
  * INTERNAL - Move statements from the stored triples into item @item
  * that match @item's URI as subject.
  *
- * Return value: count of number of triples moved
+ * Return value: number of triples moved or -1 on failure
  */
 static int
 raptor_rss10_move_statements(raptor_rss10_serializer_context *rss_serializer,
@@ -314,7 +380,6 @@ raptor_rss10_move_statements(raptor_rss10_serializer_context *rss_serializer,
 {
   int t;
   int count = 0;
-  int is_atom = rss_serializer->is_atom;
   int size = raptor_sequence_size(rss_serializer->triples);
   
   for(t = 0; t < size; t++) {
@@ -358,60 +423,8 @@ raptor_rss10_move_statements(raptor_rss10_serializer_context *rss_serializer,
          s->object->type != RAPTOR_TERM_TYPE_BLANK &&
          raptor_uri_equals(s->predicate->value.uri,
                            rss_serializer->world->rss_fields_info_uris[f])) {
-         raptor_rss_field* field = raptor_rss_new_field(rss_serializer->world);
-
-        /* found field this triple to go in 'item' so move the
-         * object value over 
-         */
-        if(s->object->type == RAPTOR_TERM_TYPE_URI) {
-          field->uri = s->object->value.uri;
-          s->object->value.uri = NULL;
-        } else {
-          field->value = s->object->value.literal.string;
-          if(s->object->value.literal.datatype &&
-             raptor_uri_equals(s->object->value.literal.datatype,
-                               rss_serializer->xml_literal_dt))
-             field->is_xml = 1;
-
-          if(f == RAPTOR_RSS_FIELD_CONTENT_ENCODED)
-             field->is_xml = 1;
-
-          if(f == RAPTOR_RSS_FIELD_ATOM_SUMMARY && *field->value == '<')
-            field->is_xml = 1;
-
-          s->object->value.literal.string = NULL;
-        }
-
-        if(is_atom) { 
-          int i;
-          
-          /* Rewrite item fields rss->atom */
-          for(i = 0;
-              raptor_atom_to_rss[i].from != RAPTOR_RSS_FIELD_UNKNOWN;
-              i++) {
-            int from_f = raptor_atom_to_rss[i].to;
-            int to_f = raptor_atom_to_rss[i].from;
-            
-            /* Do not rewrite to atom0.3 terms */
-            if(raptor_rss_fields_info[to_f].nspace == ATOM0_3_NS)
-              continue;
-
-            if(f == from_f &&
-               !(item->fields[to_f] && item->fields[to_f]->value)) {
-              f = to_f;
-              if(to_f == RAPTOR_RSS_FIELD_ATOM_SUMMARY && *field->value == '<')
-                field->is_xml = 1;
-              field->is_mapped = 1;
-              RAPTOR_DEBUG5("Moved field %d - %s to field %d - %s\n",
-                            from_f, raptor_rss_fields_info[from_f].name,
-                            to_f, raptor_rss_fields_info[to_f].name);
-              break;
-            }
-          }
-        } /* end is atom field to map */
-
-        RAPTOR_DEBUG1("Adding field\n");
-        raptor_rss_item_add_field(item, f, field);
+        if(raptor_rss10_add_field(rss_serializer, item, f, s->object))
+          return -1;
         raptor_sequence_set_at(rss_serializer->triples, t, NULL);
         break;
       }
@@ -657,7 +670,6 @@ raptor_rss10_store_statement(raptor_rss10_serializer_context *rss_serializer,
 {
   raptor_rss_item *item = NULL;
   int handled = 0;
-  int is_atom = rss_serializer->is_atom;
   
   item = raptor_rss10_get_group_item(rss_serializer, s->subject);
 
@@ -671,68 +683,13 @@ raptor_rss10_store_statement(raptor_rss10_serializer_context *rss_serializer,
     /* scan triples (? <predicate-uri> <uri or literal>) */
 
     for(f = 0; f < RAPTOR_RSS_FIELDS_SIZE; f++) {
-      raptor_rss_field* field;
       if(!rss_serializer->world->rss_fields_info_uris[f])
         continue;
 
       if(raptor_uri_equals(predicate_uri,
                            rss_serializer->world->rss_fields_info_uris[f])) {
-        /* found field this triple to go in 'item' so move the
-         * object value over 
-         */
-        field = raptor_rss_new_field(rss_serializer->world);
-
-        if(s->object->type == RAPTOR_TERM_TYPE_URI) {
-          field->uri = s->object->value.uri;
-          s->object->value.uri = NULL;
-        } else {
-          /* must be literal - checked above */
-          field->value = s->object->value.literal.string;
-
-          if(s->object->value.literal.datatype &&
-             raptor_uri_equals(s->object->value.literal.datatype,
-                               rss_serializer->xml_literal_dt))
-             field->is_xml = 1;
-
-          if(f == RAPTOR_RSS_FIELD_CONTENT_ENCODED)
-            field->is_xml = 1;
-
-          if(f == RAPTOR_RSS_FIELD_ATOM_SUMMARY && *field->value == '<')
-            field->is_xml = 1;
-          s->object->value.literal.string = NULL;
-        }
-
-        if(is_atom) { 
-          int i;
-          
-          /* Rewrite item fields rss->atom */
-          for(i = 0;
-              raptor_atom_to_rss[i].from != RAPTOR_RSS_FIELD_UNKNOWN; i++) {
-            int from_f = raptor_atom_to_rss[i].to;
-            int to_f = raptor_atom_to_rss[i].from;
-            
-            /* Do not rewrite to atom0.3 terms */
-            if(raptor_rss_fields_info[to_f].nspace == ATOM0_3_NS)
-              continue;
-            
-            if(f == from_f &&
-               !(item->fields[to_f] && item->fields[to_f]->value)) {
-              f = to_f;
-
-              if(to_f == RAPTOR_RSS_FIELD_ATOM_SUMMARY && *field->value == '<')
-                field->is_xml = 1;
-
-              field->is_mapped = 1;
-              RAPTOR_DEBUG5("Moved field %d - %s to field %d - %s\n",
-                            from_f, raptor_rss_fields_info[from_f].name,
-                            to_f, raptor_rss_fields_info[to_f].name);
-              break;
-            }
-          }
-        }
-
-        RAPTOR_DEBUG1("Adding field\n");
-        raptor_rss_item_add_field(item, f, field);
+        if(raptor_rss10_add_field(rss_serializer, item, f, s->object))
+          return 0;
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
         RAPTOR_DEBUG2("Stored statement under typed node %p\n",
                       RAPTOR_VOIDP(item));
@@ -1943,7 +1900,6 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
                                                                           NULL, 
                                                                           (const unsigned char*)"rel", 
                                                                           (const unsigned char*)"alternate");
-          field->value = NULL;
           raptor_xml_element_set_attributes(predicate, predicate_attrs, 2);
           raptor_xml_writer_empty_element(xml_writer, predicate);
         } else if(f == RAPTOR_RSS_FIELD_ATOM_CONTENT) {
@@ -1981,7 +1937,6 @@ raptor_rss10_emit_item(raptor_serializer* serializer,
             item->fields[RAPTOR_RSS_FIELD_AT_CONTENT_TYPE] = NULL;
           }
 
-          field->value = NULL;
           raptor_xml_element_set_attributes(predicate, predicate_attrs, 2);
           raptor_xml_writer_empty_element(xml_writer, predicate);
         } else {
