@@ -231,6 +231,37 @@ raptor_rss10_serialize_init(raptor_serializer* serializer, const char *name)
 }
   
 
+/*
+ * raptor_rss10_free_qnames:
+ * @rss_serializer: serializer object
+ *
+ * INTERNAL - Free the QName tables built for a document's XML names.
+ */
+static void
+raptor_rss10_free_qnames(raptor_rss10_serializer_context *rss_serializer)
+{
+  int i;
+
+  if(rss_serializer->fields_info_qnames) {
+    for(i = 0; i < RAPTOR_RSS_FIELDS_SIZE; i++) {
+      if(rss_serializer->fields_info_qnames[i])
+        raptor_free_qname(rss_serializer->fields_info_qnames[i]);
+    }
+    RAPTOR_FREE(raptor_qname* array, rss_serializer->fields_info_qnames);
+    rss_serializer->fields_info_qnames = NULL;
+  }
+
+  if(rss_serializer->types_info_qnames) {
+    for(i = 0; i < RAPTOR_RSS_COMMON_SIZE; i++) {
+      if(rss_serializer->types_info_qnames[i])
+        raptor_free_qname(rss_serializer->types_info_qnames[i]);
+    }
+    RAPTOR_FREE(raptor_wname* array, rss_serializer->types_info_qnames);
+    rss_serializer->types_info_qnames = NULL;
+  }
+}
+
+
 /**
  * raptor_rss10_serialize_terminate:
  * @serializer: serializer object
@@ -264,6 +295,9 @@ raptor_rss10_serialize_terminate(raptor_serializer* serializer)
   if(rss_serializer->xml_writer)
     raptor_free_xml_writer(rss_serializer->xml_writer);
 
+  /* The QNames refer to the namespaces freed below */
+  raptor_rss10_free_qnames(rss_serializer);
+
   for(i = 0; i < RAPTOR_RSS_NAMESPACES_SIZE; i++) {
     if(rss_serializer->nspaces[i])
       raptor_free_namespace(rss_serializer->nspaces[i]);
@@ -285,24 +319,6 @@ raptor_rss10_serialize_terminate(raptor_serializer* serializer)
 
   if(rss_serializer->group_map)
     raptor_free_avltree(rss_serializer->group_map);
-  
-  if(rss_serializer->fields_info_qnames) {
-    for(i = 0; i < RAPTOR_RSS_FIELDS_SIZE; i++) {
-      if(rss_serializer->fields_info_qnames[i])
-        raptor_free_qname(rss_serializer->fields_info_qnames[i]);
-    }
-    RAPTOR_FREE(raptor_qname* array, rss_serializer->fields_info_qnames);
-    rss_serializer->fields_info_qnames = NULL;
-  }
-
-  if(rss_serializer->types_info_qnames) {
-    for(i = 0; i < RAPTOR_RSS_COMMON_SIZE; i++) {
-      if(rss_serializer->types_info_qnames[i])
-        raptor_free_qname(rss_serializer->types_info_qnames[i]);
-    }
-    RAPTOR_FREE(raptor_wname* array, rss_serializer->types_info_qnames);
-    rss_serializer->types_info_qnames = NULL;
-  }
 
   if(rss_serializer->xml_literal_dt)
     raptor_free_uri(rss_serializer->xml_literal_dt);
@@ -742,6 +758,86 @@ raptor_rss10_store_statement(raptor_rss10_serializer_context *rss_serializer,
 }
 
 
+/*
+ * raptor_rss10_clear_document:
+ * @rss_serializer: serializer context
+ *
+ * INTERNAL - Discard what was stored and built for a document.
+ *
+ * Everything a feed is made from is stored until the end of the
+ * document, so a document that failed or was abandoned leaves it
+ * behind.  The namespace stack and the namespaces the user declared
+ * belong to the serializer and are kept.
+ *
+ * Return value: non-0 on failure
+ */
+static int
+raptor_rss10_clear_document(raptor_rss10_serializer_context *rss_serializer)
+{
+  raptor_statement* statement;
+  raptor_rss_item* item;
+  int i;
+
+  raptor_rss_model_clear(&rss_serializer->model);
+  raptor_rss_model_init(rss_serializer->world, &rss_serializer->model);
+
+  while(raptor_sequence_size(rss_serializer->triples) > 0) {
+    statement = (raptor_statement*)raptor_sequence_pop(rss_serializer->triples);
+    if(statement)
+      raptor_free_statement(statement);
+  }
+
+  while(raptor_sequence_size(rss_serializer->items) > 0) {
+    item = (raptor_rss_item*)raptor_sequence_pop(rss_serializer->items);
+    if(item)
+      raptor_free_rss_item(item);
+  }
+
+  while(raptor_sequence_size(rss_serializer->enclosures) > 0) {
+    item = (raptor_rss_item*)raptor_sequence_pop(rss_serializer->enclosures);
+    if(item)
+      raptor_free_rss_item(item);
+  }
+
+  if(rss_serializer->seq_term) {
+    raptor_free_term(rss_serializer->seq_term);
+    rss_serializer->seq_term = NULL;
+  }
+
+  if(rss_serializer->xml_writer) {
+    raptor_free_xml_writer(rss_serializer->xml_writer);
+    rss_serializer->xml_writer = NULL;
+  }
+
+  if(rss_serializer->root_element) {
+    raptor_free_xml_element(rss_serializer->root_element);
+    rss_serializer->root_element = NULL;
+  }
+
+  /* The QNames refer to the namespaces freed below */
+  raptor_rss10_free_qnames(rss_serializer);
+
+  /* The default and rdf namespaces are members of this array */
+  for(i = 0; i < RAPTOR_RSS_NAMESPACES_SIZE; i++) {
+    if(rss_serializer->nspaces[i]) {
+      raptor_free_namespace(rss_serializer->nspaces[i]);
+      rss_serializer->nspaces[i] = NULL;
+    }
+  }
+  rss_serializer->default_nspace = NULL;
+  rss_serializer->rdf_nspace = NULL;
+
+  if(rss_serializer->xml_nspace) {
+    raptor_free_namespace(rss_serializer->xml_nspace);
+    rss_serializer->xml_nspace = NULL;
+  }
+
+  raptor_avltree_trim(rss_serializer->group_map);
+
+  return !RAPTOR_RSS_RSS_items_URI(&rss_serializer->model);
+}
+
+
 static int
 raptor_rss10_serialize_start(raptor_serializer* serializer)
 {
@@ -750,6 +846,10 @@ raptor_rss10_serialize_start(raptor_serializer* serializer)
   
   rss_serializer = (raptor_rss10_serializer_context*)serializer->context;
   rss_serializer->failed = 0;
+
+  /* A new document does not continue an earlier one */
+  if(raptor_rss10_clear_document(rss_serializer))
+    return 1;
 
   rss_triples = (const char*)RAPTOR_OPTIONS_GET_STRING(serializer,
                                                        RAPTOR_OPTION_RSS_TRIPLES);

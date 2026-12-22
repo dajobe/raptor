@@ -431,6 +431,36 @@ test_nested(raptor_world* world)
 }
 
 
+/* The dates keep the Atom writer from filling in the current time, which
+ * would differ between two documents that are compared. */
+#define FEED(id, title) \
+  "@prefix rss: <http://purl.org/rss/1.0/> .\n" \
+  "@prefix dc: <http://purl.org/dc/elements/1.1/> .\n" \
+  "<http://example.org/" id "> a rss:channel ; rss:title \"" title "\" ;\n" \
+  "  rss:link <http://example.org/" id "> ; rss:description \"about " title "\" ;\n" \
+  "  dc:date \"2026-01-01T00:00:00Z\" ;\n" \
+  "  rss:items [ a <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> ;\n" \
+  "    <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> <http://example.org/" id "/1> ] .\n" \
+  "<http://example.org/" id "/1> a rss:item ; rss:title \"" title " item\" ;\n" \
+  "  rss:link <http://example.org/" id "/1> ; dc:date \"2026-01-02T00:00:00Z\" ;\n" \
+  "  <http://example.org/ns#extra> \"" id "\" .\n"
+
+static const unsigned char first_feed[] = FEED("old", "Old");
+static const unsigned char second_feed[] = FEED("new", "New");
+
+static int
+test_rss_reuse(raptor_world* world)
+{
+  return check_serializer_reuse(world, "rss-1.0", first_feed, second_feed);
+}
+
+static int
+test_atom_reuse(raptor_world* world)
+{
+  return check_serializer_reuse(world, "atom", first_feed, second_feed);
+}
+
+
 const issue142_test tests_rss_serializer[] = {
   { "rss", test_rss },
   { "rss-triples", test_rss_triples },
@@ -444,5 +474,7 @@ const issue142_test tests_rss_serializer[] = {
   { "sequences", test_sequences },
   { "writer", test_writer },
   { "nested", test_nested },
+  { "rss-reuse", test_rss_reuse },
+  { "atom-reuse", test_atom_reuse },
   TEST_END
 };
