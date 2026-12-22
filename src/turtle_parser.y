@@ -1665,38 +1665,10 @@ raptor_turtle_clone_statement(raptor_parser *parser, raptor_statement *t)
     parser->emitted_default_graph++;
   }
   
-  /* Two choices for subject for Turtle */
-  if(t->subject->type == RAPTOR_TERM_TYPE_BLANK) {
-    statement->subject = raptor_new_term_from_blank(parser->world,
-                                                    t->subject->value.blank.string);
-  } else {
-    /* RAPTOR_TERM_TYPE_URI */
-    RAPTOR_ASSERT(t->subject->type != RAPTOR_TERM_TYPE_URI,
-                  "subject type is not resource");
-    statement->subject = raptor_new_term_from_uri(parser->world,
-                                                  t->subject->value.uri);
-  }
-
-  statement->predicate = raptor_new_term_from_uri(parser->world,
-                                                  t->predicate->value.uri);
-  
-
-  /* Three choices for object for Turtle */
-  if(t->object->type == RAPTOR_TERM_TYPE_URI) {
-    statement->object = raptor_new_term_from_uri(parser->world,
-                                                 t->object->value.uri);
-  } else if(t->object->type == RAPTOR_TERM_TYPE_BLANK) {
-    statement->object = raptor_new_term_from_blank(parser->world,
-                                                   t->object->value.blank.string);
-  } else {
-    /* RAPTOR_TERM_TYPE_LITERAL */
-    RAPTOR_ASSERT(t->object->type != RAPTOR_TERM_TYPE_LITERAL,
-                  "object type is not literal");
-    statement->object = raptor_new_term_from_counted_literal(
-        parser->world, t->object->value.literal.string,
-        t->object->value.literal.string_len, t->object->value.literal.datatype,
-        t->object->value.literal.language, t->object->value.literal.language_len);
-  }
+  /* Terms are reference counted.  Share them with the grammar stack. */
+  statement->subject = raptor_term_copy(t->subject);
+  statement->predicate = raptor_term_copy(t->predicate);
+  statement->object = raptor_term_copy(t->object);
 }
 
 static void
