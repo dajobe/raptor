@@ -93,6 +93,10 @@ typedef struct {
    */
   int written_header;
 
+  /* non zero once writing the stored graph of this document has failed
+   * part way */
+  int emit_failed;
+
   /* for labeling namespaces */
   int namespace_count;
 
@@ -198,7 +202,8 @@ raptor_turtle_emit_resource(raptor_serializer *serializer,
     raptor_turtle_writer_qname(turtle_writer, qname);
     raptor_free_qname(qname);
   } else {
-    raptor_turtle_writer_reference(turtle_writer, node->term->value.uri);
+    if(raptor_turtle_writer_reference(turtle_writer, node->term->value.uri))
+      return 1;
   }
 
   RAPTOR_DEBUG_ABBREV_NODE("Emitted", node);
@@ -274,7 +279,8 @@ raptor_turtle_emit_blank(raptor_serializer *serializer,
     blank = raptor_abbrev_subject_find(context->blanks, node->term);
     if(blank) {
       rc = raptor_turtle_emit_subject(serializer, blank, depth+1);
-      raptor_abbrev_subject_invalidate(blank);
+      if(!rc)
+        raptor_abbrev_subject_invalidate(blank);
     }
 
   } else {
@@ -363,7 +369,7 @@ raptor_turtle_can_emit_collection(raptor_turtle_context* context,
 
     iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
     if(!iter)
-      return 0;
+      return -1;
     pair = (raptor_abbrev_node**)raptor_avltree_iterator_get(iter);
     if(!raptor_uri_equals(pair[0]->term->value.uri, context->rdf_first_uri) ||
        raptor_avltree_iterator_next(iter)) {
@@ -413,8 +419,10 @@ raptor_turtle_emit_subject_collection_items(raptor_serializer* serializer,
   /* if just saw a new subject (is_new_subject is true) then there is no need
    * to advance the iterator - it was just reset
    */
-  for(i = 0, (iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1));
-      iter && !rv;
+  iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+  for(i = 0; !rv;
       i++, (rv = is_new_subject ? 0 : raptor_avltree_iterator_next(iter))) {
     raptor_abbrev_node** nodes;
     raptor_abbrev_node* predicate;
@@ -506,6 +514,8 @@ raptor_turtle_emit_subject_collection_items(raptor_serializer* serializer,
       if(iter)
         raptor_free_avltree_iterator(iter);
       iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+      if(!iter)
+        return 1;
       is_new_subject = 1;
 
     } else {
@@ -556,9 +566,13 @@ raptor_turtle_emit_subject_properties(raptor_serializer* serializer,
   if(raptor_sequence_size(subject->list_items) > 0)
     rv = raptor_turtle_emit_subject_list_items(serializer, subject, depth+1);
 
-  for((iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1));
-      iter && !rv;
-      (rv = raptor_avltree_iterator_next(iter))) {
+  if(rv)
+    return rv;
+
+  iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+  for(; !raptor_avltree_iterator_is_end(iter); raptor_avltree_iterator_next(iter)) {
     raptor_abbrev_node** nodes;
     raptor_abbrev_node* predicate;
     raptor_abbrev_node* object;
@@ -596,7 +610,9 @@ raptor_turtle_emit_subject_properties(raptor_serializer* serializer,
       } else if(qname) {
         raptor_turtle_writer_qname(turtle_writer, qname);
       } else {
-        raptor_turtle_writer_reference(turtle_writer, predicate->term->value.uri);
+        rv = raptor_turtle_writer_reference(turtle_writer, predicate->term->value.uri);
+        if(rv)
+          break;
       }
       if(emit_mkr) {
         raptor_turtle_writer_raw_counted(turtle_writer, (const unsigned char*)" = ", 3);
@@ -641,7 +657,7 @@ raptor_turtle_emit_subject_properties(raptor_serializer* serializer,
 
     /* Return error if emitting something failed above */
     if(rv)
-      return rv;
+      break;
 
     last_predicate = predicate;
   }
@@ -684,9 +700,13 @@ raptor_mkr_emit_subject_resultset(raptor_serializer* serializer,
     rv = raptor_turtle_emit_subject_list_items(serializer, subject, depth+1);
 
 
-  for((iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1));
-      iter && !rv;
-      (rv = raptor_avltree_iterator_next(iter))) {
+  if(rv)
+    return rv;
+
+  iter = raptor_new_avltree_iterator(subject->properties, NULL, NULL, 1);
+  if(!iter)
+    return 1;
+  for(; !raptor_avltree_iterator_is_end(iter); raptor_avltree_iterator_next(iter)) {
     raptor_abbrev_node** nodes;
     raptor_abbrev_node* predicate;
     raptor_abbrev_node* object;
@@ -731,6 +751,14 @@ raptor_mkr_emit_subject_resultset(raptor_serializer* serializer,
 
       qname = raptor_turtle_new_qname_from_uri(context->nstack,
                                                predicate->term->value.uri);
+      /* The name of the predicate decides what is written for it, so a
+       * qname that could not be made is a failure here and not, as
+       * elsewhere, a predicate to write in full. */
+      if(!qname && raptor_turtle_uri_has_qname(context->nstack,
+                                               predicate->term->value.uri)) {
+        rv = 1;
+        break;
+      }
       if(raptor_abbrev_node_equals(predicate, context->rdf_type)) {
         skip_object = 1;  /* all values have been written */
       } else if(qname) {
@@ -764,7 +792,9 @@ raptor_mkr_emit_subject_resultset(raptor_serializer* serializer,
 
       } else {
         /* not qname */
-        raptor_turtle_writer_reference(turtle_writer, predicate->term->value.uri);
+        rv = raptor_turtle_writer_reference(turtle_writer, predicate->term->value.uri);
+        if(rv)
+          break;
         skip_object = 0;
       } /* end predicate */
 
@@ -815,7 +845,7 @@ raptor_mkr_emit_subject_resultset(raptor_serializer* serializer,
 
     /* Return error if emitting something failed above */
     if(rv)
-      return rv;
+      break;
 
     last_predicate = predicate;
   } /* end iteration i */
@@ -879,6 +909,8 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
     if(depth > 0 && pred1->term->type == RAPTOR_TERM_TYPE_URI &&
        raptor_uri_equals(pred1->term->value.uri, context->rdf_first_uri)) {
       collection = raptor_turtle_can_emit_collection(context, subject);
+      if(collection < 0)
+        return 1;
     /* check for rs:ResultSet */
     } else if(pred1->term->type == RAPTOR_TERM_TYPE_URI &&
        raptor_uri_equals(pred1->term->value.uri, context->rs_resultVariable_uri)) {
@@ -956,7 +988,7 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
           /* skip */
         }
 
-        raptor_mkr_emit_subject_resultset(serializer, subject, depth+1);
+        rc = raptor_mkr_emit_subject_resultset(serializer, subject, depth+1);
 
         raptor_turtle_writer_decrease_indent(turtle_writer);
 
@@ -976,7 +1008,7 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
         raptor_turtle_writer_increase_indent(turtle_writer);
         raptor_turtle_writer_newline(turtle_writer);
 
-        raptor_turtle_emit_subject_properties(serializer, subject, depth+1);
+        rc = raptor_turtle_emit_subject_properties(serializer, subject, depth+1);
 
         raptor_turtle_writer_decrease_indent(turtle_writer);
 
@@ -995,7 +1027,7 @@ raptor_turtle_emit_subject(raptor_serializer *serializer,
       raptor_turtle_writer_increase_indent(turtle_writer);
       raptor_turtle_writer_newline(turtle_writer);
 
-      raptor_turtle_emit_subject_properties(serializer, subject, depth+1);
+      rc = raptor_turtle_emit_subject_properties(serializer, subject, depth+1);
 
       raptor_turtle_writer_decrease_indent(turtle_writer);
 
@@ -1051,7 +1083,9 @@ raptor_turtle_emit(raptor_serializer *serializer)
   raptor_avltree_iterator* iter = NULL;
 
   iter = raptor_new_avltree_iterator(context->subjects, NULL, NULL, 1);
-  while(iter) {
+  if(!iter)
+    return 1;
+  while(!raptor_avltree_iterator_is_end(iter)) {
     subject = (raptor_abbrev_subject *)raptor_avltree_iterator_get(iter);
     if(subject) {
       rc = raptor_turtle_emit_subject(serializer, subject, 0);
@@ -1060,13 +1094,15 @@ raptor_turtle_emit(raptor_serializer *serializer)
         return rc;
       }
     }
-    if(raptor_avltree_iterator_next(iter)) break;
+    raptor_avltree_iterator_next(iter);
   }
-  if(iter) raptor_free_avltree_iterator(iter);
+  raptor_free_avltree_iterator(iter);
 
   /* Emit any remaining blank nodes. */
   iter = raptor_new_avltree_iterator(context->blanks, NULL, NULL, 1);
-  while(iter) {
+  if(!iter)
+    return 1;
+  while(!raptor_avltree_iterator_is_end(iter)) {
     blank = (raptor_abbrev_subject *)raptor_avltree_iterator_get(iter);
     if(blank) {
       rc = raptor_turtle_emit_subject(serializer, blank, 0);
@@ -1075,9 +1111,9 @@ raptor_turtle_emit(raptor_serializer *serializer)
         return rc;
       }
     }
-    if(raptor_avltree_iterator_next(iter)) break;
+    raptor_avltree_iterator_next(iter);
   }
-  if(iter) raptor_free_avltree_iterator(iter);
+  raptor_free_avltree_iterator(iter);
 
   return 0;
 }
@@ -1133,8 +1169,10 @@ raptor_turtle_serialize_init(raptor_serializer* serializer, const char *name)
     uri_term = raptor_new_term_from_uri(serializer->world,
                                         rdf_type_uri);
     raptor_free_uri(rdf_type_uri);
-    context->rdf_type = raptor_new_abbrev_node(serializer->world, uri_term);
-    raptor_free_term(uri_term);
+    if(uri_term) {
+      context->rdf_type = raptor_new_abbrev_node(serializer->world, uri_term);
+      raptor_free_term(uri_term);
+    }
   } else
     context->rdf_type = NULL;
 
@@ -1289,7 +1327,10 @@ raptor_turtle_serialize_declare_namespace_from_namespace(raptor_serializer* seri
   if(!nspace)
     return 1;
 
-  raptor_sequence_push(context->namespaces, nspace);
+  if(raptor_sequence_push(context->namespaces, nspace)) {
+    raptor_free_namespace(nspace);
+    return 1;
+  }
   return 0;
 }
 
@@ -1306,6 +1347,8 @@ raptor_turtle_serialize_declare_namespace(raptor_serializer* serializer,
 
   ns = raptor_new_namespace_from_uri(context->nstack, prefix, uri,
                                    TURTLE_NAMESPACE_DEPTH);
+  if(!ns)
+    return 1;
 
   rc = raptor_turtle_serialize_declare_namespace_from_namespace(serializer, ns);
   raptor_free_namespace(ns);
@@ -1324,6 +1367,29 @@ raptor_turtle_serialize_start(raptor_serializer* serializer)
 
   if(context->turtle_writer)
     raptor_free_turtle_writer(context->turtle_writer);
+  context->turtle_writer = NULL;
+
+  /* The header of each document puts a copy of every declared
+   * namespace in scope.  Those of the document before go out of scope
+   * here, or the copies would collect until the serializer is freed. */
+  raptor_namespaces_end_for_depth(context->nstack, 0);
+
+  /* A new document does not continue an earlier one.  What that one
+   * stored is still here if it ended without a flush, and after a
+   * failed emit it can have been written in part.  The namespaces
+   * belong to the serializer and are kept. */
+  raptor_avltree_trim(context->subjects);
+  raptor_avltree_trim(context->blanks);
+  raptor_avltree_trim(context->nodes);
+  context->emit_failed = 0;
+  context->written_header = 0;
+  context->resultset = 0;
+  context->written_begin = 0;
+  context->mkr_rs_size = 0;
+  context->mkr_rs_arity = 0;
+  context->mkr_rs_ntuple = 0;
+  context->mkr_rs_nvalue = 0;
+  context->mkr_rs_processing_value = 0;
 
   flag = RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_WRITE_BASE_URI);
   turtle_writer = raptor_new_turtle_writer(serializer->world,
@@ -1349,7 +1415,7 @@ raptor_turtle_serialize_start(raptor_serializer* serializer)
   return 0;
 }
 
-static void
+static int
 raptor_turtle_ensure_writen_header(raptor_serializer* serializer,
                                    raptor_turtle_context* context)
 {
@@ -1357,21 +1423,28 @@ raptor_turtle_ensure_writen_header(raptor_serializer* serializer,
   raptor_turtle_writer* turtle_writer = context->turtle_writer;
 
   if(context->written_header)
-    return;
+    return 0;
 
   if(!context->turtle_writer)
-    return;
+    return 1;
 
   for(i = 0; i< raptor_sequence_size(context->namespaces); i++) {
     raptor_namespace* ns;
     ns = (raptor_namespace*)raptor_sequence_get_at(context->namespaces, i);
-    raptor_turtle_writer_namespace_prefix(turtle_writer, ns);
-    raptor_namespace_stack_start_namespace(context->nstack, ns, 0);
+    /* A namespace can be declared with no URI, as xmlns="" does for
+     * the default one of an XML document.  It names nothing that a
+     * prefix could be declared for and is passed over. */
+    if(!raptor_namespace_get_uri(ns))
+      continue;
+    if(raptor_turtle_writer_namespace_prefix(turtle_writer, ns) ||
+       raptor_namespace_stack_start_namespace(context->nstack, ns, 0))
+      return 1;
   }
 
   raptor_turtle_writer_newline(context->turtle_writer);
 
   context->written_header = 1;
+  return 0;
 }
 
 /* serialize a statement */
@@ -1423,12 +1496,8 @@ raptor_turtle_serialize_statement(raptor_serializer* serializer,
       return 1;
 	
     rv = raptor_abbrev_subject_add_property(subject, predicate, object);
-    if(rv < 0) {
-      raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                                 "Unable to add properties to subject %p",
-                                 RAPTOR_VOIDP(subject));
+    if(rv < 0)
       return rv;
-    }
 
   } else {
     raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
@@ -1451,14 +1520,19 @@ raptor_turtle_serialize_end(raptor_serializer* serializer)
 {
   raptor_turtle_context* context = (raptor_turtle_context*)serializer->context;
 
-  raptor_turtle_ensure_writen_header(serializer, context);
+  int rc = context->emit_failed;
 
-  raptor_turtle_emit(serializer);
+  if(!rc)
+    rc = raptor_turtle_ensure_writen_header(serializer, context);
+  if(!rc)
+    rc = raptor_turtle_emit(serializer);
+  if(rc)
+    context->emit_failed = 1;
 
   /* reset serializer for reuse */
   context->written_header = 0;
 
-  return 0;
+  return rc;
 }
 
 /* flush turtle */
@@ -1467,9 +1541,17 @@ raptor_turtle_serialize_flush(raptor_serializer* serializer)
 {
   raptor_turtle_context* context = (raptor_turtle_context*)serializer->context;
 
-  raptor_turtle_ensure_writen_header(serializer, context);
+  /* A failed emit leaves the graph stored with some of it already
+   * written.  Emitting it again would repeat that output, so the
+   * failure is kept and later flushes and the end do not retry. */
+  if(context->emit_failed)
+    return 1;
 
-  raptor_turtle_emit(serializer);
+  if(raptor_turtle_ensure_writen_header(serializer, context) ||
+     raptor_turtle_emit(serializer)) {
+    context->emit_failed = 1;
+    return 1;
+  }
 
   if(context->subjects) {
     raptor_avltree_trim(context->subjects);
@@ -1621,7 +1703,8 @@ raptor_uri_turtle_write(raptor_world *world,
 
   raptor_free_turtle_writer(turtle_writer);
 
-  return rc;
+  /* There is no later call that could report a write the stream lost */
+  return rc ? rc : raptor_iostream_failed(iostr);
 }
 
 
@@ -1658,7 +1741,8 @@ raptor_term_turtle_write(raptor_iostream* iostr,
 
   raptor_free_turtle_writer(turtle_writer);
 
-  return rc;
+  /* There is no later call that could report a write the stream lost */
+  return rc ? rc : raptor_iostream_failed(iostr);
 }
 
 

@@ -1400,6 +1400,7 @@ static const struct {
   { "rss-serializer", tests_rss_serializer, 0 },
   { "turtle", tests_turtle, 0 },
   { "turtle-lexer", tests_turtle_lexer, 0 },
+  { "turtle-serializer", tests_turtle_serializer, 0 },
   { NULL, NULL, 0 }
 };
 

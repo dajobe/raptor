@@ -442,33 +442,19 @@ raptor_abbrev_subject_compare(raptor_abbrev_subject* subject1,
  *
  * INTERNAL - Find a subject node in an AVL-Tree of subject nodes
  *
- * Return value: node or NULL if not found or failure
+ * Return value: node or NULL if not found
  */
 raptor_abbrev_subject*
 raptor_abbrev_subject_find(raptor_avltree *subjects, raptor_term* node)
 {
-  raptor_abbrev_subject* rv_subject = NULL;
-  raptor_abbrev_node* lookup_node = NULL;
-  raptor_abbrev_subject* lookup = NULL;
+  raptor_abbrev_node lookup_node = { 0 };
+  raptor_abbrev_subject lookup = { 0 };
 
-  /* datatype and language are both NULL for a subject node */
-  
-  lookup_node = raptor_new_abbrev_node(node->world, node);
-  if(!lookup_node)
-    return NULL;
-  
-  lookup = raptor_new_abbrev_subject(lookup_node);
-  if(!lookup) {
-    raptor_free_abbrev_node(lookup_node);
-    return NULL;
-  }
-
-  rv_subject = (raptor_abbrev_subject*) raptor_avltree_search(subjects, lookup);
-
-  raptor_free_abbrev_subject(lookup);
-  raptor_free_abbrev_node(lookup_node);
-
-  return rv_subject;
+  /* The comparison only needs the term.  A lookup must not confuse
+   * failure to allocate a temporary subject with a missing subject. */
+  lookup_node.term = node;
+  lookup.node = &lookup_node;
+  return (raptor_abbrev_subject*)raptor_avltree_search(subjects, &lookup);
 }
 
 

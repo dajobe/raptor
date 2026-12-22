@@ -235,8 +235,10 @@ raptor_new_turtle_writer(raptor_world* world,
 
   turtle_writer->base_uri = NULL;
   /* Ensure any initial base URI is not written relative */
-  if(base_uri && write_base_uri)
-    raptor_turtle_writer_base(turtle_writer, base_uri);
+  if(base_uri && write_base_uri && raptor_turtle_writer_base(turtle_writer, base_uri)) {
+    raptor_free_turtle_writer(turtle_writer);
+    return NULL;
+  }
   turtle_writer->base_uri = base_uri;
 
   return turtle_writer;
@@ -337,7 +339,7 @@ raptor_turtle_writer_raw_counted(raptor_turtle_writer* turtle_writer,
  *
  * Must only be used at the beginning of a document.
  */
-void
+int
 raptor_turtle_writer_namespace_prefix(raptor_turtle_writer* turtle_writer,
                                       raptor_namespace* ns)
 {
@@ -348,12 +350,14 @@ raptor_turtle_writer_namespace_prefix(raptor_turtle_writer* turtle_writer,
     raptor_iostream_string_write(raptor_namespace_get_prefix(ns),
                                  turtle_writer->iostr);
   raptor_iostream_counted_string_write(": ", 2, turtle_writer->iostr);
-  raptor_turtle_writer_reference(turtle_writer, raptor_namespace_get_uri(ns));
+  if(raptor_turtle_writer_reference(turtle_writer, raptor_namespace_get_uri(ns)))
+    return 1;
   if(emit_mkr)
     raptor_iostream_counted_string_write(" ;\n", 3, turtle_writer->iostr);
   else
     raptor_iostream_counted_string_write(" .\n", 3, turtle_writer->iostr);
   turtle_writer->line_start = raptor_iostream_tell(turtle_writer->iostr);
+  return raptor_iostream_failed(turtle_writer->iostr);
 }
 
 
@@ -364,7 +368,7 @@ raptor_turtle_writer_namespace_prefix(raptor_turtle_writer* turtle_writer,
  *
  * Write a base URI directive (@base) to set the in-scope base URI
  */
-void
+int
 raptor_turtle_writer_base(raptor_turtle_writer* turtle_writer,
                           raptor_uri* base_uri)
 {
@@ -372,13 +376,15 @@ raptor_turtle_writer_base(raptor_turtle_writer* turtle_writer,
 
   if(base_uri) {
     raptor_iostream_counted_string_write("@base ", 6, turtle_writer->iostr);
-    raptor_turtle_writer_reference(turtle_writer, base_uri);
+    if(raptor_turtle_writer_reference(turtle_writer, base_uri))
+      return 1;
     if(emit_mkr)
       raptor_iostream_counted_string_write(" ;\n", 3, turtle_writer->iostr);
     else
       raptor_iostream_counted_string_write(" .\n", 3, turtle_writer->iostr);
     turtle_writer->line_start = raptor_iostream_tell(turtle_writer->iostr);
   }
+  return raptor_iostream_failed(turtle_writer->iostr);
 }
 
 
@@ -661,7 +667,7 @@ raptor_turtle_writer_literal(raptor_turtle_writer* turtle_writer,
       raptor_turtle_writer_qname(turtle_writer, qname);
       raptor_free_qname(qname);
     } else
-      raptor_turtle_writer_reference(turtle_writer, datatype);
+      return raptor_turtle_writer_reference(turtle_writer, datatype);
   } else if(lang) {
     /* literal with language tag */
     raptor_iostream_write_byte('@', turtle_writer->iostr);
@@ -1031,6 +1037,27 @@ raptor_turtle_new_qname_from_uri(raptor_namespace_stack *nstack,
 {
   return raptor_new_qname_from_namespace_uri_check(nstack, uri, 10,
                                                    raptor_turtle_name_check);
+}
+
+
+/*
+ * raptor_turtle_uri_has_qname:
+ * @nstack: namespace stack
+ * @uri: URI
+ *
+ * INTERNAL - Check if a URI has a qname that is legal to write in Turtle
+ *
+ * When this is the case and raptor_turtle_new_qname_from_uri() returns
+ * NULL, the qname could not be allocated.
+ *
+ * Return value: non-0 if the URI has a legal qname
+ */
+int
+raptor_turtle_uri_has_qname(raptor_namespace_stack *nstack, raptor_uri *uri)
+{
+  return raptor_namespaces_find_namespace_for_uri(nstack, uri, 10,
+                                                  raptor_turtle_name_check,
+                                                  NULL) != NULL;
 }
 
 

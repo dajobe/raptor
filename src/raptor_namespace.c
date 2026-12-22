@@ -1024,6 +1024,40 @@ raptor_new_qname_from_namespace_uri_check(raptor_namespace_stack *nstack,
                                           raptor_uri *uri, int xml_version,
                                           raptor_namespace_name_check_handler check)
 {
+  unsigned char *name = NULL;
+  raptor_namespace* ns;
+
+  ns = raptor_namespaces_find_namespace_for_uri(nstack, uri, xml_version,
+                                                check, &name);
+  if(!ns)
+    return NULL;
+
+  return raptor_new_qname_from_namespace_local_name(nstack->world, ns,
+                                                    name,  NULL);
+}
+
+
+/*
+ * raptor_namespaces_find_namespace_for_uri:
+ * @nstack: namespace stack
+ * @uri: URI to find a namespace for
+ * @xml_version: XML Version
+ * @check: handler to check the namespace and local name are legal
+ * @name_p: pointer to store the rest of the URI after the namespace
+ *
+ * INTERNAL - Find the namespace on a stack that makes a qname of a URI
+ *
+ * Allocates nothing, so a caller can tell a URI that has no qname from
+ * a qname that could not be made.
+ *
+ * Return value: the namespace or NULL if the URI has no qname
+ */
+raptor_namespace*
+raptor_namespaces_find_namespace_for_uri(raptor_namespace_stack *nstack,
+                                         raptor_uri *uri, int xml_version,
+                                         raptor_namespace_name_check_handler check,
+                                         unsigned char **name_p)
+{
   unsigned char *uri_string;
   size_t uri_len;
   raptor_namespace* ns = NULL;
@@ -1063,11 +1097,10 @@ raptor_new_qname_from_namespace_uri_check(raptor_namespace_stack *nstack,
       break;
   }
   
-  if(!ns)
-    return NULL;
+  if(ns && name_p)
+    *name_p = name;
 
-  return raptor_new_qname_from_namespace_local_name(nstack->world, ns,
-                                                    name,  NULL);
+  return ns;
 }
 
 

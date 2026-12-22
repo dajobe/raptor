@@ -511,6 +511,7 @@ raptor_namespace** raptor_namespace_stack_to_array(raptor_namespace_stack *nstac
 typedef int (*raptor_namespace_name_check_handler)(raptor_namespace* ns, const unsigned char *name, size_t name_len, int xml_version);
 RAPTOR_INTERNAL_API int raptor_namespace_xml_name_check(raptor_namespace* ns, const unsigned char *name, size_t name_len, int xml_version);
 RAPTOR_INTERNAL_API raptor_qname* raptor_new_qname_from_namespace_uri_check(raptor_namespace_stack *nstack, raptor_uri *uri, int xml_version, raptor_namespace_name_check_handler check);
+raptor_namespace* raptor_namespaces_find_namespace_for_uri(raptor_namespace_stack *nstack, raptor_uri *uri, int xml_version, raptor_namespace_name_check_handler check, unsigned char **name_p);
 RAPTOR_INTERNAL_API int raptor_xml_name_chars_check(const unsigned char *string, size_t length, int xml_version);
 
 #ifdef RAPTOR_XML_LIBXML
@@ -1423,8 +1424,8 @@ RAPTOR_INTERNAL_API raptor_turtle_writer* raptor_new_turtle_writer(raptor_world*
 RAPTOR_INTERNAL_API void raptor_free_turtle_writer(raptor_turtle_writer* turtle_writer);
 RAPTOR_INTERNAL_API void raptor_turtle_writer_raw(raptor_turtle_writer* turtle_writer, const unsigned char *s);
 RAPTOR_INTERNAL_API void raptor_turtle_writer_raw_counted(raptor_turtle_writer* turtle_writer, const unsigned char *s, unsigned int len);
-RAPTOR_INTERNAL_API void raptor_turtle_writer_namespace_prefix(raptor_turtle_writer* turtle_writer, raptor_namespace* ns);
-RAPTOR_INTERNAL_API void raptor_turtle_writer_base(raptor_turtle_writer* turtle_writer, raptor_uri* base_uri);
+RAPTOR_INTERNAL_API int raptor_turtle_writer_namespace_prefix(raptor_turtle_writer* turtle_writer, raptor_namespace* ns);
+RAPTOR_INTERNAL_API int raptor_turtle_writer_base(raptor_turtle_writer* turtle_writer, raptor_uri* base_uri);
 RAPTOR_INTERNAL_API void raptor_turtle_writer_increase_indent(raptor_turtle_writer *turtle_writer);
 RAPTOR_INTERNAL_API void raptor_turtle_writer_decrease_indent(raptor_turtle_writer *turtle_writer);
 RAPTOR_INTERNAL_API void raptor_turtle_writer_newline(raptor_turtle_writer *turtle_writer);
@@ -1443,6 +1444,7 @@ RAPTOR_INTERNAL_API void raptor_turtle_writer_bnodeid(raptor_turtle_writer* turt
 RAPTOR_INTERNAL_API int raptor_turtle_writer_uri(raptor_turtle_writer* turtle_writer, raptor_uri* uri);
 RAPTOR_INTERNAL_API int raptor_turtle_writer_term(raptor_turtle_writer* turtle_writer, raptor_term* term);
 RAPTOR_INTERNAL_API raptor_qname* raptor_turtle_new_qname_from_uri(raptor_namespace_stack *nstack, raptor_uri *uri);
+int raptor_turtle_uri_has_qname(raptor_namespace_stack *nstack, raptor_uri *uri);
 
 
 /**

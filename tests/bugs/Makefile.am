@@ -98,6 +98,7 @@ raptor_issue142_test_SOURCES+=issue142_rss.c
 raptor_issue142_test_SOURCES+=issue142_rss_serializer.c
 raptor_issue142_test_SOURCES+=issue142_turtle.c
 raptor_issue142_test_SOURCES+=issue142_turtle_lexer.c
+raptor_issue142_test_SOURCES+=issue142_turtle_serializer.c
 raptor_issue142_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue142_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup \
