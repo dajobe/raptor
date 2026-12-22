@@ -446,6 +446,8 @@ void raptor_concepts_finish(raptor_world* world);
 
 
 /* raptor_iostream.c */
+void raptor_iostream_set_failed(raptor_iostream* iostr);
+int raptor_iostream_failed(raptor_iostream* iostr);
 raptor_world* raptor_iostream_get_world(raptor_iostream *iostr);
 
 

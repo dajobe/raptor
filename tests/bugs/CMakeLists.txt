@@ -204,6 +204,7 @@ IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
 		ADD_EXECUTABLE(raptor_issue142_test
 			issue142.c
 			issue142_world.c
+			issue142_iostream.c
 		)
 		# The build directory comes first, as it does for the library:
 		# the source directory can hold a raptor_config.h from an

@@ -1729,7 +1729,11 @@ typedef int (*raptor_iostream_write_byte_func) (void *context, const int byte);
  *
  * Handler function for implementing raptor_iostream_write_bytes().
  *
- * Return value: non-0 on failure.
+ * The result is like that of fwrite(): the number of items written,
+ * which is @nmemb when all of them were.  A smaller number, including
+ * 0, means that the rest were not written.
+ *
+ * Return value: the number of items written or <0 on failure.
  */
 typedef int (*raptor_iostream_write_bytes_func) (void *context, const void *ptr, size_t size, size_t nmemb);
 

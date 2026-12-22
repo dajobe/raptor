@@ -53,7 +53,25 @@ struct raptor_iostream_s
   size_t offset;
   unsigned int mode;
   int flags;
+  int failed;
 };
+
+/* Record output that a writer lost before it had anything to write,
+ * such as text it could not format.  The stream then reports it like a
+ * failed write, to callers that cannot ask the writer. */
+void
+raptor_iostream_set_failed(raptor_iostream* iostr)
+{
+  if(iostr)
+    iostr->failed = 1;
+}
+
+
+int
+raptor_iostream_failed(raptor_iostream* iostr)
+{
+  return iostr && iostr->failed;
+}
 
 
 
@@ -154,7 +172,7 @@ static int
 raptor_sink_iostream_write_bytes(void *user_data, const void *ptr,
                                  size_t size, size_t nmemb)
 {
-  return RAPTOR_BAD_CAST(int, size * nmemb); /* success */
+  return RAPTOR_BAD_CAST(int, nmemb); /* success */
 }
 
 static int
@@ -219,7 +237,7 @@ static int
 raptor_filename_iostream_write_byte(void *user_data, const int byte)
 {
   FILE* handle = (FILE*)user_data;
-  return (fputc(byte, handle) == byte);
+  return fputc(byte, handle) == EOF;
 }
 
 static int
@@ -388,14 +406,16 @@ struct raptor_write_string_iostream_context {
 
 /* Local handlers for writing to a string */
 
-static void
-raptor_write_string_iostream_finish(void *user_data) 
+static int
+raptor_write_string_iostream_end(void *user_data)
 {
   struct raptor_write_string_iostream_context* con;
   size_t len;
   void *str = NULL;
 
   con = (struct raptor_write_string_iostream_context*)user_data;
+  if(!con->sb)
+    return 1;
   len = raptor_stringbuffer_length(con->sb);
 
   *con->string_p = NULL;
@@ -415,8 +435,18 @@ raptor_write_string_iostream_finish(void *user_data)
     *con->length_p = 0;
   
   raptor_free_stringbuffer(con->sb);
+  con->sb = NULL;
+  return !str;
+}
+
+static void
+raptor_write_string_iostream_finish(void *user_data)
+{
+  struct raptor_write_string_iostream_context* con;
+  con = (struct raptor_write_string_iostream_context*)user_data;
+  if(con->sb)
+    raptor_write_string_iostream_end(con);
   RAPTOR_FREE(raptor_write_string_iostream_context, con);
-  return;
 }
 
 static int
@@ -426,7 +456,12 @@ raptor_write_string_iostream_write_byte(void *user_data, const int byte)
   unsigned char buf = (unsigned char)byte;
 
   con = (struct raptor_write_string_iostream_context*)user_data;
-  return raptor_stringbuffer_append_counted_string(con->sb, &buf, 1, 1);
+  if(raptor_stringbuffer_append_counted_string(con->sb, &buf, 1, 1)) {
+    raptor_free_stringbuffer(con->sb);
+    con->sb = NULL;
+    return 1;
+  }
+  return 0;
 }
 
 
@@ -437,10 +472,14 @@ raptor_write_string_iostream_write_bytes(void *user_data, const void *ptr,
   struct raptor_write_string_iostream_context* con;
 
   con = (struct raptor_write_string_iostream_context*)user_data;
-  if(raptor_stringbuffer_append_counted_string(con->sb,
-                                               (const unsigned char*)ptr, size * nmemb, 1))
-    return 0; /* failure */
-  return RAPTOR_BAD_CAST(int, size * nmemb); /* success */
+  if(RAPTOR_SIZE_T_MUL_OVERFLOWS(size, nmemb) ||
+     raptor_stringbuffer_append_counted_string(con->sb, (const unsigned char*)ptr,
+                                               size * nmemb, 1)) {
+    raptor_free_stringbuffer(con->sb);
+    con->sb = NULL;
+    return -1;
+  }
+  return RAPTOR_BAD_CAST(int, nmemb); /* success */
 }
 
 static const raptor_iostream_handler raptor_iostream_write_string_handler = {
@@ -449,10 +488,30 @@ static const raptor_iostream_handler raptor_iostream_write_string_handler = {
   /* .finish      = */ raptor_write_string_iostream_finish,
   /* .write_byte  = */ raptor_write_string_iostream_write_byte,
   /* .write_bytes = */ raptor_write_string_iostream_write_bytes,
-  /* .write_end   = */ NULL,
+  /* .write_end   = */ raptor_write_string_iostream_end,
   /* .read_bytes  = */ NULL,
   /* .read_eof    = */ NULL
 };
+
+
+/* A failure that the string handler did not see, such as output lost
+ * before it reached the handler, leaves it holding the text written so
+ * far.  Drop that before the handler ends or finishes, so that a failed
+ * string stream never stores a partial string. */
+static void
+raptor_iostream_discard_failed_string(raptor_iostream* iostr)
+{
+  struct raptor_write_string_iostream_context* con;
+
+  if(!iostr->failed || iostr->handler != &raptor_iostream_write_string_handler)
+    return;
+
+  con = (struct raptor_write_string_iostream_context*)iostr->user_data;
+  if(con->sb) {
+    raptor_free_stringbuffer(con->sb);
+    con->sb = NULL;
+  }
+}
 
 
 /**
@@ -485,10 +544,15 @@ raptor_new_iostream_to_string(raptor_world *world,
 
   if(!string_p)
     return NULL;
-  
+
+  /* The outputs are documented as empty on any failure */
+  *string_p = NULL;
+  if(length_p)
+    *length_p = 0;
+
   if(raptor_world_open(world))
     return NULL;
-  
+
   handler = &raptor_iostream_write_string_handler;
   if(!raptor_iostream_check_handler(handler, mode))
     return NULL;
@@ -512,11 +576,7 @@ raptor_new_iostream_to_string(raptor_world *world,
   }
 
   con->string_p = string_p;
-  *string_p = NULL;
-
-  con->length_p = length_p;  
-  if(length_p)
-    *length_p = 0;
+  con->length_p = length_p;
 
   if(malloc_handler)
     con->malloc_handler = malloc_handler;
@@ -698,11 +758,14 @@ raptor_free_iostream(raptor_iostream *iostr)
 {
   if(!iostr)
     return;
-  
-  if(iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF)
-    raptor_iostream_write_end(iostr);
 
-  if(iostr->handler->finish)
+  raptor_iostream_discard_failed_string(iostr);
+
+  /* A filename writer's write_end consumes the FILE even if fclose
+   * reports an error.  Other handlers still need their finish callback. */
+  if(iostr->handler->finish &&
+     !(iostr->handler == &raptor_iostream_write_filename_handler &&
+       (iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF)))
     iostr->handler->finish(iostr->user_data);
 
   if((iostr->flags & RAPTOR_IOSTREAM_FLAGS_FREE_HANDLER))
@@ -725,15 +788,18 @@ raptor_free_iostream(raptor_iostream *iostr)
 int
 raptor_iostream_write_byte(const int byte, raptor_iostream *iostr)
 {
-  iostr->offset++;
-
-  if(iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF)
-    return 1;
-  if(!iostr->handler->write_byte)
-    return 1;
-  if(!(iostr->mode & RAPTOR_IOSTREAM_MODE_WRITE))
-    return 1;
-  return iostr->handler->write_byte(iostr->user_data, byte);
+  /* A write that the stream cannot accept is lost output too, so it
+   * stays visible to raptor_iostream_failed() like a handler failure.
+   * The offset counts the bytes that were written, as it does for a
+   * block: a failed stream refuses every later byte. */
+  if((iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF) ||
+     !iostr->handler->write_byte ||
+     !(iostr->mode & RAPTOR_IOSTREAM_MODE_WRITE) ||
+     iostr->failed || iostr->handler->write_byte(iostr->user_data, byte))
+    iostr->failed = 1;
+  else
+    iostr->offset++;
+  return iostr->failed;
 }
 
 
@@ -746,6 +812,13 @@ raptor_iostream_write_byte(const int byte, raptor_iostream *iostr)
  *
  * Write bytes to the iostream.
  *
+ * A handler may accept fewer objects than were offered.  That count is
+ * returned for the caller to act on, such as by writing the remainder,
+ * and is not recorded as a failure of the stream.
+ *
+ * As with fwrite(), a request for no objects or for objects of no size
+ * writes nothing and returns 0, whichever handler the stream has.
+ *
  * Return value: number of objects actually written, which may be less than nmemb. <0 on failure
  **/
 int
@@ -754,18 +827,51 @@ raptor_iostream_write_bytes(const void *ptr, size_t size, size_t nmemb,
 {
   int nobj;
   
-  if(iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF)
-    return -1;
-  if(!iostr->handler->write_bytes)
-    return -1;
-  if(!(iostr->mode & RAPTOR_IOSTREAM_MODE_WRITE))
-    return -1;
+  if((iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF) ||
+     !(iostr->mode & RAPTOR_IOSTREAM_MODE_WRITE))
+    iostr->failed = 1;
 
+  if(iostr->failed)
+    return -1;
+  /* Nothing is lost by a stream that has no block handler */
+  if(!size || !nmemb)
+    return 0;
+  if(!iostr->handler->write_bytes) {
+    iostr->failed = 1;
+    return -1;
+  }
   nobj = iostr->handler->write_bytes(iostr->user_data, ptr, size, nmemb);
+  if(nobj < 0)
+    iostr->failed = 1;
   if(nobj > 0)
     iostr->offset += (size * nobj);
 
   return nobj;
+}
+
+
+/*
+ * raptor_iostream_write_all:
+ * @ptr: start of bytes to write
+ * @len: number of bytes
+ * @iostr: raptor iostream
+ *
+ * INTERNAL - Write all of a block of bytes or fail the stream.
+ *
+ * The writers below promise the whole of their output and their callers
+ * do not write a remainder, so here a short count is lost output and is
+ * recorded for raptor_iostream_failed() like a handler failure.
+ *
+ * Return value: non-0 on failure
+ */
+static int
+raptor_iostream_write_all(const void *ptr, size_t len, raptor_iostream *iostr)
+{
+  int nobj = raptor_iostream_write_bytes(ptr, 1, len, iostr);
+
+  if(nobj < 0 || RAPTOR_BAD_CAST(size_t, nobj) != len)
+    iostr->failed = 1;
+  return iostr->failed;
 }
 
 
@@ -782,8 +888,7 @@ int
 raptor_iostream_string_write(const void *string, raptor_iostream *iostr)
 {
   size_t len = strlen((const char*)string);
-  int nobj = raptor_iostream_write_bytes(string, 1, len, iostr);
-  return (RAPTOR_BAD_CAST(size_t, nobj) != len);
+  return raptor_iostream_write_all(string, len, iostr);
 }
 
 
@@ -801,8 +906,7 @@ int
 raptor_iostream_counted_string_write(const void *string, size_t len,
                                      raptor_iostream *iostr) 
 {
-  int nobj = raptor_iostream_write_bytes(string, 1, len, iostr);
-  return (RAPTOR_BAD_CAST(size_t, nobj) != len);
+  return raptor_iostream_write_all(string, len, iostr);
 }
 
 
@@ -820,8 +924,7 @@ raptor_uri_write(raptor_uri* uri, raptor_iostream* iostr)
 {
   size_t len;
   const void *string = raptor_uri_as_counted_string(uri, &len);
-  int nobj = raptor_iostream_write_bytes(string, 1, len, iostr);
-  return (RAPTOR_BAD_CAST(size_t, nobj) != len);
+  return raptor_iostream_write_all(string, len, iostr);
 }
 
 
@@ -840,11 +943,14 @@ raptor_iostream_write_end(raptor_iostream *iostr)
   
   if(iostr->flags & RAPTOR_IOSTREAM_FLAGS_EOF)
     return 1;
+  raptor_iostream_discard_failed_string(iostr);
   if(iostr->handler->write_end)
     rc = iostr->handler->write_end(iostr->user_data);
+  if(rc)
+    iostr->failed = 1;
   iostr->flags |= RAPTOR_IOSTREAM_FLAGS_EOF;
 
-  return rc;
+  return iostr->failed;
 }
 
 
@@ -861,16 +967,24 @@ int
 raptor_stringbuffer_write(raptor_stringbuffer *sb, raptor_iostream* iostr)
 {
   size_t length;
+  unsigned char* string;
+
   if(!sb)
     return 1;
-  
+
   length = raptor_stringbuffer_length(sb);
-  if(length) {
-    int nobj = raptor_iostream_write_bytes(raptor_stringbuffer_as_string(sb),
-                                            1, length, iostr);
-    return (RAPTOR_BAD_CAST(size_t, nobj) != length);
-  } else
+  if(!length)
     return 0;
+
+  /* Joining the parts of the buffer allocates.  Without the joined
+   * string there is nothing to hand to the handler, and the text is
+   * lost output like a write that the handler refused. */
+  string = raptor_stringbuffer_as_string(sb);
+  if(!string) {
+    iostr->failed = 1;
+    return 1;
+  }
+  return raptor_iostream_write_all(string, length, iostr);
 }
 
 
@@ -893,7 +1007,6 @@ raptor_iostream_decimal_write(int integer, raptor_iostream* iostr)
   unsigned char *p;
   int i = integer;
   size_t length = 1;
-  int nobj;
 
   if(integer < 0) {
     length++;
@@ -913,8 +1026,7 @@ raptor_iostream_decimal_write(int integer, raptor_iostream* iostr)
   if(integer < 0)
     *p= '-';
   
-  nobj = raptor_iostream_write_bytes(buf, 1, length, iostr);
-  return (RAPTOR_BAD_CAST(size_t, nobj) != length);
+  return raptor_iostream_write_all(buf, length, iostr);
 }
 
 
@@ -935,21 +1047,24 @@ raptor_iostream_hexadecimal_write(unsigned int integer, int width,
                                   raptor_iostream* iostr)
 {
   char *buf;
-  int nobj;
+  int rc;
 
   if(width < 1)
     return 1;
-  
+
   buf = RAPTOR_MALLOC(char*, width + 1);
-  if(!buf)
+  if(!buf) {
+    /* The digits are lost output, which callers need not check for */
+    iostr->failed = 1;
     return 1;
-  
+  }
+
   (void)raptor_format_integer(buf, width + 1, integer, /* base */ 16,
                               width, '0');
 
-  nobj = raptor_iostream_write_bytes(buf, 1, width, iostr);
+  rc = raptor_iostream_write_all(buf, RAPTOR_GOOD_CAST(size_t, width), iostr);
   RAPTOR_FREE(char*, buf);
-  return (nobj != width);
+  return rc;
 }
 
 
@@ -1210,6 +1325,11 @@ test_write_to_filename(raptor_world *world, const char* filename,
             (int)count, expected_bytes_count);
     rc = 1;
     goto tidy;
+  }
+
+  if(raptor_iostream_write_end(iostr) || !raptor_iostream_write_end(iostr)) {
+    fprintf(stderr, "%s: Expected exactly one successful write end\n", program);
+    rc = 1;
   }
 
   tidy:
