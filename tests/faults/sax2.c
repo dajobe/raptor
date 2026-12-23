@@ -653,23 +653,19 @@ test_nested_memory(raptor_world* world)
 
 
 /* Make a file in the current directory that holds a word, storing its
- * name in the 40 bytes at @name.  The name has a space, so that a URI
- * has to spell it another way, and a name is passed over when that
- * spelling is the name of some other file, which the parser would then
- * take the entity for.  Creating the file exclusively never takes over
- * one that is already there, and gives tests that run at the same time
- * different names.  The caller removes the file. */
+ * name in the 40 bytes at @name.  The name needs no percent-encoding in
+ * a URI.  A name that does, such as one with a space, is only found by
+ * libxml before 2.13, which also tried a system identifier with its
+ * percent-encoding removed.  Creating the file exclusively never takes
+ * over one that is already there, and gives tests that run at the same
+ * time different names.  The caller removes the file. */
 static int
 write_entity_file(char* name)
 {
   int n;
   for(n = 0; n < 100; n++) {
     FILE* fh;
-    sprintf(name, "raptor_faults%%20entity.%d.tmp", n);
-    /* asked the way the parser asks, and without opening anything */
-    if(raptor_uri_filename_exists((const unsigned char*)name) > 0)
-      continue;
-    sprintf(name, "raptor_faults entity.%d.tmp", n);
+    sprintf(name, "raptor_faults_entity.%d.tmp", n);
     fh = fopen(name, "wx");
     if(fh) {
       int failed = fputs("loaded", fh) < 0;
@@ -715,7 +711,7 @@ test_entity_load(raptor_world* world)
   /* The system identifier is the name as its URI spells it */
   expected = raptor_uri_filename_to_uri_string(name);
   identifier = expected ? strrchr((const char*)expected, '/') : NULL;
-  if(!identifier || !strchr(identifier, '%')) {
+  if(!identifier) {
     fprintf(stderr, "Entity file %s has no URI to refer to it by\n", name);
     failed = 1;
   } else
