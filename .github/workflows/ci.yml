@@ -79,7 +79,7 @@ jobs:
         run: make
 
       - name: Test
-        run: make check
+        run: make check VERBOSE=1
 
   cmake:
     name: CMake (${{ matrix.os }})
@@ -217,7 +217,7 @@ jobs:
         run: make
 
       - name: Test
-        run: make check
+        run: make check VERBOSE=1
 
   fuzz-smoke:
     name: Fuzz smoke tests (Ubuntu, Clang)
