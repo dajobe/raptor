@@ -797,7 +797,8 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
                                                 raptor_xmlErrorPtr err)
 {
   raptor_stringbuffer* sb;
-  char *nmsg = NULL;
+  const char *message;
+  const char *nmsg = NULL;
   raptor_log_level level = RAPTOR_LOG_LEVEL_ERROR;
 
   if(err == NULL || err->code == XML_ERR_OK || err->level == XML_ERR_NONE)
@@ -822,6 +823,13 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
       err->message[len - 1] = '\0';
   }
 
+  /* libxml 2.13 and later report out of memory with a NULL message.
+   * Use the text earlier versions gave so the error logged is not just
+   * the "XML parser error: " prefix. */
+  message = err->message;
+  if(!message && err->code == XML_ERR_NO_MEMORY)
+    message = "Memory allocation failed";
+
   sb = raptor_new_stringbuffer();
   if(!sb)
     goto tidy;
@@ -842,9 +850,8 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
        (err->level == XML_ERR_WARNING ? "warning: " : "error: "), 1))
     goto tidy;
 
-  if(err->message &&
-     raptor_stringbuffer_append_string(sb, (const unsigned char*)err->message,
-                                       1))
+  if(message &&
+     raptor_stringbuffer_append_string(sb, (const unsigned char*)message, 1))
     goto tidy;
 
 #if LIBXML_VERSION >= 20618
@@ -878,13 +885,13 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
       goto tidy;
   }
 
-  nmsg = (char*)raptor_stringbuffer_as_string(sb);
+  nmsg = (const char*)raptor_stringbuffer_as_string(sb);
 
   tidy:
   /* The message could not be built.  What it reports is still so, and
    * must not pass unseen: it is given in the words of libxml alone. */
   if(!nmsg)
-    nmsg = err->message;
+    nmsg = message;
   if(nmsg)
     raptor_log_error(world, level, locator, nmsg);
 
