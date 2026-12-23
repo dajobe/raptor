@@ -559,8 +559,19 @@ raptor_xml_writer_write_xml_declaration(raptor_xml_writer* xml_writer)
 }
 
 
-/* The public element callbacks cannot return a status.  Keep balancing
- * the element stack on failure and let the enclosing operation check it. */
+/*
+ * raptor_xml_writer_failed:
+ * @xml_writer: XML writer object
+ *
+ * INTERNAL - Check if any output of an XML writer has failed.
+ *
+ * The public functions that write elements cannot return a status.
+ * They keep the element stack balanced after a failure and the
+ * enclosing operation checks for it here.  The failure can be in the
+ * writer or in the stream that it writes to.
+ *
+ * Return value: non-0 if the XML writer or its stream has failed
+ */
 int
 raptor_xml_writer_failed(raptor_xml_writer* xml_writer)
 {
@@ -568,9 +579,16 @@ raptor_xml_writer_failed(raptor_xml_writer* xml_writer)
 }
 
 
-/* An element that could not be formatted is lost output.  The stream
- * records it too, since a caller of the public writer functions can ask
- * only the stream whether its document is complete. */
+/*
+ * raptor_xml_writer_set_failed:
+ * @xml_writer: XML writer object
+ *
+ * INTERNAL - Mark an XML writer as failed for output that it lost.
+ *
+ * An element that could not be formatted is lost output.  The stream
+ * records it too, since a caller of the public writer functions can
+ * ask only the stream whether its document is complete.
+ */
 static void
 raptor_xml_writer_set_failed(raptor_xml_writer* xml_writer)
 {

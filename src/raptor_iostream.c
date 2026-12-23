@@ -56,9 +56,17 @@ struct raptor_iostream_s
   int failed;
 };
 
-/* Record output that a writer lost before it had anything to write,
- * such as text it could not format.  The stream then reports it like a
- * failed write, to callers that cannot ask the writer. */
+/*
+ * raptor_iostream_set_failed:
+ * @iostr: iostream object or NULL
+ *
+ * INTERNAL - Mark a stream as failed for output that never reached it.
+ *
+ * A writer can lose output before it has anything to write, such as
+ * text that it could not format.  Recording that here makes the stream
+ * report it like a failed write, to callers that cannot ask the writer.
+ * The failure is kept until the stream is freed.
+ */
 void
 raptor_iostream_set_failed(raptor_iostream* iostr)
 {
@@ -67,6 +75,17 @@ raptor_iostream_set_failed(raptor_iostream* iostr)
 }
 
 
+/*
+ * raptor_iostream_failed:
+ * @iostr: iostream object or NULL
+ *
+ * INTERNAL - Check if any output to a stream has failed.
+ *
+ * The failure can be one of a write to the stream or one that was
+ * recorded with raptor_iostream_set_failed().
+ *
+ * Return value: non-0 if the stream has failed
+ */
 int
 raptor_iostream_failed(raptor_iostream* iostr)
 {
@@ -74,8 +93,15 @@ raptor_iostream_failed(raptor_iostream* iostr)
 }
 
 
-/* Destroy a stream whose output will never be completed.  It is closed
- * as a failed stream, so a string stream stores no string. */
+/*
+ * raptor_iostream_abandon:
+ * @iostr: iostream object or NULL
+ *
+ * INTERNAL - Destroy a stream whose output will never be completed.
+ *
+ * As raptor_free_iostream(), but the stream is closed as a failed
+ * stream, so a string stream stores no string.
+ */
 void
 raptor_iostream_abandon(raptor_iostream* iostr)
 {
@@ -507,10 +533,18 @@ static const raptor_iostream_handler raptor_iostream_write_string_handler = {
 };
 
 
-/* A failure that the string handler did not see, such as output lost
+/*
+ * raptor_iostream_discard_failed_string:
+ * @iostr: iostream object
+ *
+ * INTERNAL - Drop the text held by a string stream that has failed.
+ *
+ * A failure that the string handler did not see, such as output lost
  * before it reached the handler, leaves it holding the text written so
- * far.  Drop that before the handler ends or finishes, so that a failed
- * string stream never stores a partial string. */
+ * far.  This is called before the handler ends or finishes, so that a
+ * failed string stream never stores a partial string.  Does nothing
+ * for a stream that has not failed or does not write to a string.
+ */
 static void
 raptor_iostream_discard_failed_string(raptor_iostream* iostr)
 {
