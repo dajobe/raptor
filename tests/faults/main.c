@@ -60,10 +60,8 @@
  *   cmake --build . --target raptor_faults_test
  *   ctest -R '^faults$' --output-on-failure
  *
- * Valgrind only reports a leak-free run when the library is compiled with
- * -DLEXER_ALLOC_TRACKING.  Without it the Turtle sweeps leak the blocks
- * that Flex loses when one of its own allocations fails; see
- * turtle_lexer.l.  The test passes either way.
+ * Run the Turtle sweeps under Valgrind or LeakSanitizer to check that
+ * destroying a scanner releases its buffers after an allocation fails.
  *
  * How to read a sweep
  *

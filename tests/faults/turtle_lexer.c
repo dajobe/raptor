@@ -53,7 +53,7 @@ test_alignment(raptor_world* world)
   block = turtle_lexer_alloc(24, scanner);
   if(block && !((size_t)scanner % align) && !((size_t)block % align)) {
     memset(block, 0x5a, 24);
-    /* A failed resize must keep the original block usable and owned */
+    /* The scanner keeps its pointer when the allocator reports failure. */
     injected = 0;
     armed.resize = 1;
     grown = turtle_lexer_realloc(block, 1024 * 1024, scanner);

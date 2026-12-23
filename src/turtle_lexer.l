@@ -644,14 +644,10 @@ turtle_lexer_lex_init_extra(fsp_context* extra, yyscan_t* scanner_p)
 }
 
 
-/* Define LEXER_ALLOC_TRACKING to make each scanner track its Flex
- * allocations.  The Flex destructor frees every buffer that the scanner
- * still refers to, so normal cleanup does not need this.  Tracking
- * reclaims what Flex loses when one of its own allocations fails: a
- * buffer that yy_create_buffer is still building, or a buffer or buffer
- * stack whose pointer Flex overwrites after a failed resize.  Without it
- * those blocks leak.  Tracking adds a header to each block and a list
- * search to each resize and free.
+/* Define LEXER_ALLOC_TRACKING for a per-scanner list of Flex allocations
+ * when debugging. Tracking adds a header to each block and a list search
+ * to each resize and free. The postprocessed scanner handles failed
+ * buffer allocations in the default build.
  */
 
 /*
@@ -662,8 +658,7 @@ turtle_lexer_lex_init_extra(fsp_context* extra, yyscan_t* scanner_p)
  *
  * Called as yycleanup by the destructor of the scanner, just before it
  * frees the scanner itself.  Flex has freed the buffers it refers to
- * by then, so what is left on the list is what it lost to a failed
- * allocation.  Does nothing without LEXER_ALLOC_TRACKING.
+ * by then. Release any remaining tracked blocks.
  */
 static void
 turtle_lexer_cleanup(yyscan_t scanner)
@@ -755,8 +750,7 @@ turtle_lexer_find_block(void* ptr, yyscan_t scanner)
  * INTERNAL - Resize a block for Flex, as its yyrealloc.
  *
  * On failure the block is left as it was.  With LEXER_ALLOC_TRACKING
- * it is still on the list of blocks of the scanner, so it is freed
- * with the scanner when Flex overwrites its only pointer to it.
+ * it also keeps its original position on the scanner's list.
  *
  * Return value: the block or NULL on failure
  */

@@ -502,6 +502,44 @@ test_streaming(raptor_world* world)
 }
 
 
+/* Reserve stream space with short complete tokens. The next chunk fits
+ * in that space, but its single whitespace match must grow Flex's buffer. */
+static int
+test_long_token_resize(raptor_world* world)
+{
+  static const char triple[] = "<urn:s> <urn:p> <urn:o> .\n";
+  static unsigned char chunk[128 * 1024];
+  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
+  raptor_parser* parser = raptor_new_parser(world, "turtle");
+  size_t offset = 0;
+  int failed = 1;
+
+  if(parser && base && !raptor_parser_parse_start(parser, base)) {
+    /* Short comments pad the input without growing Flex's token buffer.
+     * Finish with a triple so libfsp can discard the committed input. */
+    while(offset + sizeof(triple) < sizeof(chunk)) {
+      chunk[offset++] = '#';
+      chunk[offset++] = '\n';
+    }
+    memcpy(chunk + offset, triple, sizeof(triple) - 1);
+    if(!raptor_parser_parse_chunk(parser, chunk, offset + sizeof(triple) - 1, 0)) {
+      int rc;
+      memset(chunk, ' ', sizeof(chunk) / 2);
+      injected = 0;
+      armed.resize = 1;
+      rc = raptor_parser_parse_chunk(parser, chunk, sizeof(chunk) / 2, 0);
+      armed.resize = 0;
+      failed = !injected || !rc || !raptor_parser_parse_chunk(parser, NULL, 0, 1);
+    }
+  }
+  if(parser)
+    raptor_free_parser(parser);
+  if(base)
+    raptor_free_uri(base);
+  return failed;
+}
+
+
 /* Count the errors like count_logs() and note the ones about the length
  * of a language tag */
 static void
@@ -687,6 +725,7 @@ const fault_test tests_turtle[] = {
   { "graph-marks", test_graph_marks },
   { "recovery", test_recovery },
   { "streaming", test_streaming },
+  { "long-token-resize", test_long_token_resize },
   { "long-language", test_long_language },
   { "stack", test_stack },
   { "depth", test_depth },
