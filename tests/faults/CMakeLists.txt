@@ -65,6 +65,7 @@ IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
 	IF(RAPTOR_HAVE_LD_WRAP AND NOT RAPTOR_FAULTS_LTO)
 		ADD_EXECUTABLE(raptor_faults_test
 			main.c
+			inject.c
 			world.c
 			iostream.c
 			serializer.c

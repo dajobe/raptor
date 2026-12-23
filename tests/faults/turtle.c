@@ -82,16 +82,16 @@ test_token(raptor_world* world)
     raptor_parser_set_statement_handler(parser, &count, count_statement);
     injected = logs = 0;
     /* Target the numeric token copy, including its terminating NUL. */
-    token_size = sizeof(INTEGER_TOKEN);
+    armed.token_size = sizeof(INTEGER_TOKEN);
     rc = raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1);
-    token_size = 0;
+    armed.token_size = 0;
     failed = !injected || !rc || logs || count != 1;
     if(!failed && !raptor_parser_parse_start(parser, base)) {
       /* Leave a subject and predicate on the push parser stack. */
       injected = 0;
-      token_size = sizeof(INTEGER_TOKEN);
+      armed.token_size = sizeof(INTEGER_TOKEN);
       rc = raptor_parser_parse_chunk(parser, partial, sizeof(partial) - 1, 1);
-      token_size = 0;
+      armed.token_size = 0;
       failed = !injected || !rc || logs || count != 1;
     } else
       failed = 1;
@@ -216,11 +216,11 @@ test_abort_token(raptor_world* world)
     int rc;
     raptor_parser_set_statement_handler(parser, &count, count_statement);
     injected = logs = 0;
-    token_size = sizeof(LABEL_TOKEN);
-    abort_parser = parser;
+    armed.token_size = sizeof(LABEL_TOKEN);
+    armed.abort_parser = parser;
     rc = raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1);
-    token_size = 0;
-    abort_parser = NULL;
+    armed.token_size = 0;
+    armed.abort_parser = NULL;
     failed = !injected || !rc || logs || count;
   }
   if(base)
@@ -485,9 +485,9 @@ test_streaming(raptor_world* world)
     int rc;
     memset(chunk, ' ', sizeof(chunk));
     logs = injected = 0;
-    fail_resize = 1;
+    armed.resize = 1;
     rc = raptor_parser_parse_chunk(parser, chunk, sizeof(chunk), 0);
-    fail_resize = 0;
+    armed.resize = 0;
     failed = !injected || !rc || !raptor_parser_parse_chunk(parser, NULL, 0, 1) || logs;
   }
   if(parser)

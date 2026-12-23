@@ -153,10 +153,10 @@ test_context(raptor_world* world)
     return 1;
   logs = injected = 0;
   raptor_sax2_parse_start(sax, NULL);
-  fail_context = 1;
+  armed.context = 1;
   failed = !raptor_sax2_parse_chunk(sax, (const unsigned char*)"<a/>", 4, 0) ||
            !raptor_sax2_parse_chunk(sax, NULL, 0, 1) || !injected || logs;
-  fail_context = 0;
+  armed.context = 0;
   raptor_free_sax2(sax);
   return failed;
 }
@@ -432,19 +432,19 @@ test_entity_replacement(raptor_world* world)
   injected = logs = 0;
   /* The first chunk only primes the XML parser; the second is parsed */
   rc = raptor_sax2_parse_chunk(sax, start, sizeof(start) - 1, 0);
-  fail_text = 1;
+  armed.text = 1;
   if(!rc)
     rc = raptor_sax2_parse_chunk(sax, rest, sizeof(rest) - 1, 0);
   end = raptor_sax2_parse_chunk(sax, NULL, 0, 1);
   raptor_world_set_log_handler(world, NULL, count_logs);
   raptor_free_sax2(sax);
   raptor_free_uri(base);
-  if(fail_text || !injected || !rc || !end || logs || filter.asked != 1 ||
+  if(armed.text || !injected || !rc || !end || logs || filter.asked != 1 ||
      filter.other) {
     fprintf(stderr, "Entity replacement failed (rc %d, end %d, injected %d, "
             "logs %d, filter asked %d, about another URI %d, unused %d)\n",
-            rc, end, injected, logs, filter.asked, filter.other, fail_text);
-    fail_text = 0;
+            rc, end, injected, logs, filter.asked, filter.other, armed.text);
+    armed.text = 0;
     return 1;
   }
   return 0;
@@ -472,13 +472,13 @@ test_entity_memory(raptor_world* world)
     raptor_sax2_set_option(sax, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES, NULL, 1);
     raptor_sax2_parse_start(sax, base);
     logs = injected = 0;
-    fail_entity = 1;
+    armed.entity = 1;
     rc = raptor_sax2_parse_chunk(sax, doc, sizeof(doc) - 1, 1);
-    failed = fail_entity || !injected || !rc || logs;
+    failed = armed.entity || !injected || !rc || logs;
     if(failed)
       fprintf(stderr, "Entity with no memory failed (rc %d, injected %d, "
-              "logs %d, unused %d)\n", rc, injected, logs, fail_entity);
-    fail_entity = 0;
+              "logs %d, unused %d)\n", rc, injected, logs, armed.entity);
+    armed.entity = 0;
   }
   if(sax)
     raptor_free_sax2(sax);
@@ -537,13 +537,13 @@ test_entity_node(raptor_world* world)
     raptor_sax2_parse_start(sax, NULL);
     logs = injected = 0;
     log_text[0] = '\0';
-    fail_entity = pass ? 2 : 0;
+    armed.entity = pass ? 2 : 0;
     rc = raptor_sax2_parse_chunk(sax, (const unsigned char*)doc, strlen(doc), 1);
     hook_xml_allocator(0);
     raptor_free_sax2(sax);
     if(!pass)
       failed = rc || logs || !text;
-    else if(fail_entity)
+    else if(armed.entity)
       failed = 1;
     else if(!injected) {
       fprintf(stderr, "libxml made no node for an entity: not tested\n");
@@ -553,8 +553,8 @@ test_entity_node(raptor_world* world)
     if(failed)
       fprintf(stderr, "Entity node pass %d failed (rc %d, injected %d, text "
               "%d, logs %d, last %s, entity %s)\n", pass, rc, injected, text,
-              logs, log_text, fail_entity ? "not read" : "read");
-    fail_entity = 0;
+              logs, log_text, armed.entity ? "not read" : "read");
+    armed.entity = 0;
   }
   if(uri)
     raptor_free_memory(uri);
@@ -592,9 +592,9 @@ parse_nested(void* data, raptor_xml_element* element)
   }
   nested->hooked = 1;
   raptor_sax2_parse_start(sax, NULL);
-  fail_xml_least = 65536;
+  armed.xml_least = 65536;
   nested->rc = raptor_sax2_parse_chunk(sax, nested->doc, nested->len, 1);
-  fail_xml_least = 0;
+  armed.xml_least = 0;
   hook_xml_allocator(0);
   raptor_free_sax2(sax);
   nested->runs++;

@@ -190,9 +190,9 @@ test_writer_stream(raptor_world* world)
                 (const unsigned char*)"doc", NULL, NULL);
   logs = injected = 0;
   if(writer && element) {
-    fail_format = 1;
+    armed.format = 1;
     raptor_xml_writer_start_element(writer, element);
-    fail_format = 0;
+    armed.format = 0;
     raptor_xml_writer_end_element(writer, element);
     failed = !injected || !raptor_iostream_write_end(io) || output || length ||
              logs;

@@ -293,9 +293,9 @@ test_embedded(raptor_world* world)
       failed = 1;
     else {
       /* The literal's XML writer needs a namespace stack of its own */
-      fail_namespaces = !pass;
+      armed.namespaces = !pass;
       rc = raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1);
-      fail_namespaces = 0;
+      armed.namespaces = 0;
       failed = !rc || (pass ? (injected || !logs) : (!injected || logs));
     }
     if(parser)

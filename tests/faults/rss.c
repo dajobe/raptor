@@ -268,7 +268,7 @@ test_xml_memory(raptor_world* world)
   if(parser && base && !raptor_parser_parse_start(parser, base)) {
     raptor_parser_set_statement_handler(parser, &count, count_statement);
     injected = 0;
-    fail_chunk = 1;
+    armed.chunk = 1;
     failed = !raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
              !injected || count;
     /* Without that the same feed is read */
@@ -276,7 +276,7 @@ test_xml_memory(raptor_world* world)
       failed = raptor_parser_parse_start(parser, base) ||
                raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1) ||
                !count;
-    fail_chunk = 0;
+    armed.chunk = 0;
   }
   if(parser)
     raptor_free_parser(parser);
@@ -348,10 +348,10 @@ test_xml_buffer(raptor_world* world)
       raptor_world_set_log_handler(world, &others, count_other_logs);
       injected = 0;
       log_text[0] = '\0';
-      fail_xml_least = 65536;
+      armed.xml_least = 65536;
       rc = raptor_parser_parse_chunk(parser, doc + offset, len - offset,
                                      mode == 2);
-      fail_xml_least = 0;
+      armed.xml_least = 0;
       hook_xml_allocator(0);
       /* A feed that was read to its end in that chunk is not ended
        * again, which could deliver what the chunk should have */
@@ -403,14 +403,14 @@ test_entity_memory(raptor_world* world)
      !raptor_parser_parse_start(parser, base)) {
     raptor_parser_set_statement_handler(parser, &count, count_statement);
     logs = injected = 0;
-    fail_entity = 1;
+    armed.entity = 1;
     rc = raptor_parser_parse_chunk(parser, doc, sizeof(doc) - 1, 1);
-    failed = fail_entity || !injected || !rc || count || logs;
+    failed = armed.entity || !injected || !rc || count || logs;
     if(failed)
       fprintf(stderr, "Feed entity with no memory failed (rc %d, injected "
               "%d, logs %d, statements %d, unused %d)\n", rc, injected, logs,
-              count, fail_entity);
-    fail_entity = 0;
+              count, armed.entity);
+    armed.entity = 0;
   }
   if(parser)
     raptor_free_parser(parser);

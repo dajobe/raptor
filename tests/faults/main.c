@@ -25,9 +25,10 @@
  * These tests began as the regression tests for
  * https://github.com/dajobe/raptor/issues/142
  *
- * This file holds the fault injection, the checks that several formats
- * share and the runner.  The tests of each part of the library are in a
- * file of their own, <part>.c, which exports a table of them.
+ * This file holds the checks that several formats share and the runner.
+ * The wrapped functions and the faults that they arm are in inject.c.
+ * The tests of each part of the library are in a file of their own,
+ * <part>.c, which exports a table of them.
  *
  * To add a test, write a function that takes the world and returns
  * non-zero on failure, and add it to the table at the end of its file.
@@ -63,373 +64,17 @@
  * success case.  Allocation numbers are local to the operation and build.
  * To trace a reported number, run the one test by naming its suite and
  * test on the command line and stop in it at that index.  Then break in
- * fail_allocation() when remaining is 1 and inspect the call stack to
- * find the allocation that failed.
+ * fail_allocation() in inject.c when remaining is 1 and inspect the call
+ * stack to find the allocation that failed.
  *
  * For required allocations, callers must observe failure through the API
  * without receiving an error about their input.  Tests of malformed input
  * also check that real diagnostics still reach the log handler.  Valgrind
  * checks what the return codes cannot tell us about partially built objects
  * and their cleanup.
- *
- * The linker redirects unresolved references in the linked objects from
- * foo to __wrap_foo.  A wrapper calls __real_foo to let a request through.
- * This covers calls from the static Raptor implementation, but cannot
- * intercept allocations internal to shared libraries such as libxml2.
- * Keep the wrapper lists in Makefile.am and CMakeLists.txt in sync.
  */
 
 #include "faults.h"
-
-#include <libxml/parser.h>
-
-
-int remaining;
-int injected;
-int logs;
-int located;
-size_t token_size;
-raptor_parser* abort_parser;
-int fail_resize;
-int fail_namespaces;
-int fail_format;
-int fail_context;
-int fail_text;
-int fail_chunk;
-int fail_entity;
-size_t fail_xml_least;
-size_t fail_xml_exact;
-int fail_prefs;
-char log_text[160];
-int late_logs;
-int writes_remaining;
-int grddl_setups;
-int grddl_teardowns;
-
-static int statement_failed; /* Saved by the void statement callbacks */
-
-
-xmlParserCtxtPtr __real_xmlCreatePushParserCtxt(xmlSAXHandlerPtr, void*,
-                                                const char*, int, const char*);
-xmlParserCtxtPtr __wrap_xmlCreatePushParserCtxt(xmlSAXHandlerPtr, void*,
-                                                const char*, int, const char*);
-xmlNodePtr __real_xmlNewText(const xmlChar*);
-xmlNodePtr __wrap_xmlNewText(const xmlChar*);
-int __real_xmlParseChunk(xmlParserCtxtPtr, const char*, int, int);
-int __wrap_xmlParseChunk(xmlParserCtxtPtr, const char*, int, int);
-int __real_xmlParseCtxtExternalEntity(xmlParserCtxtPtr, const xmlChar*,
-                                      const xmlChar*, xmlNodePtr*);
-int __wrap_xmlParseCtxtExternalEntity(xmlParserCtxtPtr, const xmlChar*,
-                                      const xmlChar*, xmlNodePtr*);
-unsigned char* __real_raptor_namespace_format_as_xml(const raptor_namespace*, size_t*);
-unsigned char* __wrap_raptor_namespace_format_as_xml(const raptor_namespace*, size_t*);
-
-xmlParserCtxtPtr
-__wrap_xmlCreatePushParserCtxt(xmlSAXHandlerPtr sax, void* data,
-                               const char* chunk, int size, const char* filename)
-{
-  if(fail_context) {
-    fail_context = 0;
-    injected = 1;
-    return NULL;
-  }
-  return __real_xmlCreatePushParserCtxt(sax, data, chunk, size, filename);
-}
-
-xmlNodePtr
-__wrap_xmlNewText(const xmlChar* content)
-{
-  if(fail_text) {
-    fail_text = 0;
-    injected = 1;
-    return NULL;
-  }
-  return __real_xmlNewText(content);
-}
-
-int
-__wrap_xmlParseChunk(xmlParserCtxtPtr context, const char* chunk, int size,
-                     int terminate)
-{
-  if(fail_chunk) {
-    fail_chunk = 0;
-    injected = 1;
-    return XML_ERR_NO_MEMORY;
-  }
-  return __real_xmlParseChunk(context, chunk, size, terminate);
-}
-
-int
-__wrap_xmlParseCtxtExternalEntity(xmlParserCtxtPtr context, const xmlChar* url,
-                                  const xmlChar* id, xmlNodePtr* list)
-{
-  if(fail_entity == 1) {
-    fail_entity = 0;
-    injected = 1;
-    if(list)
-      *list = NULL;
-    return XML_ERR_NO_MEMORY;
-  }
-  if(fail_entity) {
-    int rc;
-    fail_entity = 0;
-    fail_xml_exact = sizeof(xmlNode);
-    rc = __real_xmlParseCtxtExternalEntity(context, url, id, list);
-    fail_xml_exact = 0;
-    return rc;
-  }
-  return __real_xmlParseCtxtExternalEntity(context, url, id, list);
-}
-
-unsigned char*
-__wrap_raptor_namespace_format_as_xml(const raptor_namespace* ns, size_t* length)
-{
-  if(fail_format) {
-    fail_format = 0;
-    injected = 1;
-    return NULL;
-  }
-  return __real_raptor_namespace_format_as_xml(ns, length);
-}
-
-static int fail_allocation(void);
-void* __real_realloc(void*, size_t);
-void* __wrap_realloc(void*, size_t);
-
-#ifdef RAPTOR_PARSER_GRDDL
-int __real_raptor_init_parser_grddl_common(raptor_world*);
-int __wrap_raptor_init_parser_grddl_common(raptor_world*);
-void __real_raptor_terminate_parser_grddl_common(raptor_world*);
-void __wrap_raptor_terminate_parser_grddl_common(raptor_world*);
-
-int
-__wrap_raptor_init_parser_grddl_common(raptor_world* world)
-{
-  grddl_setups++;
-  return __real_raptor_init_parser_grddl_common(world);
-}
-
-void
-__wrap_raptor_terminate_parser_grddl_common(raptor_world* world)
-{
-  grddl_teardowns++;
-  __real_raptor_terminate_parser_grddl_common(world);
-}
-
-/* libxslt allocates these with its own allocator, out of reach of the
- * malloc() wrapper.  The type is opaque here to keep libxslt's headers
- * out of the tests. */
-void* __real_xsltNewSecurityPrefs(void);
-void* __wrap_xsltNewSecurityPrefs(void);
-
-void*
-__wrap_xsltNewSecurityPrefs(void)
-{
-  if(fail_prefs) {
-    fail_prefs = 0;
-    injected = 1;
-    return NULL;
-  }
-  return __real_xsltNewSecurityPrefs();
-}
-#endif
-
-void*
-__wrap_realloc(void* ptr, size_t size)
-{
-  if(fail_resize) {
-    fail_resize = 0;
-    injected = 1;
-    return NULL;
-  }
-  return fail_allocation() ? NULL : __real_realloc(ptr, size);
-}
-
-raptor_namespace_stack* __real_raptor_new_namespaces(raptor_world*, int);
-raptor_namespace_stack* __wrap_raptor_new_namespaces(raptor_world*, int);
-int __wrap_raptor_term_print_as_ntriples(const raptor_term*, FILE*);
-
-/* Debug term printing allocates a temporary stream unrelated to output. */
-int
-__wrap_raptor_term_print_as_ntriples(const raptor_term* term, FILE* stream)
-{
-  return 0;
-}
-
-raptor_namespace_stack*
-__wrap_raptor_new_namespaces(raptor_world* world, int defaults)
-{
-  if(fail_namespaces) {
-    fail_namespaces = 0;
-    injected = 1;
-    return NULL;
-  }
-  return __real_raptor_new_namespaces(world, defaults);
-}
-
-void* __real_malloc(size_t size);
-void* __real_calloc(size_t count, size_t size);
-unsigned char* __real_xmlStrdup(const unsigned char* value);
-void* __wrap_malloc(size_t size);
-void* __wrap_calloc(size_t count, size_t size);
-unsigned char* __wrap_xmlStrdup(const unsigned char* value);
-
-/* Decrement before testing so index 1 fails the first call.  Leaving the
- * counter at zero lets recovery and cleanup allocate normally. */
-static int
-fail_allocation(void)
-{
-  if(remaining && !--remaining) {
-    injected = 1;
-    return 1;
-  }
-  return 0;
-}
-
-void*
-__wrap_malloc(size_t size)
-{
-  if(token_size && size == token_size) {
-    token_size = 0;
-    injected = 1;
-    if(!abort_parser)
-      return NULL;
-    /* Stand in for an application that aborts the parse while the
-     * scanner is making a token, which it then completes */
-    raptor_parser_parse_abort(abort_parser);
-    abort_parser = NULL;
-  }
-  return fail_allocation() ? NULL : __real_malloc(size);
-}
-
-void*
-__wrap_calloc(size_t count, size_t size)
-{
-  return fail_allocation() ? NULL : __real_calloc(count, size);
-}
-
-unsigned char*
-__wrap_xmlStrdup(const unsigned char* value)
-{
-  return fail_allocation() ? NULL : __real_xmlStrdup(value);
-}
-
-static int
-fail_xml_allocation(size_t size)
-{
-  if(fail_xml_least && size >= fail_xml_least)
-    fail_xml_least = 0;
-  else if(fail_xml_exact && size == fail_xml_exact)
-    fail_xml_exact = 0;
-  else
-    return 0;
-  injected = 1;
-  return 1;
-}
-
-/* The allocator that libxml had before it was hooked.  The hooks fail
- * an allocation or pass it on to these, so a block is always made and
- * freed by the same allocator, whichever that is, hooked or not. */
-static xmlFreeFunc saved_free;
-static xmlMallocFunc saved_malloc;
-static xmlMallocFunc saved_atomic;
-static xmlReallocFunc saved_realloc;
-static xmlStrdupFunc saved_strdup;
-
-static void*
-xml_malloc(size_t size)
-{
-  return fail_xml_allocation(size) ? NULL : saved_malloc(size);
-}
-
-static void*
-xml_atomic(size_t size)
-{
-  return fail_xml_allocation(size) ? NULL : saved_atomic(size);
-}
-
-static void*
-xml_realloc(void* ptr, size_t size)
-{
-  return fail_xml_allocation(size) ? NULL : saved_realloc(ptr, size);
-}
-
-static char*
-xml_strdup(const char* string)
-{
-  return fail_xml_allocation(strlen(string) + 1) ? NULL : saved_strdup(string);
-}
-
-static void
-xml_free(void* ptr)
-{
-  saved_free(ptr);
-}
-
-int
-hook_xml_allocator(int on)
-{
-  int rc;
-
-  if(!on) {
-    if(!saved_malloc)
-      return 1;
-    rc = xmlGcMemSetup(saved_free, saved_malloc, saved_atomic, saved_realloc,
-                       saved_strdup);
-    saved_malloc = NULL;
-    return rc;
-  }
-  /* Hooked twice, the hooks would pass each allocation on to themselves */
-  if(saved_malloc)
-    return 1;
-  if(xmlGcMemGet(&saved_free, &saved_malloc, &saved_atomic, &saved_realloc,
-                 &saved_strdup)) {
-    saved_malloc = NULL;
-    return 1;
-  }
-  rc = xmlGcMemSetup(xml_free, xml_malloc, xml_atomic, xml_realloc,
-                     xml_strdup);
-  if(rc)
-    saved_malloc = NULL;
-  return rc;
-}
-
-static void reset_faults(void);
-
-/* Whether the allocations that libxml makes for itself reach the
- * wrappers.  They do when libxml is linked into the program as an
- * archive, since the linker then redirects its calls along with those
- * of the library.  A sweep would fail allocations inside libxml and
- * take what libxml reports about them for a fault of the library. */
-static int
-wrappers_reach_libxml(void)
-{
-  void* block;
-  int reached;
-
-  reset_faults();
-  remaining = 1;
-  block = xmlMalloc(1);
-  reached = injected;
-  if(block)
-    xmlFree(block);
-  reset_faults();
-  return reached;
-}
-
-static void
-reset_faults(void)
-{
-  remaining = injected = logs = located = 0;
-  token_size = 0;
-  fail_resize = fail_namespaces = fail_format = fail_context = 0;
-  fail_text = fail_chunk = fail_entity = 0;
-  fail_xml_least = fail_xml_exact = 0;
-  log_text[0] = '\0';
-  late_logs = 0;
-  writes_remaining = 0;
-  statement_failed = 0;
-}
 
 
 void
@@ -527,6 +172,8 @@ new_test_statement(raptor_world* world)
     raptor_new_term_from_literal(world, (const unsigned char*)"xyz", NULL,
                                  (const unsigned char*)"en"), NULL);
 }
+
+static int statement_failed; /* Saved by the void statement callbacks */
 
 /* Feed parsed triples directly into the serializer.  The parser cannot
  * return a callback error, so add_graph() checks it after parsing. */
@@ -796,10 +443,10 @@ check_writer_parser(raptor_world* world, const char* name, const unsigned char* 
     rc = raptor_parser_parse_start(parser, base);
     remaining = 0;
     if(!rc) {
-      fail_namespaces = mode == 1;
-      fail_format = mode == 2;
+      armed.namespaces = mode == 1;
+      armed.format = mode == 2;
       rc = raptor_parser_parse_chunk(parser, doc, strlen((const char*)doc), 1);
-      fail_namespaces = fail_format = 0;
+      armed.namespaces = armed.format = 0;
     }
     raptor_free_parser(parser);
     if(logs || !!rc != injected || injected != (mode != 3)) {
@@ -1335,9 +982,9 @@ check_serializer_reuse(raptor_world* world, const char* name,
     if(!failed && mode == 3 && is_rdfxml) {
       /* fails while formatting a namespace for its header, which
        * leaves the root element unwritten */
-      fail_format = 1;
+      armed.format = 1;
       failed = !add_graph(world, ser, base, first) || !injected || logs;
-      fail_format = 0;
+      armed.format = 0;
     } else if(!failed && mode)
       failed = add_graph(world, ser, base, first);
     if(!failed && mode == 1)
@@ -1350,9 +997,9 @@ check_serializer_reuse(raptor_world* world, const char* name,
         failed = !raptor_serializer_flush(ser);
         remaining = 0;
       } else {
-        fail_format = 1;
+        armed.format = 1;
         failed = !raptor_serializer_serialize_end(ser);
-        fail_format = 0;
+        armed.format = 0;
       }
       failed = failed || !injected || logs;
     }

@@ -50,9 +50,9 @@ test_alignment(raptor_world* world)
     memset(block, 0x5a, 24);
     /* A failed resize must keep the original block usable and owned */
     injected = 0;
-    fail_resize = 1;
+    armed.resize = 1;
     grown = turtle_lexer_realloc(block, 1024 * 1024, scanner);
-    fail_resize = 0;
+    armed.resize = 0;
     if(grown)
       /* The resize was not failed, and the block may have moved */
       block = grown;

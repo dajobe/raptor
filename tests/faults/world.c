@@ -50,10 +50,10 @@ open_with_fault(int index, int parsers, int serializers)
   logs = injected = 0;
   grddl_setups = grddl_teardowns = 0;
   remaining = index;
-  fail_prefs = !index;
+  armed.prefs = !index;
   rc = raptor_world_open(world);
   remaining = 0;
-  fail_prefs = 0;
+  armed.prefs = 0;
   reached = injected;
   if((!!rc != reached) || raptor_world_open(world) || logs ||
      raptor_world_get_parsers_count(world) != parsers ||

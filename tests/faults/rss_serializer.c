@@ -296,9 +296,9 @@ test_writer(raptor_world* world)
      !add_graph(world, ser, base, (const unsigned char*)
        "<feed> a <http://purl.org/rss/1.0/channel> ; "
        "<http://purl.org/rss/1.0/title> \"Feed\" .")) {
-    fail_format = 1;
+    armed.format = 1;
     failed = !raptor_serializer_serialize_end(ser) || !injected || logs;
-    fail_format = 0;
+    armed.format = 0;
   }
   if(ser)
     raptor_free_serializer(ser);
