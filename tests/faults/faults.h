@@ -166,7 +166,9 @@ int check_serializer_reuse(raptor_world* world, const char* name,
                            const unsigned char* second);
 
 
-/* The tests of each part of the library, one file each */
+/* The tests of each part of the library, one file each.  A file whose
+ * tests need a parser or a serializer that the build does not have
+ * gives a table with no tests in it: the condition is at its top. */
 extern const fault_test tests_world[];
 extern const fault_test tests_iostream[];
 extern const fault_test tests_serializer[];

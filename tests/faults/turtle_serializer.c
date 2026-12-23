@@ -22,6 +22,11 @@
 
 #include "faults.h"
 
+/* These tests need the Turtle serializer and the Turtle parser that
+ * loads their graph.  A build without one of them has the empty table
+ * at the end of this file. */
+#if defined(RAPTOR_SERIALIZER_TURTLE) && defined(RAPTOR_PARSER_TURTLE)
+
 /* Internal entry points of the statically linked library */
 typedef struct raptor_turtle_writer_s raptor_turtle_writer;
 raptor_turtle_writer* raptor_new_turtle_writer(raptor_world*, raptor_uri*, int,
@@ -456,3 +461,10 @@ const fault_test tests_turtle_serializer[] = {
   { "term-write", test_term_write },
   TEST_END
 };
+
+#else
+
+/* A build without one of those formats has none of these tests */
+const fault_test tests_turtle_serializer[] = { TEST_END };
+
+#endif

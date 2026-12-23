@@ -22,6 +22,14 @@
 
 #include "faults.h"
 
+/* These tests need both RDF/XML serializers, the Turtle parser that
+ * loads their graph and the RDF/XML parser that reads their output
+ * back.  A build without one of them has the empty table at the end of
+ * this file. */
+#if defined(RAPTOR_SERIALIZER_RDFXML) && \
+    defined(RAPTOR_SERIALIZER_RDFXML_ABBREV) && \
+    defined(RAPTOR_PARSER_TURTLE) && defined(RAPTOR_PARSER_RDFXML)
+
 
 static int
 test_sweep(raptor_world* world)
@@ -228,3 +236,10 @@ const fault_test tests_rdfxml_serializer[] = {
   { "abbrev-reuse", test_abbrev_reuse },
   TEST_END
 };
+
+#else
+
+/* A build without one of those formats has none of these tests */
+const fault_test tests_rdfxml_serializer[] = { TEST_END };
+
+#endif

@@ -22,6 +22,10 @@
 
 #include "faults.h"
 
+/* These tests need the RSS and Atom parser.  A build without it has
+ * the empty table at the end of this file. */
+#ifdef RAPTOR_PARSER_RSS
+
 
 static int
 test_rss1(raptor_world* world)
@@ -644,3 +648,10 @@ const fault_test tests_rss[] = {
   { "constructor", test_constructor },
   TEST_END
 };
+
+#else
+
+/* A build without the RSS and Atom parser has none of these tests */
+const fault_test tests_rss[] = { TEST_END };
+
+#endif

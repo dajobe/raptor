@@ -22,6 +22,10 @@
 
 #include "faults.h"
 
+/* These tests need the RDF/XML parser.  A build without it has the
+ * empty table at the end of this file. */
+#ifdef RAPTOR_PARSER_RDFXML
+
 
 /* The values outside ASCII are there for the check that they are in
  * Unicode Normal Form C, which needs working memory in some builds. */
@@ -523,3 +527,10 @@ const fault_test tests_rdfxml[] = {
   { "graph-marks", test_graph_marks },
   TEST_END
 };
+
+#else
+
+/* A build without the RDF/XML parser has none of these tests */
+const fault_test tests_rdfxml[] = { TEST_END };
+
+#endif

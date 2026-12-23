@@ -57,10 +57,14 @@ static int
 test_start(raptor_world* world)
 {
   char filename[40];
-  raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/s");
-  int failed = !base;
+  raptor_uri* base;
+  int failed;
   int mode;
 
+  if(!raptor_world_is_serializer_name(world, "turtle"))
+    return 0;
+  base = raptor_new_uri(world, (const unsigned char*)"http://example.org/s");
+  failed = !base;
   if(reserve_file(filename)) {
     if(base)
       raptor_free_uri(base);
@@ -268,11 +272,16 @@ test_block_stream(raptor_world* world)
   static const raptor_iostream_handler handler = {
     2, NULL, NULL, NULL, fail_write_bytes, NULL, NULL, NULL
   };
-  raptor_statement* statement = new_test_statement(world);
-  raptor_serializer* ser = raptor_new_serializer(world, "rdfxml");
-  raptor_iostream* io = raptor_new_iostream_from_handler(world, NULL, &handler);
+  raptor_statement* statement;
+  raptor_serializer* ser;
+  raptor_iostream* io;
   int failed = 1;
 
+  if(!raptor_world_is_serializer_name(world, "rdfxml"))
+    return 0;
+  statement = new_test_statement(world);
+  ser = raptor_new_serializer(world, "rdfxml");
+  io = raptor_new_iostream_from_handler(world, NULL, &handler);
   logs = injected = 0;
   if(statement && ser && io) {
     /* Where the loss is first noticed depends on what the start writes */

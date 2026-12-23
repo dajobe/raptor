@@ -22,6 +22,10 @@
 
 #include "faults.h"
 
+/* These tests need the Turtle parser.  A build without it has the
+ * empty table at the end of this file. */
+#ifdef RAPTOR_PARSER_TURTLE
+
 
 /* The prefixes of one document are not declared in the next.  A parser
  * that is started again must reject a name that only the document
@@ -689,3 +693,10 @@ const fault_test tests_turtle[] = {
   { "sweep", test_sweep },
   TEST_END
 };
+
+#else
+
+/* A build without the Turtle parser has none of these tests */
+const fault_test tests_turtle[] = { TEST_END };
+
+#endif

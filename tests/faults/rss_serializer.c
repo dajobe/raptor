@@ -22,6 +22,15 @@
 
 #include "faults.h"
 
+/* These tests need the RSS 1.0 and Atom serializers, the Turtle parser
+ * that loads their graph, and the RDF/XML and the RSS and Atom parsers
+ * that read their output back.  A build without one of them has the
+ * empty table at the end of this file. */
+#if defined(RAPTOR_SERIALIZER_RSS_1_0) && \
+    defined(RAPTOR_SERIALIZER_ATOM) && \
+    defined(RAPTOR_PARSER_TURTLE) && defined(RAPTOR_PARSER_RDFXML) && \
+    defined(RAPTOR_PARSER_RSS)
+
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
@@ -478,3 +487,10 @@ const fault_test tests_rss_serializer[] = {
   { "atom-reuse", test_atom_reuse },
   TEST_END
 };
+
+#else
+
+/* A build without one of those formats has none of these tests */
+const fault_test tests_rss_serializer[] = { TEST_END };
+
+#endif

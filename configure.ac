@@ -1108,12 +1108,11 @@ for raptor_arg in $CC $CPPFLAGS $CFLAGS; do
   esac
 done
 dnl Memory signing changes the allocation sizes that the test targets and
-dnl is not covered by it.
+dnl is not covered by it.  The test wraps functions of libxml.  Its files
+dnl leave out the tests of a parser or a serializer that is not built.
 AM_CONDITIONAL(RAPTOR_FAULTS_TEST,
   test "x$raptor_cv_ld_wrap" = xyes && test "x$need_libxml" = x1 &&
-  test "x$with_memory_signing" != xyes && test "x$raptor_lto" = xno &&
-  test "x$rdfxml_parser$turtle_parser$rss_parser" = xyesyesyes &&
-  test "x$rdfxml_serializer$rdfxml_abbrev_serializer$turtle_serializer$rss_1_0_serializer$atom_serializer" = xyesyesyesyesyes)
+  test "x$with_memory_signing" != xyes && test "x$raptor_lto" = xno)
 
 AM_CONDITIONAL(RAPTOR_RSS_COMMON, test $rss_1_0_serializer = yes -o $rss_parser = yes)
 

@@ -37,13 +37,18 @@
  * To add a test, write a function that takes the world and returns
  * non-zero on failure, and add it to the table at the end of its file.
  * To add a file, also declare its table in faults.h, list it in suites[]
- * below and add the file to Makefile.am and CMakeLists.txt.
+ * below and add the file to Makefile.am and CMakeLists.txt.  If its tests
+ * need a parser or a serializer that a build can be without, give it the
+ * condition and the empty table that rdfxml.c has.
  *
- * Run from a configured build tree with libxml2, the RDF/XML, Turtle and
- * RSS parsers, and the RDF/XML, abbreviated RDF/XML, Turtle, RSS 1.0 and
- * Atom serializers.  The linker must support GNU ld's --wrap option.
- * Builds with memory signing are not covered: the Autotools build leaves
- * the test out of them.
+ * Run from a configured build tree with libxml2.  The linker must support
+ * GNU ld's --wrap option.  Builds with memory signing are not covered: the
+ * Autotools build leaves the test out of them.
+ *
+ * A build has the tests of the formats that it has.  The program names
+ * each suite that it leaves out, and what a suite needs is at the top of
+ * its file.  A test that needs one more format than the rest of its suite
+ * asks the world for it and passes without it.
  *
  *   make -C tests/faults raptor_faults_test
  *   tests/faults/raptor_faults_test [SUITE [TEST]]
@@ -113,6 +118,7 @@ main(int argc, char* argv[])
   raptor_world* world = NULL;
   int total = 0;
   int failures = 0;
+  int left_out = 0;
   int i;
 
   program = program ? program + 1 : argv[0];
@@ -135,6 +141,12 @@ main(int argc, char* argv[])
 
     if(suite_name && strcmp(suite_name, suites[i].name))
       continue;
+    if(!suites[i].tests->name) {
+      fprintf(stderr, "%s: The %s tests are left out of this build\n",
+              program, suites[i].name);
+      left_out++;
+      continue;
+    }
     for(test = suites[i].tests; test->name; test++) {
       int failed;
 
@@ -167,6 +179,9 @@ main(int argc, char* argv[])
   if(world)
     raptor_free_world(world);
 
+  /* As for a test that was not run */
+  if(suite_name && !total && left_out)
+    return 77;
   if(suite_name && !total) {
     fprintf(stderr, "%s: No test is named %s%s%s\n", program, suite_name,
             test_name ? " " : "", test_name ? test_name : "");

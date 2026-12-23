@@ -6,10 +6,11 @@
 # The tests inject faults through a linker with GNU --wrap
 # support.  Each part of the library has its tests in a file of its own.
 # Keep the wrapped functions in sync with Makefile.am.
-IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
-   AND RAPTOR_PARSER_TURTLE AND RAPTOR_PARSER_RSS
-   AND RAPTOR_SERIALIZER_RDFXML AND RAPTOR_SERIALIZER_RDFXML_ABBREV
-   AND RAPTOR_SERIALIZER_TURTLE AND RAPTOR_SERIALIZER_RSS_1_0 AND RAPTOR_SERIALIZER_ATOM)
+#
+# The program wraps functions of libxml.  Every file is built whatever
+# parsers and serializers there are: a file leaves out the tests of what
+# the build does not have.
+IF(RAPTOR_XML STREQUAL "libxml")
 	INCLUDE(CheckCSourceCompiles)
 	INCLUDE(CMakePushCheckState)
 	CMAKE_PUSH_CHECK_STATE(RESET)

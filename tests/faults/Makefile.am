@@ -43,6 +43,9 @@ EXTRA_DIST=CMakeLists.txt
 # The tests inject faults through a linker with GNU --wrap support.  Each
 # part of the library has its tests in a file of its own.
 # Keep the wrapped functions in sync with CMakeLists.txt.
+#
+# Every file is built whatever parsers and serializers there are: a file
+# leaves out the tests of what the build does not have.
 raptor_faults_test_SOURCES=main.c faults.h
 raptor_faults_test_SOURCES+=inject.c support.c
 raptor_faults_test_SOURCES+=parser_sweeps.c serializer_sweeps.c

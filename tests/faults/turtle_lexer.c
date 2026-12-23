@@ -22,6 +22,11 @@
 
 #include "faults.h"
 
+/* These tests need the scanner, which the library has for the Turtle
+ * and the TriG parsers.  A build without both has the empty table at
+ * the end of this file. */
+#if defined(RAPTOR_PARSER_TURTLE) || defined(RAPTOR_PARSER_TRIG)
+
 /* Internal entry points of the statically linked library */
 void* turtle_lexer_alloc(size_t, void*);
 void* turtle_lexer_realloc(void*, size_t, void*);
@@ -91,3 +96,10 @@ const fault_test tests_turtle_lexer[] = {
   { "init-extra", test_init_extra },
   TEST_END
 };
+
+#else
+
+/* A build without the Turtle and the TriG parsers has none of these tests */
+const fault_test tests_turtle_lexer[] = { TEST_END };
+
+#endif
