@@ -106,7 +106,7 @@ void reset_faults(void);
 int wrappers_reach_libxml(void);
 
 
-/* Handlers and input, in main.c */
+/* Handlers and input, in support.c */
 void count_logs(void* data, raptor_log_message* message);
 
 /* The start of the text of the last error that count_logs() saw, and
@@ -126,6 +126,8 @@ extern const unsigned char turtle_doc[];
 raptor_statement* new_test_statement(raptor_world* world);
 int add_graph(raptor_world* world, raptor_serializer* ser, raptor_uri* base,
               const unsigned char* doc);
+raptor_sequence* load_graph(raptor_world* world, raptor_uri* base,
+                            const unsigned char* doc);
 
 
 /* What a caller of sweep_parser() wants beyond the return codes.  The
@@ -147,7 +149,8 @@ enum operation {
   TURTLE_END, TURTLE_COLLECTION
 };
 
-/* Checks shared by the tests of more than one format, in main.c */
+/* Checks shared by the tests of more than one format, in
+ * parser_sweeps.c and serializer_sweeps.c */
 int sweep_parser(raptor_world* world, const char* name,
                  const unsigned char* doc, const parser_sweep* extra);
 int check_writer_parser(raptor_world* world, const char* name,

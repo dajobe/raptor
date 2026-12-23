@@ -66,6 +66,9 @@ IF(RAPTOR_XML STREQUAL "libxml" AND RAPTOR_PARSER_RDFXML
 		ADD_EXECUTABLE(raptor_faults_test
 			main.c
 			inject.c
+			support.c
+			parser_sweeps.c
+			serializer_sweeps.c
 			world.c
 			iostream.c
 			serializer.c

@@ -44,7 +44,8 @@ EXTRA_DIST=CMakeLists.txt
 # part of the library has its tests in a file of its own.
 # Keep the wrapped functions in sync with CMakeLists.txt.
 raptor_faults_test_SOURCES=main.c faults.h
-raptor_faults_test_SOURCES+=inject.c
+raptor_faults_test_SOURCES+=inject.c support.c
+raptor_faults_test_SOURCES+=parser_sweeps.c serializer_sweeps.c
 raptor_faults_test_SOURCES+=world.c
 raptor_faults_test_SOURCES+=iostream.c
 raptor_faults_test_SOURCES+=serializer.c
