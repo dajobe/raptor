@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_sax2.c - Issue 142 tests of the SAX2 layer over libxml2
+ * sax2.c - Fault injection tests of the SAX2 layer over libxml2
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 /* Fail each allocation made while reading a small document in turn.  With
@@ -374,18 +374,18 @@ test_entity_policy(raptor_world* world)
 {
   static const unsigned char absolute[] =
     "<!DOCTYPE a [<!ENTITY ext SYSTEM "
-    "'file://localhost/nonexistent/raptor-issue142/ext.xml'>]><a>&ext;</a>";
+    "'file://localhost/nonexistent/raptor-faults/ext.xml'>]><a>&ext;</a>";
   static const unsigned char relative[] =
     "<!DOCTYPE a [<!ENTITY ext SYSTEM "
-    "'raptor-issue142-absent.xml'>]><a>&ext;</a>";
+    "'raptor-faults-absent.xml'>]><a>&ext;</a>";
   raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/s");
-  unsigned char* absent = raptor_uri_filename_to_uri_string("raptor-issue142-absent.xml");
+  unsigned char* absent = raptor_uri_filename_to_uri_string("raptor-faults-absent.xml");
   int failed = !base || !absent;
 
   raptor_world_set_log_handler(world, NULL, count_all_logs);
   if(!failed)
     failed = sweep_entity_policy(world, absolute, base,
-                                 "file:///nonexistent/raptor-issue142/ext.xml");
+                                 "file:///nonexistent/raptor-faults/ext.xml");
   if(!failed)
     failed = sweep_entity_policy(world, relative, NULL, (const char*)absent);
   raptor_world_set_log_handler(world, NULL, count_logs);
@@ -407,7 +407,7 @@ test_entity_replacement(raptor_world* world)
 {
   static const unsigned char start[] =
     "<!DOCTYPE a [<!ENTITY ext SYSTEM "
-    "'file:///nonexistent/raptor-issue142/ext.xml'>]><a>";
+    "'file:///nonexistent/raptor-faults/ext.xml'>]><a>";
   static const unsigned char rest[] = "&ext;</a>";
   raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/s");
   raptor_locator locator = { 0 };
@@ -423,7 +423,7 @@ test_entity_replacement(raptor_world* world)
     raptor_free_uri(base);
     return 1;
   }
-  filter.expected = "file:///nonexistent/raptor-issue142/ext.xml";
+  filter.expected = "file:///nonexistent/raptor-faults/ext.xml";
   filter.refuse = 1;
   raptor_world_set_log_handler(world, NULL, count_all_logs);
   raptor_sax2_set_option(sax, RAPTOR_OPTION_LOAD_EXTERNAL_ENTITIES, NULL, 1);
@@ -460,7 +460,7 @@ static int
 test_entity_memory(raptor_world* world)
 {
   static const unsigned char doc[] =
-    "<!DOCTYPE a [<!ENTITY ext SYSTEM 'raptor-issue142-no-such-entity.xml'>]>"
+    "<!DOCTYPE a [<!ENTITY ext SYSTEM 'raptor-faults-no-such-entity.xml'>]>"
     "<a>&ext;</a>";
   raptor_locator locator = { 0 };
   raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
@@ -665,11 +665,11 @@ write_entity_file(char* name)
   int n;
   for(n = 0; n < 100; n++) {
     FILE* fh;
-    sprintf(name, "raptor_issue142%%20entity.%d.tmp", n);
+    sprintf(name, "raptor_faults%%20entity.%d.tmp", n);
     /* asked the way the parser asks, and without opening anything */
     if(raptor_uri_filename_exists((const unsigned char*)name) > 0)
       continue;
-    sprintf(name, "raptor_issue142 entity.%d.tmp", n);
+    sprintf(name, "raptor_faults entity.%d.tmp", n);
     fh = fopen(name, "wx");
     if(fh) {
       int failed = fputs("loaded", fh) < 0;
@@ -761,7 +761,7 @@ test_entity_load(raptor_world* world)
 }
 
 
-const issue142_test tests_sax2[] = {
+const fault_test tests_sax2[] = {
   { "document", test_document },
   { "streaming", test_streaming },
   { "truncated", test_truncated },

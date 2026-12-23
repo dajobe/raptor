@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_turtle_serializer.c - Issue 142 tests of the Turtle serializer
+ * turtle_serializer.c - Fault injection tests of the Turtle serializer
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 /* Internal entry points of the statically linked library */
 typedef struct raptor_turtle_writer_s raptor_turtle_writer;
@@ -441,7 +441,7 @@ test_term_write(raptor_world* world)
 }
 
 
-const issue142_test tests_turtle_serializer[] = {
+const fault_test tests_turtle_serializer[] = {
   { "sweep", test_sweep },
   { "namespaces", test_namespaces },
   { "statement", test_statement },

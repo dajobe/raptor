@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_iostream.c - Issue 142 tests of streams
+ * iostream.c - Fault injection tests of streams
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 /* Internal entry point of the statically linked library */
 int raptor_iostream_failed(raptor_iostream*);
@@ -281,7 +281,7 @@ test_block_count(raptor_world* world)
 }
 
 
-const issue142_test tests_iostream[] = {
+const fault_test tests_iostream[] = {
   { "string-output", test_string_output },
   { "string-lost", test_string_lost },
   { "stringbuffer", test_stringbuffer },

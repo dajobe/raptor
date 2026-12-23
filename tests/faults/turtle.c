@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_turtle.c - Issue 142 tests of the Turtle parser
+ * turtle.c - Fault injection tests of the Turtle parser
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 /* The prefixes of one document are not declared in the next.  A parser
@@ -674,7 +674,7 @@ test_sweep(raptor_world* world)
 }
 
 
-const issue142_test tests_turtle[] = {
+const fault_test tests_turtle[] = {
   { "reuse", test_reuse },
   { "token", test_token },
   { "prefix", test_prefix },

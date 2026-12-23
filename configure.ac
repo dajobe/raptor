@@ -1109,7 +1109,7 @@ for raptor_arg in $CC $CPPFLAGS $CFLAGS; do
 done
 dnl Memory signing changes the allocation sizes that the test targets and
 dnl is not covered by it.
-AM_CONDITIONAL(RAPTOR_ISSUE142_TEST,
+AM_CONDITIONAL(RAPTOR_FAULTS_TEST,
   test "x$raptor_cv_ld_wrap" = xyes && test "x$need_libxml" = x1 &&
   test "x$with_memory_signing" != xyes && test "x$raptor_lto" = xno &&
   test "x$rdfxml_parser$turtle_parser$rss_parser" = xyesyesyes &&
@@ -1431,6 +1431,7 @@ tests/turtle-2013/Makefile
 tests/trig/Makefile
 tests/trig-2013/Makefile
 tests/bugs/Makefile
+tests/faults/Makefile
 utils/Makefile
 librdfa/Makefile
 raptor2.pc])

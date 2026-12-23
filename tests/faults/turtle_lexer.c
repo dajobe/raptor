@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_turtle_lexer.c - Issue 142 tests of the Turtle scanner's memory
+ * turtle_lexer.c - Fault injection tests of the Turtle scanner's memory
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 /* Internal entry points of the statically linked library */
 void* turtle_lexer_alloc(size_t, void*);
@@ -86,7 +86,7 @@ test_init_extra(raptor_world* world)
 }
 
 
-const issue142_test tests_turtle_lexer[] = {
+const fault_test tests_turtle_lexer[] = {
   { "alignment", test_alignment },
   { "init-extra", test_init_extra },
   TEST_END

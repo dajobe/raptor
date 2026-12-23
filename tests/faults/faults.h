@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142.h - Shared declarations of the tests for GitHub issue 142
+ * faults.h - Shared declarations of the fault injection tests
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,8 +20,8 @@
  *
  */
 
-#ifndef ISSUE142_H
-#define ISSUE142_H
+#ifndef FAULTS_H
+#define FAULTS_H
 
 #ifdef HAVE_CONFIG_H
 #include <raptor_config.h>
@@ -36,16 +36,16 @@
 
 /* A test returns non-zero when it fails.  It is given a world that is
  * open and whose log handler is count_logs(), or NULL if its suite is
- * listed in issue142.c as making worlds of its own. */
+ * listed in main.c as making worlds of its own. */
 typedef struct {
   const char* name;
   int (*run)(raptor_world* world);
-} issue142_test;
+} fault_test;
 
 #define TEST_END { NULL, NULL }
 
 
-/* Fault injection, in issue142.c.  The wrapped functions have no test
+/* Fault injection, in main.c.  The wrapped functions have no test
  * context argument, so the state is global: run one case at a time, reset
  * its observations and disarm injection before unrelated cleanup. */
 extern int remaining;        /* Countdown to the next failure, zero disables it */
@@ -130,7 +130,7 @@ enum operation {
   TURTLE_END, TURTLE_COLLECTION
 };
 
-/* Checks shared by the tests of more than one format, in issue142.c */
+/* Checks shared by the tests of more than one format, in main.c */
 int sweep_parser(raptor_world* world, const char* name,
                  const unsigned char* doc, const parser_sweep* extra);
 int check_writer_parser(raptor_world* world, const char* name,
@@ -147,16 +147,16 @@ int check_serializer_reuse(raptor_world* world, const char* name,
 
 
 /* The tests of each part of the library, one file each */
-extern const issue142_test tests_world[];
-extern const issue142_test tests_iostream[];
-extern const issue142_test tests_serializer[];
-extern const issue142_test tests_rdfxml_serializer[];
-extern const issue142_test tests_sax2[];
-extern const issue142_test tests_rdfxml[];
-extern const issue142_test tests_rss[];
-extern const issue142_test tests_rss_serializer[];
-extern const issue142_test tests_turtle[];
-extern const issue142_test tests_turtle_lexer[];
-extern const issue142_test tests_turtle_serializer[];
+extern const fault_test tests_world[];
+extern const fault_test tests_iostream[];
+extern const fault_test tests_serializer[];
+extern const fault_test tests_rdfxml_serializer[];
+extern const fault_test tests_sax2[];
+extern const fault_test tests_rdfxml[];
+extern const fault_test tests_rss[];
+extern const fault_test tests_rss_serializer[];
+extern const fault_test tests_turtle[];
+extern const fault_test tests_turtle_lexer[];
+extern const fault_test tests_turtle_serializer[];
 
 #endif

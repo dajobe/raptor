@@ -1,0 +1,7 @@
+*.o
+.deps
+.libs
+TAGS
+raptor_*_test
+raptor_*_test.exe
+raptor_*_test.trs

@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_rss.c - Issue 142 tests of the RSS and Atom parser
+ * rss.c - Fault injection tests of the RSS and Atom parser
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 static int
@@ -388,7 +388,7 @@ static int
 test_entity_memory(raptor_world* world)
 {
   static const unsigned char doc[] =
-    "<!DOCTYPE rss [<!ENTITY ext SYSTEM 'raptor-issue142-no-such-entity.xml'>]>"
+    "<!DOCTYPE rss [<!ENTITY ext SYSTEM 'raptor-faults-no-such-entity.xml'>]>"
     "<rss version=\"2.0\"><channel><title>&ext;</title>"
     "<link>http://example.org/</link></channel></rss>";
   raptor_uri* base = raptor_new_uri(world, (const unsigned char*)"http://example.org/");
@@ -628,7 +628,7 @@ test_constructor(raptor_world* world)
 }
 
 
-const issue142_test tests_rss[] = {
+const fault_test tests_rss[] = {
   { "rss1", test_rss1 },
   { "rss2", test_rss2 },
   { "atom", test_atom },

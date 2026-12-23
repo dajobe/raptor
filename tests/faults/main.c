@@ -1,7 +1,7 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142.c - Raptor tests for GitHub issue 142
- * Allocation and output failures are not reported to the caller
+ * main.c - Raptor fault injection tests
+ * Allocation and output failures must be reported to the caller
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -22,15 +22,16 @@
  */
 
 /*
- * Regression tests for https://github.com/dajobe/raptor/issues/142
+ * These tests began as the regression tests for
+ * https://github.com/dajobe/raptor/issues/142
  *
  * This file holds the fault injection, the checks that several formats
  * share and the runner.  The tests of each part of the library are in a
- * file of their own, issue142_<part>.c, which exports a table of them.
+ * file of their own, <part>.c, which exports a table of them.
  *
  * To add a test, write a function that takes the world and returns
  * non-zero on failure, and add it to the table at the end of its file.
- * To add a file, also declare its table in issue142.h, list it in suites[]
+ * To add a file, also declare its table in faults.h, list it in suites[]
  * below and add the file to Makefile.am and CMakeLists.txt.
  *
  * Run from a configured build tree with libxml2, the RDF/XML, Turtle and
@@ -39,15 +40,15 @@
  * Builds with memory signing are not covered: the Autotools build leaves
  * the test out of them.
  *
- *   make -C tests/bugs raptor_issue142_test
- *   tests/bugs/raptor_issue142_test [SUITE [TEST]]
+ *   make -C tests/faults raptor_faults_test
+ *   tests/faults/raptor_faults_test [SUITE [TEST]]
  *   valgrind --leak-check=full --error-exitcode=1 \
- *     tests/bugs/raptor_issue142_test
+ *     tests/faults/raptor_faults_test
  *
  * For CMake, build and run the test from the build directory.
  *
- *   cmake --build . --target raptor_issue142_test
- *   ctest -R '^bugs.issue142$' --output-on-failure
+ *   cmake --build . --target raptor_faults_test
+ *   ctest -R '^faults$' --output-on-failure
  *
  * Valgrind only reports a leak-free run when the library is compiled with
  * -DLEXER_ALLOC_TRACKING.  Without it the Turtle sweeps leak the blocks
@@ -78,7 +79,7 @@
  * Keep the wrapper lists in Makefile.am and CMakeLists.txt in sync.
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 #include <libxml/parser.h>
 
@@ -1387,7 +1388,7 @@ check_serializer_reuse(raptor_world* world, const char* name,
  * cannot run while the shared one is open: they are given none. */
 static const struct {
   const char* name;
-  const issue142_test* tests;
+  const fault_test* tests;
   int own_world;
 } suites[] = {
   { "world", tests_world, 1 },
@@ -1432,7 +1433,7 @@ main(int argc, char* argv[])
   }
 
   for(i = 0; suites[i].name; i++) {
-    const issue142_test* test;
+    const fault_test* test;
 
     if(suite_name && strcmp(suite_name, suites[i].name))
       continue;

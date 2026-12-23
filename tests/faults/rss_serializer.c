@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_rss_serializer.c - Issue 142 tests of the RSS 1.0 and Atom serializers
+ * rss_serializer.c - Fault injection tests of the RSS 1.0 and Atom serializers
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 #include <libxml/parser.h>
 #include <libxml/tree.h>
@@ -461,7 +461,7 @@ test_atom_reuse(raptor_world* world)
 }
 
 
-const issue142_test tests_rss_serializer[] = {
+const fault_test tests_rss_serializer[] = {
   { "rss", test_rss },
   { "rss-triples", test_rss_triples },
   { "atom", test_atom },

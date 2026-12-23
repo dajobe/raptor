@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_rdfxml.c - Issue 142 tests of the RDF/XML parser
+ * rdfxml.c - Fault injection tests of the RDF/XML parser
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 /* The values outside ASCII are there for the check that they are in
@@ -508,7 +508,7 @@ test_graph_marks(raptor_world* world)
 }
 
 
-const issue142_test tests_rdfxml[] = {
+const fault_test tests_rdfxml[] = {
   { "sweep", test_sweep },
   { "bagid", test_bagid },
   { "bad-bagid", test_bad_bagid },

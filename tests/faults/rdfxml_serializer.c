@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_rdfxml_serializer.c - Issue 142 tests of the RDF/XML serializers
+ * rdfxml_serializer.c - Fault injection tests of the RDF/XML serializers
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 static int
@@ -215,7 +215,7 @@ test_writer_stream(raptor_world* world)
 }
 
 
-const issue142_test tests_rdfxml_serializer[] = {
+const fault_test tests_rdfxml_serializer[] = {
   { "sweep", test_sweep },
   { "namespaces", test_namespaces },
   { "abbrev-namespaces", test_abbrev_namespaces },

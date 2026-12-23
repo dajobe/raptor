@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_serializer.c - Issue 142 tests of the serializer lifecycle
+ * serializer.c - Fault injection tests of the serializer lifecycle
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 /* Reserve a file in the current directory for a test that serializes to
@@ -34,7 +34,7 @@ reserve_file(char* name)
   int n;
   for(n = 0; n < 100; n++) {
     FILE* fh;
-    sprintf(name, "raptor_issue142_test.%d.tmp", n);
+    sprintf(name, "raptor_faults_test.%d.tmp", n);
     fh = fopen(name, "wx");
     if(fh) {
       fclose(fh);
@@ -484,7 +484,7 @@ test_json_relative(raptor_world* world)
 }
 
 
-const issue142_test tests_serializer[] = {
+const fault_test tests_serializer[] = {
   { "start", test_start },
   { "abandon", test_abandon },
   { "own-stream", test_own_stream },

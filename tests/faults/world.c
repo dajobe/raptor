@@ -1,6 +1,6 @@
 /* -*- Mode: c; c-basic-offset: 2 -*-
  *
- * issue142_world.c - Issue 142 tests of world initialization
+ * world.c - Fault injection tests of world initialization
  *
  * Copyright (C) 2026, Dave Beckett https://www.dajobe.org/
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "issue142.h"
+#include "faults.h"
 
 
 /* Open a new world with one fault armed: allocation @index, or if that
@@ -116,7 +116,7 @@ test_open(raptor_world* unused)
 }
 
 
-const issue142_test tests_world[] = {
+const fault_test tests_world[] = {
   { "open", test_open },
   TEST_END
 };
