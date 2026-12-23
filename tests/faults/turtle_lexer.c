@@ -36,8 +36,7 @@ int turtle_lexer_lex_destroy(void*);
 
 
 /* Flex stores pointers and structures in memory from the lexer
- * allocator, which puts its own header in front of the scanner and,
- * with LEXER_ALLOC_TRACKING, in front of each block. */
+ * allocator, which puts its own header in front of the scanner. */
 static int
 test_alignment(raptor_world* world)
 {

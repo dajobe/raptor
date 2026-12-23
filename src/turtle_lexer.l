@@ -122,11 +122,13 @@ const char * turtle_token_print(raptor_world* world, int token, YYSTYPE *lval);
 #endif
 
 
-static void turtle_lexer_cleanup(yyscan_t yyscanner);
+/* The libfsp postprocessor makes the destructor of the scanner call
+ * yycleanup just before it frees the scanner.  Flex has freed all its
+ * buffers by then, so there is nothing to do. */
 #undef yycleanup
-#define yycleanup turtle_lexer_cleanup
+#define yycleanup(scanner) ((void)(scanner))
 
-/* Flex stores pointers, sizes and characters after each header.
+/* Flex stores pointers, sizes and characters after the header.
  * Keep the payload suitably aligned without requiring C11 max_align_t. */
 typedef union {
   void* pointer;
@@ -134,19 +136,9 @@ typedef union {
   long double real;
 } turtle_lexer_align;
 
-#ifdef LEXER_ALLOC_TRACKING
-typedef union turtle_lexer_block_u {
-  union turtle_lexer_block_u* next;
-  turtle_lexer_align align;
-} turtle_lexer_block;
-#endif
-
 typedef union {
   struct {
     jmp_buf recovery;
-#ifdef LEXER_ALLOC_TRACKING
-    turtle_lexer_block* blocks;
-#endif
   } s;
   turtle_lexer_align align;
 } turtle_lexer_state;
@@ -628,38 +620,6 @@ turtle_lexer_lex_init_extra(fsp_context* extra, yyscan_t* scanner_p)
 }
 
 
-/* Define LEXER_ALLOC_TRACKING for a per-scanner list of Flex allocations
- * when debugging. Tracking adds a header to each block and a list search
- * to each resize and free. The postprocessed scanner handles failed
- * buffer allocations in the default build.
- */
-
-/*
- * turtle_lexer_cleanup:
- * @scanner: scanner
- *
- * INTERNAL - Free the blocks that the scanner still tracks.
- *
- * Called as yycleanup by the destructor of the scanner, just before it
- * frees the scanner itself.  Flex has freed the buffers it refers to
- * by then. Release any remaining tracked blocks.
- */
-static void
-turtle_lexer_cleanup(yyscan_t scanner)
-{
-#ifdef LEXER_ALLOC_TRACKING
-  turtle_lexer_state* state = LEXER_STATE(scanner);
-  while(state->s.blocks) {
-    turtle_lexer_block* block = state->s.blocks;
-    state->s.blocks = block->next;
-    free(block);
-  }
-#else
-  (void)scanner;
-#endif
-}
-
-
 /*
  * turtle_lexer_alloc:
  * @size: size of the block
@@ -667,19 +627,13 @@ turtle_lexer_cleanup(yyscan_t scanner)
  *
  * INTERNAL - Allocate a block for Flex, as its yyalloc.
  *
- * The scanner is given the state header in front of it.  With
- * LEXER_ALLOC_TRACKING every other block is given a link in front of
- * it that puts it on the list of blocks of the scanner.
+ * The scanner is given the state header in front of it.
  *
  * Return value: the block or NULL on failure
  */
 void*
 turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
 {
-#ifdef LEXER_ALLOC_TRACKING
-  turtle_lexer_block* block;
-#endif
-
   if(!scanner) {
     /* The scanner itself, which carries the state header */
     turtle_lexer_state* state;
@@ -688,41 +642,8 @@ turtle_lexer_alloc(yy_size_t size, yyscan_t scanner)
     state = (turtle_lexer_state*)calloc(1, sizeof(*state) + size);
     return state ? state + 1 : NULL;
   }
-#ifdef LEXER_ALLOC_TRACKING
-  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*block)))
-    return NULL;
-  block = (turtle_lexer_block*)malloc(sizeof(*block) + size);
-  if(!block)
-    return NULL;
-  block->next = LEXER_STATE(scanner)->s.blocks;
-  LEXER_STATE(scanner)->s.blocks = block;
-  return block + 1;
-#else
   return malloc(size);
-#endif
 }
-
-
-#ifdef LEXER_ALLOC_TRACKING
-/*
- * turtle_lexer_find_block:
- * @ptr: block as Flex holds it
- * @scanner: scanner
- *
- * INTERNAL - Find a block on the list of blocks of the scanner.
- *
- * Return value: the address of the link to the block, which holds NULL
- * if the block is not on the list
- */
-static turtle_lexer_block**
-turtle_lexer_find_block(void* ptr, yyscan_t scanner)
-{
-  turtle_lexer_block** link = &LEXER_STATE(scanner)->s.blocks;
-  while(*link && *link + 1 != ptr)
-    link = &(*link)->next;
-  return link;
-}
-#endif
 
 
 /*
@@ -733,32 +654,15 @@ turtle_lexer_find_block(void* ptr, yyscan_t scanner)
  *
  * INTERNAL - Resize a block for Flex, as its yyrealloc.
  *
- * On failure the block is left as it was.  With LEXER_ALLOC_TRACKING
- * it also keeps its original position on the scanner's list.
+ * On failure the block is left as it was.
  *
  * Return value: the block or NULL on failure
  */
 void*
 turtle_lexer_realloc(void* ptr, yy_size_t size, yyscan_t scanner)
 {
-#ifdef LEXER_ALLOC_TRACKING
-  turtle_lexer_block** link;
-  turtle_lexer_block* block;
-
-  if(!ptr)
-    return turtle_lexer_alloc(size, scanner);
-  link = turtle_lexer_find_block(ptr, scanner);
-  if(!*link || RAPTOR_SIZE_T_ADD_OVERFLOWS(size, sizeof(*block)))
-    return NULL;
-  block = (turtle_lexer_block*)realloc(*link, sizeof(*block) + size);
-  if(!block)
-    return NULL;
-  *link = block;
-  return block + 1;
-#else
   (void)scanner;
   return realloc(ptr, size);
-#endif
 }
 
 
@@ -769,34 +673,17 @@ turtle_lexer_realloc(void* ptr, yy_size_t size, yyscan_t scanner)
  *
  * INTERNAL - Free a block for Flex, as its yyfree.
  *
- * The scanner itself is freed with its state header.  With
- * LEXER_ALLOC_TRACKING any other block is taken off the list of blocks
- * of the scanner, and a block that is not on the list is left alone.
+ * The scanner itself is freed with its state header.
  */
 void
 turtle_lexer_free(void* ptr, yyscan_t scanner)
 {
-#ifdef LEXER_ALLOC_TRACKING
-  turtle_lexer_block** link;
-#endif
-
   if(!ptr)
     return;
-  if(ptr == scanner) {
-    /* The libfsp postprocessor calls yycleanup just before this free. */
+  if(ptr == scanner)
     free(LEXER_STATE(scanner));
-    return;
-  }
-#ifdef LEXER_ALLOC_TRACKING
-  link = turtle_lexer_find_block(ptr, scanner);
-  if(*link) {
-    turtle_lexer_block* block = *link;
-    *link = block->next;
-    free(block);
-  }
-#else
-  free(ptr);
-#endif
+  else
+    free(ptr);
 }
 
 
