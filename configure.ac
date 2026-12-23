@@ -96,8 +96,7 @@ AC_PROG_INSTALL
 AC_PROG_LN_S
 AC_PROG_MAKE_SET
 
-FLEX_MIN_VERSION=2.5.19
-FLEX_REC_VERSION=2.5.36
+FLEX_MIN_VERSION=2.6.4
 
 # Do not want AM_PROG_LEX which adds 'missing' to LEX if it's not around
 AC_PROG_LEX(noyywrap)
@@ -107,7 +106,7 @@ if test "$USE_MAINTAINER_MODE" = yes; then
   if test "X$LEX" = "X:" ; then
     AC_MSG_RESULT(not present)
     AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-    AC_MSG_WARN(version $FLEX_MIN_VERSION ($FLEX_REC_VERSION recommended))
+    AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
     AC_MSG_FAILURE(flex not present)
   fi
 
@@ -124,13 +123,13 @@ if test "$USE_MAINTAINER_MODE" = yes; then
     else
       AC_MSG_RESULT(version $FLEX_VERSION - too old)
       AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-      AC_MSG_WARN(version $FLEX_MIN_VERSION ($FLEX_REC_VERSION recommended))
+      AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
       AC_MSG_FAILURE(flex is too old)
     fi
   else
     AC_MSG_RESULT(present - but is not flex)
     AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-    AC_MSG_WARN(version $FLEX_MIN_VERSION ($FLEX_REC_VERSION recommended))
+    AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
     AC_MSG_FAILURE($LEX is not not flex)
   fi
 else
@@ -139,9 +138,7 @@ else
   LEX="$SHELL $missing_dir/missing flex"
   AC_SUBST(LEX_OUTPUT_ROOT, lex.yy)
   AC_SUBST(LEXLIB, '')
-  FLEX_VERSION_DEC=00000
 fi
-AC_DEFINE_UNQUOTED(FLEX_VERSION_DECIMAL, $FLEX_VERSION_DEC, [Flex version as a decimal])
 
 
 BISON_MIN_VERSION=3.4.0

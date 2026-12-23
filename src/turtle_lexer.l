@@ -23,9 +23,7 @@
  * Turtle is defined in http://www.dajobe.org/2004/01/turtle/
  *
  * To generate the C files from this source, rather than use the
- * shipped turtle_lexer.c/.h needs a patched version of flex 2.5.31 such
- * as the one available in Debian GNU/Linux.   Details below
- * near the %option descriptions.
+ * shipped turtle_lexer.c/.h, needs flex 2.6.4 or newer.
  *
  */
 
@@ -40,16 +38,10 @@
 /* This is not needed, flex is invoked -oturtle_lexer.c */
 /* %option outfile="turtle_lexer.c" */
 
-/* Emit a C header file for prototypes
- * Only available in flex 2.5.13 or newer.
- * It was renamed to header-file in flex 2.5.19
- */
+/* Emit a C header file for prototypes */
 %option header-file="turtle_lexer.h"
 
-/* Do not emit #include <unistd.h>
- * Only available in flex 2.5.7 or newer.
- * Broken in flex 2.5.31 without patches.
- */
+/* Do not emit #include <unistd.h> */
 %option nounistd
 
 /* Never interactive */
@@ -129,14 +121,6 @@ const char * turtle_token_print(raptor_world* world, int token, YYSTYPE *lval);
 #define INPUT_FN input
 #endif
 
-
-#if FLEX_VERSION_DECIMAL < 20536
-/* debian flex 2.5.35-10.1 added these column header prototypes in
- * re-entrant mode.  standard flex omits them
- */
-void turtle_lexer_set_column(int column_no, yyscan_t yyscanner);
-int turtle_lexer_get_column(yyscan_t yyscanner);
-#endif
 
 static void turtle_lexer_cleanup(yyscan_t yyscanner);
 #undef yycleanup
