@@ -230,11 +230,14 @@ raptor_parse.c: git-version.h
 # Actually it needs turtle_parser.h but nevermind
 turtle_lexer.c: $(srcdir)/turtle_lexer.l turtle_parser.c $(top_srcdir)/libfsp/scripts/postprocess-flex.py
 	$(AM_V_GEN) \
+	set -e; \
+	trap 'rm -f turtle_lexer.c turtle_lexer.h turtle_lexer.t' 0; \
 	$(LEX) -o$@ $(srcdir)/turtle_lexer.l; \
 	for file in turtle_lexer.c turtle_lexer.h; do \
 	  $(PYTHON3) $(top_srcdir)/libfsp/scripts/postprocess-flex.py --fsp-rewind -c raptor_config.h -g HAVE_CONFIG_H $$file > turtle_lexer.t || exit 1; \
 	  mv -f turtle_lexer.t $$file; \
-	done
+	done; \
+	trap - 0
 
 turtle_lexer.h: turtle_lexer.c ; @exit 0
 

@@ -50,27 +50,21 @@ IF(RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG)
       DEPENDS turtle_tables_tgt)
 
     # Generate the turtle lexer
-    ADD_CUSTOM_TARGET(turtle_flex_tgt DEPENDS
-      ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
+    ADD_CUSTOM_TARGET(turtle_lexer_tgt DEPENDS
+      ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
       ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.h
     )
     ADD_CUSTOM_COMMAND(OUTPUT
-      ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
+      ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
       ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.h
+      BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
+      COMMAND ${CMAKE_COMMAND} -E rm -f ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
       COMMAND ${FLEX_EXECUTABLE}
         -o ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
         ${CMAKE_CURRENT_SOURCE_DIR}/turtle_lexer.l
-      # Regenerate when the postprocess script changes, since the header
-      # is postprocessed in place
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/turtle_lexer.l
-              ${CMAKE_CURRENT_SOURCE_DIR}/../libfsp/scripts/postprocess-flex.py
-    )
-
-    ADD_CUSTOM_TARGET(turtle_lexer_tgt DEPENDS turtle_flex_tgt)
-    ADD_CUSTOM_COMMAND(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../libfsp/scripts/postprocess-flex.py
               --fsp-rewind -c raptor_config.h -g HAVE_CONFIG_H
-              -o ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
+              -o ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c.tmp
               ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../libfsp/scripts/postprocess-flex.py
               --fsp-rewind -c raptor_config.h -g HAVE_CONFIG_H
@@ -79,7 +73,12 @@ IF(RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG)
       COMMAND ${CMAKE_COMMAND} -E rename
               ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.h.tmp
               ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.h
-      DEPENDS turtle_flex_tgt ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.t
+      # Publish the primary output only after both rewrites succeed.
+      COMMAND ${CMAKE_COMMAND} -E rename
+              ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c.tmp
+              ${CMAKE_CURRENT_BINARY_DIR}/turtle_lexer.c
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/turtle_lexer.l
+              ${CMAKE_CURRENT_SOURCE_DIR}/../libfsp/scripts/postprocess-flex.py
       VERBATIM)
   ELSE()
     # Use the pre-generated parser sources shipped in release tarballs
