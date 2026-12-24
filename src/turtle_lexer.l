@@ -22,8 +22,7 @@
  * 
  * Turtle is defined in http://www.dajobe.org/2004/01/turtle/
  *
- * To generate the C files from this source, rather than use the
- * shipped turtle_lexer.c/.h, needs flex 2.6.4 or newer.
+ * Regeneration requires Flex 2.6.4 or 2.7.3 or later (Flex issue 885).
  *
  */
 
@@ -70,6 +69,13 @@
   /* definitions */
 
 %{
+
+/* A make-time LEX override can change the generator after configure. */
+#if YY_FLEX_MAJOR_VERSION == 2 && \
+    ((YY_FLEX_MINOR_VERSION == 6 && YY_FLEX_SUBMINOR_VERSION >= 5) || \
+     (YY_FLEX_MINOR_VERSION == 7 && YY_FLEX_SUBMINOR_VERSION < 3))
+#error "Flex 2.6.5 through 2.7.2 can lose NUL bytes. Regenerate with Flex 2.6.4 or 2.7.3 or later."
+#endif
 
 /* NOTE: These headers are NOT included here but are inserted by
  * fix-flex since otherwise it appears far too late in the generated C

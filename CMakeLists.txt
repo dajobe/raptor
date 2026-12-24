@@ -86,6 +86,11 @@ IF(RAPTOR_BUILD_PARSERS)
   FIND_PACKAGE(Python3 REQUIRED COMPONENTS Interpreter)
   FIND_PACKAGE(BISON 3.4 REQUIRED)
   FIND_PACKAGE(FLEX 2.6.4 REQUIRED)
+  IF(FLEX_VERSION VERSION_GREATER_EQUAL "2.6.5" AND FLEX_VERSION VERSION_LESS "2.7.3")
+    MESSAGE(FATAL_ERROR
+      "Flex ${FLEX_VERSION} is unsupported. Flex 2.6.5 through 2.7.2 can lose "
+      "NUL bytes in Turtle and TriG literals. Use Flex 2.6.4 or 2.7.3 or later.")
+  ENDIF()
   MESSAGE(STATUS "Raptor: regenerating the Turtle/TriG/parsedate parsers (bison/flex/python3 required)")
 ELSE()
   MESSAGE(STATUS "Raptor: using the pre-generated parser sources in src/ (-DRAPTOR_REGENERATE_PARSERS=ON forces regeneration)")

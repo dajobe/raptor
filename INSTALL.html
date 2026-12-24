@@ -152,11 +152,23 @@ GIT sources.  autogen.sh enforces the requirements.
 <p>Raptor also requires specific versions of
 <a href="https://github.com/westes/flex">flex</a> and
 <a href="https://www.gnu.org/software/bison/bison.html">GNU Bison</a>
-to build lexers and parsers.  configure will warn or fail if they
-are missing or the installed versions are too old.
-These are <b>only</b> required when building from GIT in which case
-you MUST add <code>--enable-maintainer-mode</code> to configure which
-is automatically added if <code>autogen.sh</code> is run.
+to regenerate lexers and parsers.  Release tarballs include the generated
+sources, so ordinary builds from a tarball do not need either tool.
+</p>
+
+<p>Use <b>Flex 2.6.4 or 2.7.3 or later</b> to regenerate the Turtle and
+TriG lexer.  Flex 2.6.5 through 2.7.2 can drop a NUL byte from a literal
+in a batch scanner with compressed tables
+(<a href="https://github.com/westes/flex/issues/885">Flex issue 885</a>).
+Both build systems reject these versions during regeneration.
+</p>
+
+<p>For a Git checkout, run <code>./configure --enable-maintainer-mode</code>
+(<code>autogen.sh</code> enables this automatically).  Set
+<code>LEX=/path/to/flex</code> when running configure to select a generator.
+CMake regenerates missing sources automatically.  To force regeneration
+and choose a generator, use <code>-DRAPTOR_REGENERATE_PARSERS=ON
+-DFLEX_EXECUTABLE=/path/to/flex</code>.
 </p>
 
 

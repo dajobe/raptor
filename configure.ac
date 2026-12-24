@@ -97,6 +97,8 @@ AC_PROG_LN_S
 AC_PROG_MAKE_SET
 
 FLEX_MIN_VERSION=2.6.4
+FLEX_NUL_FIXED_VERSION=2.7.3
+FLEX_REQUIREMENT="Flex $FLEX_MIN_VERSION or $FLEX_NUL_FIXED_VERSION or later"
 
 # Do not want AM_PROG_LEX which adds 'missing' to LEX if it's not around
 AC_PROG_LEX(noyywrap)
@@ -106,7 +108,7 @@ if test "$USE_MAINTAINER_MODE" = yes; then
   if test "X$LEX" = "X:" ; then
     AC_MSG_RESULT(not present)
     AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-    AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
+    AC_MSG_WARN([$FLEX_REQUIREMENT is required])
     AC_MSG_FAILURE(flex not present)
   fi
 
@@ -114,23 +116,24 @@ if test "$USE_MAINTAINER_MODE" = yes; then
   if echo "$LEX" | grep flex >/dev/null 2>&1; then
     # flex is present
     FLEX_VERSION=`$LEX -V 2>&1 | $AWK '{print $2}'`
-    FLEX_VERSION_DEC=`echo $FLEX_VERSION | $AWK -F. '{printf("%d\n", 10000*$1 + 100*$2 + $3)};'`
-
-    FLEX_MIN_VERSION_DEC=`echo $FLEX_MIN_VERSION | $AWK -F. '{printf("%d\n", 10000*$1 + 100*$2 + $3)};'`
-
-    if test $FLEX_VERSION_DEC -ge $FLEX_MIN_VERSION_DEC; then
-      AC_MSG_RESULT($FLEX_VERSION - OK)
-    else
+    AS_VERSION_COMPARE([$FLEX_VERSION], [$FLEX_MIN_VERSION], [
       AC_MSG_RESULT(version $FLEX_VERSION - too old)
       AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-      AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
+      AC_MSG_WARN([$FLEX_REQUIREMENT is required])
       AC_MSG_FAILURE(flex is too old)
-    fi
+    ], [], [
+      # Flex issue 885 affects batch scanners with compressed tables.
+      AS_VERSION_COMPARE([$FLEX_VERSION], [$FLEX_NUL_FIXED_VERSION], [
+        AC_MSG_RESULT([$FLEX_VERSION - unsupported])
+        AC_MSG_FAILURE([Flex 2.6.5 through 2.7.2 can lose NUL bytes in Turtle and TriG literals. Use $FLEX_REQUIREMENT.])
+      ])
+    ])
+    AC_MSG_RESULT($FLEX_VERSION - OK)
   else
     AC_MSG_RESULT(present - but is not flex)
     AC_MSG_WARN(Please get flex from https://github.com/westes/flex)
-    AC_MSG_WARN(version $FLEX_MIN_VERSION or newer)
-    AC_MSG_FAILURE($LEX is not not flex)
+    AC_MSG_WARN([$FLEX_REQUIREMENT is required])
+    AC_MSG_FAILURE($LEX is not flex)
   fi
 else
   # not maintainer mode; flex is not required
