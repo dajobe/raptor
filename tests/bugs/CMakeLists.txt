@@ -160,6 +160,14 @@ IF(RAPTOR_PARSER_GUESS AND RAPTOR_PARSER_NTRIPLES)
 	)
 	TARGET_LINK_LIBRARIES(raptor_issue164_test raptor2)
 	ADD_TEST(bugs.issue164 raptor_issue164_test)
+	ADD_EXECUTABLE(raptor_issue168_test issue168.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue168_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_COMPILE_DEFINITIONS(raptor_issue168_test PRIVATE RAPTOR_INTERNAL=1)
+	TARGET_LINK_LIBRARIES(raptor_issue168_test raptor2_impl)
+	ADD_TEST(bugs.issue168 raptor_issue168_test)
 	IF(RAPTOR_PARSER_RDFXML)
 		ADD_EXECUTABLE(raptor_issue167_test issue167.c)
 		TARGET_INCLUDE_DIRECTORIES(raptor_issue167_test PRIVATE

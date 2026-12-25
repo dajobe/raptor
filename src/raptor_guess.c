@@ -103,6 +103,13 @@ raptor_guess_parse_content_type_handler(raptor_parser* rdf_parser,
 {
   raptor_guess_parser_context* guess_parser = (raptor_guess_parser_context*)rdf_parser->context;
 
+  /* A later header replaces the previous value, even if allocation fails.
+   * A NULL value discards a header from an aborted fetch. */
+  if(guess_parser->content_type) {
+    RAPTOR_FREE(char*, guess_parser->content_type);
+    guess_parser->content_type = NULL;
+  }
+
   if(content_type) {
     const char *p;
     size_t len;
@@ -134,18 +141,24 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
   if(!guess_parser->parser) {
     const unsigned char *identifier = NULL;
     const char *name;
+    char *content_type = guess_parser->content_type;
     
     if(rdf_parser->base_uri)
       identifier = raptor_uri_as_string(rdf_parser->base_uri);
     
+    /* Headers can arrive before parse_start(). Consume the type here so
+     * a later document without a header cannot inherit it. */
+    guess_parser->content_type = NULL;
     name = raptor_world_guess_parser_name(rdf_parser->world,
-                                          NULL, guess_parser->content_type,
+                                          NULL, content_type,
                                           buffer, len, identifier);
-    if(!name) {
+    if(!name)
       raptor_parser_error(rdf_parser,
                           "Failed to guess parser from content type '%s'",
-                          guess_parser->content_type ? 
-                          guess_parser->content_type : "(none)");
+                          content_type ? content_type : "(none)");
+    if(content_type)
+      RAPTOR_FREE(char*, content_type);
+    if(!name) {
       raptor_parser_parse_abort(rdf_parser);
       return 1;
     }

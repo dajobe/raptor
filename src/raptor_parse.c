@@ -887,6 +887,9 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
     raptor_free_uri(rpbc.final_uri);
 
   if(ret) {
+    /* A failed fetch may have delivered headers but no body. */
+    if(rdf_parser->factory->content_type_handler)
+      rdf_parser->factory->content_type_handler(rdf_parser, NULL);
     raptor_free_www(rdf_parser->www);
     rdf_parser->www = NULL;
     return 1;
