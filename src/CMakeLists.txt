@@ -327,18 +327,16 @@ SET_TARGET_PROPERTIES(
 	COMPILE_DEFINITIONS "LIBRDFA_IN_RAPTOR;RAPTOR_INTERNAL;${LIBXML2_DEFINITIONS};${LIBXSLT_DEFINITIONS}"
 )
 IF(BUILD_SHARED_LIBS)
-	# VERSION/SOVERSION match autotools libtool -version-info 0:0:0
-	# (libraptor2.so.0.0.0, soname libraptor2.so.0).  On macOS libtool
-	# maps 0:0:0 to compatibility/current version 1.0.0, so set the
-	# Mach-O versions explicitly or a CMake-built dylib would be
-	# rejected by clients linked against an autotools-built one.
+	# Match libtool -version-info 1:0:1 (current:revision:age).
+	# Linux uses (current - age).age.revision, keeping the soname at 0.
+	# On macOS both Mach-O versions start at current + 1.
 	SET_TARGET_PROPERTIES(
 		raptor2
 		PROPERTIES
-		VERSION 0.0.0
+		VERSION 0.1.0
 		SOVERSION 0
-		MACHO_COMPATIBILITY_VERSION 1.0.0
-		MACHO_CURRENT_VERSION 1.0.0
+		MACHO_COMPATIBILITY_VERSION 2.0.0
+		MACHO_CURRENT_VERSION 2.0.0
 	)
 ENDIF(BUILD_SHARED_LIBS)
 
