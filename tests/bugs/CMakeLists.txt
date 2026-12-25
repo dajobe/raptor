@@ -3,6 +3,14 @@
 # CTest coverage matching tests/bugs/Makefile.am.
 #
 
+ADD_EXECUTABLE(raptor_issue61_test issue61.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_issue61_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_LINK_LIBRARIES(raptor_issue61_test raptor2)
+ADD_TEST(bugs.issue61 raptor_issue61_test)
+
 ADD_EXECUTABLE(raptor_issue70a_test issue70a.c)
 TARGET_INCLUDE_DIRECTORIES(raptor_issue70a_test PRIVATE
 	${CMAKE_SOURCE_DIR}/src

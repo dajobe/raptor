@@ -26,7 +26,7 @@ rdf:Seq has
 rdf:Statement has
     rdf:type = [:Class], 
     :comment = ["This represents the set of reified statements."], 
-    :label = ["Déclaration"@fr, "Statement"@en], 
+    :label = ["Statement"@en, "Déclaration"@fr], 
     :subClassOf = [:Resource] ;
 
 rdf:object has
@@ -114,7 +114,7 @@ rdf:value has
     rdf:type = [rdf:Property], 
     :comment = ["Indicates a resource containing and defining the subject resource."], 
     :domain = [:Resource], 
-    :label = ["esDéfiniPar"@fr, "isDefinedBy"@en], 
+    :label = ["isDefinedBy"@en, "esDéfiniPar"@fr], 
     :range = [:Resource], 
     :subPropertyOf = [:seeAlso] ;
 
@@ -143,13 +143,13 @@ rdf:value has
     rdf:type = [rdf:Property], 
     :comment = ["Indicates membership of a class"], 
     :domain = [:Class], 
-    :label = ["sousClasseDe"@fr, "subClassOf"@en], 
+    :label = ["subClassOf"@en, "sousClasseDe"@fr], 
     :range = [:Class] ;
 
 :subPropertyOf has
     rdf:type = [rdf:Property], 
     :comment = ["Indicates specialization of properties"], 
     :domain = [rdf:Property], 
-    :label = ["sousPropriétéDe"@fr, "subPropertyOf"@en], 
+    :label = ["subPropertyOf"@en, "sousPropriétéDe"@fr], 
     :range = [rdf:Property] ;
 

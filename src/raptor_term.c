@@ -757,9 +757,9 @@ raptor_term_equals(raptor_term* t1, raptor_term* t2)
  * If types are different, the #raptor_term_type order is used.
  *
  * Resource and datatype URIs are compared with raptor_uri_compare(),
- * blank nodes with strcmp() and literals by their counted bytes.  If one
- * literal has no language, it is earlier than one with a language.  If one
- * literal has no datatype, it is earlier than one with a datatype.
+ * blank nodes with strcmp() and literals by language tag (ASCII
+ * case-insensitive, language-less earlier), then their counted bytes,
+ * then datatype URI (datatype-less earlier).
  * 
  * Return value: <0 if t1 is before t2, 0 if equal, >0 if t1 is after t2
  */
@@ -791,6 +791,16 @@ raptor_term_compare(const raptor_term *t1,  const raptor_term *t2)
       break;
       
     case RAPTOR_TERM_TYPE_LITERAL:
+      if(t1->value.literal.language && t2->value.literal.language) {
+        /* both have a language */
+        d = raptor_strcasecmp((const char*)t1->value.literal.language,
+                             (const char*)t2->value.literal.language);
+      } else if(t1->value.literal.language || t2->value.literal.language)
+        /* only one has a language; the language-less one is earlier */
+        d = (!t1->value.literal.language ? -1 : 1);
+      if(d)
+        break;
+
       {
         size_t len1 = t1->value.literal.string_len;
         size_t len2 = t2->value.literal.string_len;
@@ -802,17 +812,7 @@ raptor_term_compare(const raptor_term *t1,  const raptor_term *t2)
       }
       if(d)
         break;
-      
-      if(t1->value.literal.language && t2->value.literal.language) {
-        /* both have a language */
-        d = raptor_strcasecmp((const char*)t1->value.literal.language,
-                             (const char*)t2->value.literal.language);
-      } else if(t1->value.literal.language || t2->value.literal.language)
-        /* only one has a language; the language-less one is earlier */
-        d = (!t1->value.literal.language ? -1 : 1);
-      if(d)
-        break;
-      
+
       if(t1->value.literal.datatype && t2->value.literal.datatype) {
         /* both have a datatype */
         d = raptor_uri_compare(t1->value.literal.datatype,

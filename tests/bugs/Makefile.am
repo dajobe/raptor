@@ -1,6 +1,7 @@
 TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_issue88_test$(EXEEXT) raptor_issue89_test$(EXEEXT) \
-	raptor_issue110_test$(EXEEXT) raptor_issue121_test$(EXEEXT) \
+	raptor_issue61_test$(EXEEXT) raptor_issue110_test$(EXEEXT) \
+	raptor_issue121_test$(EXEEXT) \
 	raptor_issue132_test$(EXEEXT) raptor_issue135_test$(EXEEXT) \
 	raptor_issue146_test$(EXEEXT) raptor_issue156_test$(EXEEXT) \
 	raptor_issue158_test$(EXEEXT) raptor_issue165_test$(EXEEXT) \
@@ -88,6 +89,8 @@ check-local:
 endif
 endif
 
+raptor_issue61_test_SOURCES=issue61.c
+raptor_issue61_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue70a_test_SOURCES=issue70a.c
 raptor_issue70a_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue70b_test_SOURCES=issue70b.c

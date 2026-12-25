@@ -1,0 +1,2 @@
+# mKR expected outputs keep the serializer's trailing spaces.
+tests/mkr/*.mkr whitespace=-trailing-space
