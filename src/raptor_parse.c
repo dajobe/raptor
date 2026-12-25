@@ -983,16 +983,7 @@ raptor_parser_log_error(raptor_parser* parser,
 
   va_start(arguments, message);
 
-  if(parser)
-    raptor_log_error_varargs(parser->world,
-                             level,
-                             &parser->locator,
-                             message, arguments);
-  else
-    raptor_log_error_varargs(NULL,
-                             level,
-                             NULL,
-                             message, arguments);
+  raptor_parser_log_error_varargs(parser, level, message, arguments);
 
   va_end(arguments);
 }

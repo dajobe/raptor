@@ -30,18 +30,13 @@
 #include <stdlib.h>
 #endif
 
-#include <stdio.h>
-#include <stdarg.h>
-#ifdef HAVE_STDLIB_H
-#include <stdlib.h>
-#endif
-
 /* Raptor includes */
 #include "raptor2.h"
 #include "raptor_internal.h"
 
 #include <unicode/ustring.h>
-#if ICU_UC_MAJOR_VERSION >= 56
+#include <unicode/uversion.h>
+#if U_ICU_VERSION_MAJOR_NUM >= 56
 #include <unicode/unorm2.h>
 #else
 #include <unicode/unorm.h>
@@ -50,63 +45,57 @@
 
 /*
  * raptor_nfc_icu_check:
- * @input: UTF-8 string
- * @length: length of string
- * @error: pointer to error flag (or NULL)
+ * @string: UTF-8 string
+ * @len: length of string in bytes
  *
  * INTERNAL - Unicode Normal Form C (NFC) check function via ICU
  *
- * If errorp is not NULL, it is set to non-0 on error
- * 
  * Return value: <0 on error, 0 if is not NFC, >0 if is NFC
  **/
 int
 raptor_nfc_icu_check(const unsigned char* string, size_t len)
 {
-#if ICU_UC_MAJOR_VERSION >= 56
-  /* norm2 is be a singleton - do not attempt to free it */
+#if U_ICU_VERSION_MAJOR_NUM >= 56
+  /* ICU owns this singleton. */
   const UNormalizer2 *norm2;
 #endif
   UErrorCode error_code = U_ZERO_ERROR;
-  UNormalizationCheckResult res;
   UChar *dest; /* UTF-16 */
-  int32_t dest_capacity = len << 1;
   int32_t dest_length;
-  int rc = 0;
+  int rc = -1;
 
-  /* ICU functions take a UTF-16 string so convert */
-  dest = RAPTOR_MALLOC(UChar*, dest_capacity + 1);
+  if(!len)
+    return 1;
+  if(len > INT32_MAX || RAPTOR_SIZE_T_MUL_OVERFLOWS(sizeof(*dest), len))
+    return -1;
+
+  /* UTF-16 needs at most one code unit per UTF-8 byte. ICU takes an
+   * explicit length, so there is no need to reserve a terminator. */
+  dest = RAPTOR_MALLOC(UChar*, len * sizeof(*dest));
   if(!dest)
-    goto error;
+    return -1;
 
-  (void)u_strFromUTF8(dest, dest_capacity, &dest_length,
+  (void)u_strFromUTF8(dest, (int32_t)len, &dest_length,
                       (const char *)string, (int32_t)len, &error_code);
-  if(!U_SUCCESS(error_code))
-    goto error;
+  if(U_FAILURE(error_code))
+    goto cleanup;
+  error_code = U_ZERO_ERROR;
 
-  /* unorm_quickCheck was deprecated in ICU UC V56 */
-#if ICU_UC_MAJOR_VERSION >= 56
+  /* A quick check can return UNORM_MAYBE even for normalized strings. */
+#if U_ICU_VERSION_MAJOR_NUM >= 56
   norm2 = unorm2_getNFCInstance(&error_code);
-  if(!U_SUCCESS(error_code))
-    goto error;
+  if(U_FAILURE(error_code))
+    goto cleanup;
 
-  res = unorm2_quickCheck(norm2, dest, dest_length, &error_code);
+  rc = unorm2_isNormalized(norm2, dest, dest_length, &error_code);
 #else
-  res = unorm_quickCheck(dest, dest_length, UNORM_NFC, &error_code);
+  rc = unorm_isNormalized(dest, dest_length, UNORM_NFC, &error_code);
 #endif
-  if(!U_SUCCESS(error_code))
-    goto error;
-
-  /* success */
-  rc = (res == UNORM_YES);
-  goto cleanup;
-
-error:
-  rc = -1;
+  if(U_FAILURE(error_code))
+    rc = -1;
 
 cleanup:
-  if(dest)
-    RAPTOR_FREE(UChar*, dest);
+  RAPTOR_FREE(UChar*, dest);
 
   return rc;
 }

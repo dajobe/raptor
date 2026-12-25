@@ -542,6 +542,74 @@ raptor_rdfxml_fail(raptor_parser* rdf_parser)
 }
 
 
+typedef enum {
+  RAPTOR_RDFXML_NFC_PROPERTY_ATTRIBUTE,
+  RAPTOR_RDFXML_NFC_PROPERTY_ELEMENT,
+  RAPTOR_RDFXML_NFC_XML_LITERAL
+} raptor_rdfxml_nfc_kind;
+
+
+/*
+ * raptor_rdfxml_check_nfc:
+ * @rdf_parser: parser
+ * @value: NUL-terminated UTF-8 literal value
+ * @len: length of @value in bytes
+ * @kind: diagnostic context for the literal
+ * @name: attribute or element name for diagnostics
+ *
+ * INTERNAL - Check UTF-8 NFC normalization and report warning or fatal failure.
+ *
+ * Return value: non-0 if parsing must fail and abort
+ */
+static int
+raptor_rdfxml_check_nfc(raptor_parser *rdf_parser,
+                        const unsigned char *value, size_t len,
+                        raptor_rdfxml_nfc_kind kind,
+                        const char *name)
+{
+  int nfc;
+  int fatal;
+  raptor_log_level level;
+
+  nfc = raptor_unicode_check_utf8_nfc_string(value, len);
+  if(nfc < 0) {
+    raptor_rdfxml_fail(rdf_parser);
+    return 1;
+  }
+  if(nfc)
+    return 0;
+
+  fatal = RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NON_NFC_FATAL);
+  level = fatal ? RAPTOR_LOG_LEVEL_ERROR : RAPTOR_LOG_LEVEL_WARN;
+
+  raptor_rdfxml_update_document_locator(rdf_parser);
+  switch(kind) {
+    case RAPTOR_RDFXML_NFC_PROPERTY_ATTRIBUTE:
+      raptor_parser_log_error(rdf_parser, level,
+                              "Property attribute '%s' has a string not in Unicode Normal Form C: %s",
+                              name, value);
+      break;
+    case RAPTOR_RDFXML_NFC_PROPERTY_ELEMENT:
+      raptor_parser_log_error(rdf_parser, level,
+                              "Property element '%s' has a string not in Unicode Normal Form C: %s",
+                              name, value);
+      break;
+    case RAPTOR_RDFXML_NFC_XML_LITERAL:
+      raptor_parser_log_error(rdf_parser, level,
+                              "Property element '%s' has XML literal content not in Unicode Normal Form C: %s",
+                              name, value);
+      break;
+  }
+
+  if(fatal || rdf_parser->failed) {
+    raptor_rdfxml_fail(rdf_parser);
+    return 1;
+  }
+
+  return 0;
+}
+
+
 static void
 raptor_rdfxml_sax2_new_namespace_handler(void *user_data,
                                          raptor_namespace* nspace)
@@ -1467,7 +1535,6 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     const unsigned char *name;
     const unsigned char *value;
     int handled = 0;
-    int nfc;
 
     if(!attr)
       continue;
@@ -1483,23 +1550,10 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
       continue;
     }
 
-
-    nfc = raptor_unicode_check_utf8_nfc_string(value, strlen((const char*)value));
-    if(nfc < 0) {
-      raptor_rdfxml_fail(rdf_parser);
+    if(raptor_rdfxml_check_nfc(rdf_parser, value, strlen((const char*)value),
+                               RAPTOR_RDFXML_NFC_PROPERTY_ATTRIBUTE,
+                               (const char*)name))
       return 1;
-    }
-    if(!nfc) {
-      raptor_log_level l;
-
-      raptor_rdfxml_update_document_locator(rdf_parser);
-      l = (RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NON_NFC_FATAL)) ? RAPTOR_LOG_LEVEL_ERROR :
-                                                                                  RAPTOR_LOG_LEVEL_WARN;
-      raptor_parser_log_error(rdf_parser, l,
-                              "Property attribute '%s' has a string not in Unicode Normal Form C: %s",
-                              name, value);
-      continue;
-    }
     
 
     if(attr->nspace->is_rdf_ms) {
@@ -1552,7 +1606,6 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
     int object_is_literal;
     raptor_uri *property_uri;
     raptor_term* object_term;
-    int nfc;
       
     if(!value)
       continue;
@@ -1576,24 +1629,11 @@ raptor_rdfxml_process_property_attributes(raptor_parser *rdf_parser,
                               name);
     }
 
-    nfc = object_is_literal ?
-      raptor_unicode_check_utf8_nfc_string(value, value_len) : 1;
-    if(nfc < 0) {
-      raptor_rdfxml_fail(rdf_parser);
+    if(object_is_literal &&
+       raptor_rdfxml_check_nfc(rdf_parser, value, value_len,
+                               RAPTOR_RDFXML_NFC_PROPERTY_ATTRIBUTE,
+                               raptor_rdf_ns_terms_info[i].name))
       return 1;
-    }
-    if(!nfc) {
-      raptor_log_level l;
-
-      raptor_rdfxml_update_document_locator(rdf_parser);
-      l = (RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NON_NFC_FATAL)) ? RAPTOR_LOG_LEVEL_ERROR :
-                                                                                  RAPTOR_LOG_LEVEL_WARN;
-
-      raptor_parser_log_error(rdf_parser, l,
-                              "Property attribute '%s' has a string not in Unicode Normal Form C: %s",
-                              raptor_rdf_ns_terms_info[i].name, value);
-      continue;
-    }
 
     property_uri = raptor_new_uri_for_rdf_concept(rdf_parser->world, 
                                                   (const unsigned char*)raptor_rdf_ns_terms_info[i].name);
@@ -2479,7 +2519,6 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
   const unsigned char *el_name;
   int element_in_rdf_ns;
   raptor_uri* element_name_uri;
-  int nfc;
 
   rdf_xml_parser = (raptor_rdfxml_parser*)rdf_parser->context;
 
@@ -2859,24 +2898,14 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                   literal_language = (unsigned char*)raptor_sax2_inscope_xml_language(
                       rdf_xml_parser->sax2_event_source);
 
-                nfc = (!literal_datatype && literal) ?
-                  raptor_unicode_check_utf8_nfc_string(literal,
-                                                       xml_element->content_cdata_length) : 1;
-                if(nfc < 0) {
+                if(!literal_datatype && literal &&
+                   raptor_rdfxml_check_nfc(rdf_parser, literal,
+                                           xml_element->content_cdata_length,
+                                           RAPTOR_RDFXML_NFC_PROPERTY_ELEMENT,
+                                           (const char*)el_name)) {
                   if(predicate_ordinal >= 0 && predicate_uri)
                     raptor_free_uri(predicate_uri);
                   goto oom;
-                }
-                if(!nfc) {
-                  raptor_log_level l;
-
-                  raptor_rdfxml_update_document_locator(rdf_parser);
-                  l = (RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NON_NFC_FATAL)) ? RAPTOR_LOG_LEVEL_ERROR :
-                                                                                  RAPTOR_LOG_LEVEL_WARN;
-
-                  raptor_parser_log_error(rdf_parser, l,
-                                          "Property element '%s' has a string not in Unicode Normal Form C: %s",
-                                          el_name, literal);
                 }
 
                 if(literal_language &&
@@ -2934,20 +2963,10 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
                 length = xml_element->content_cdata_length;
               }
 
-              nfc = raptor_unicode_check_utf8_nfc_string(buffer, length);
-              if(nfc < 0)
+              if(raptor_rdfxml_check_nfc(rdf_parser, buffer, length,
+                                         RAPTOR_RDFXML_NFC_XML_LITERAL,
+                                         (const char*)el_name))
                 goto oom;
-              if(!nfc) {
-                raptor_log_level l;
-
-                raptor_rdfxml_update_document_locator(rdf_parser);
-                l = (RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NON_NFC_FATAL)) ? RAPTOR_LOG_LEVEL_ERROR :
-                                                                                  RAPTOR_LOG_LEVEL_WARN;
-
-                raptor_parser_log_error(rdf_parser, l,
-                                         "Property element '%s' has XML literal content not in Unicode Normal Form C: %s",
-                                         el_name, buffer);
-              }
 
               xmlliteral_term = raptor_new_term_from_literal(rdf_parser->world,
                                                              buffer,

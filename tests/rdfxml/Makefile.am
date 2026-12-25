@@ -100,6 +100,7 @@ DAML_OIL_DOC_URI="http://www.daml.org/2001/03/daml+oil"
 OWL_WINE_URI="http://www.w3.org/TR/owl-guide/wine.rdf"
 
 EXTRA_DIST = \
+	check-nfc.py \
 	issue139.rdf \
 	line-length.nt \
 	CMakeLists.txt \
@@ -144,10 +145,16 @@ endif
 endif
 endif
 
+if RAPTOR_PARSER_RDFXML
+if RAPTOR_SERIALIZER_NTRIPLES
+NFC_TEST = check-bad-nfc-rdf
+endif
+endif
+
 check-local: build-rapper \
 check-rdf check-mayfail-xml-rdf check-assume-rdf check-scan-rdf \
-check-bad-rdf check-bad-nfc-rdf check-warn-rdf \
-check-rdfdiff check-rdfxml check-rdfxmla $(LINE_LENGTH_TEST)
+check-bad-rdf check-warn-rdf \
+check-rdfdiff check-rdfxml check-rdfxmla $(LINE_LENGTH_TEST) $(NFC_TEST)
 
 check-line-length: $(LINE_LENGTH_TEST)
 
@@ -346,43 +353,15 @@ check-bad-rdf: build-rapper $(check_bad_rdf_deps)
 	rm -f $$base.res $$base.err ; \
 	set -e; exit $$result
 
-if MAINTAINER_MODE
-check_bad_nfc_rdf_deps = $(RDF_BAD_NFC_TEST_FILES)
+if RAPTOR_NFC_ICU
+nfc_mode = icu
+else
+nfc_mode = none
 endif
 
-check-bad-nfc-rdf: build-rapper $(check_bad_nfc_rdf_deps)
-	@set +e; result=0; \
-	$(RECHO) "Testing that rdf/xml with bad Unicode NFC fails"; \
-	base="$@" ; \
-	for test in $(RDF_BAD_NFC_TEST_FILES); do \
-	  name=`basename $$test .rdf` ; \
-	  baseuri=$(BASE_URI)$$name.rdf; \
-	  $(RECHO) $(RECHO_N) "Checking $$test $(RECHO_C)"; \
-	  $(RAPPER) -q -m strict -o ntriples file:$(srcdir)/$$test $$baseuri > $$base.res 2> $$base.err; \
-	  status=$$?; \
-	  if test $$status -eq 1 ; then \
-	    $(RECHO) "ok"; \
-	  elif test $$status -eq 2 ; then \
-	    $(RECHO) "FAILED - parsing succeeded with a warning"; \
-	    cat $$base.res; grep Warning $$base.err; result=1; \
-	  elif test $$status -eq 0 ; then \
-	    $(RECHO) "FAILED - parsing succeeded but should have failed (NFC test)"; \
-	    cat $$base.res; result=0; \
-	  else \
-	    $(RECHO) "FAILED - parsing failed with unknown status $$status"; \
-	    cat $$base.res; result=1; \
-	  fi; \
-	  printf 'ADD_TEST(%s %s) # WILL_FAIL\n' \
-		rdfxml.$$name \
-		"\$${RAPPER} -q -m strict -o ntriples file:\$${CMAKE_CURRENT_SOURCE_DIR}/$$test $$baseuri" >>CMakeTests.txt; \
-	  printf '\t%s\n' rdfxml.$$name >>CMakeTmp.txt; \
-	done; \
-	(printf '\nSET_TESTS_PROPERTIES(\n'; \
-	 cat CMakeTmp.txt; \
-	 printf '\tPROPERTIES\n\tWILL_FAIL TRUE\n)\n\n') >>CMakeTests.txt; \
-	rm -f CMakeTmp.txt; \
-	rm -f $$base.res $$base.err ; \
-	set -e; exit $$result
+check-bad-nfc-rdf: build-rapper
+	$(PYTHON3) "$(srcdir)/check-nfc.py" "$(RAPPER)$(EXEEXT)" $(nfc_mode) \
+	  "$(srcdir)" $(RDF_BAD_NFC_TEST_FILES)
 
 if MAINTAINER_MODE
 check_warn_rdf_deps = $(RDF_WARN_TEST_FILES)

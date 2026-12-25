@@ -444,17 +444,19 @@ SET_TESTS_PROPERTIES(
 	WILL_FAIL TRUE
 )
 
-ADD_TEST(rdfxml.bad-15 ${RAPPER} -q -m strict -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-15.rdf http://librdf.org/raptor/tests/bad-15.rdf) # WILL_FAIL
-ADD_TEST(rdfxml.bad-16 ${RAPPER} -q -m strict -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-16.rdf http://librdf.org/raptor/tests/bad-16.rdf) # WILL_FAIL
-ADD_TEST(rdfxml.bad-17 ${RAPPER} -q -m strict -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-17.rdf http://librdf.org/raptor/tests/bad-17.rdf) # WILL_FAIL
-
-SET_TESTS_PROPERTIES(
-	rdfxml.bad-15
-	rdfxml.bad-16
-	rdfxml.bad-17
-	PROPERTIES
-	WILL_FAIL TRUE
-)
+IF(RAPTOR_PARSER_RDFXML AND RAPTOR_SERIALIZER_NTRIPLES)
+	FIND_PACKAGE(Python3 REQUIRED COMPONENTS Interpreter)
+	SET(nfc_mode none)
+	IF(RAPTOR_NFC_ICU)
+		SET(nfc_mode icu)
+	ENDIF()
+	FOREACH(fixture bad-15 bad-16 bad-17)
+		ADD_TEST(NAME rdfxml.${fixture} COMMAND "${Python3_EXECUTABLE}"
+			"${CMAKE_CURRENT_SOURCE_DIR}/check-nfc.py"
+			$<TARGET_FILE:rapper> ${nfc_mode}
+			"${CMAKE_CURRENT_SOURCE_DIR}" ${fixture}.rdf)
+	ENDFOREACH()
+ENDIF()
 
 RAPPER_TEST(rdfxml.warn-00
 	"${RAPPER} -q -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/warn-00.rdf http://librdf.org/raptor/tests/warn-00.rdf"

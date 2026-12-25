@@ -106,6 +106,17 @@ IF(RAPTOR_PARSER_TURTLE)
 	ADD_TEST(bugs.issue148 raptor_issue148_test)
 ENDIF(RAPTOR_PARSER_TURTLE)
 
+IF(RAPTOR_PARSER_RDFXML)
+	ADD_EXECUTABLE(raptor_issue143_test issue143.c)
+	# Use this build's NFC configuration even after in-tree Autotools builds.
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue143_test BEFORE PRIVATE
+		${CMAKE_BINARY_DIR}/src
+		${CMAKE_SOURCE_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue143_test raptor2)
+	ADD_TEST(bugs.issue143 raptor_issue143_test)
+ENDIF(RAPTOR_PARSER_RDFXML)
+
 IF(RAPTOR_SERIALIZER_DOT)
 	ADD_EXECUTABLE(raptor_issue149_test issue149.c)
 	TARGET_INCLUDE_DIRECTORIES(raptor_issue149_test PRIVATE

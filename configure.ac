@@ -1120,9 +1120,9 @@ dnl Enable NFC code only if enabled and used (rdfxml)
 need_icu=no
 if test $use_nfc = yes -a $have_icu = yes; then
   need_icu=yes
-  AC_DEFINE([RAPTOR_ICU_NFC], 1, [Use ICU for Unicode NFC check])
+  AC_DEFINE([RAPTOR_NFC_ICU], 1, [Use ICU for Unicode NFC check])
 fi
-AM_CONDITIONAL(RAPTOR_ICU_NFC, test $need_icu = yes)
+AM_CONDITIONAL(RAPTOR_NFC_ICU, test $need_icu = yes)
 
 
 
@@ -1205,7 +1205,6 @@ if test $need_icu = yes; then
   nfc_library="ICU UC $ICU_UC_VERSION"
 fi
 AC_MSG_RESULT($nfc_library)
-AM_CONDITIONAL(RAPTOR_NFC_ICU, test $need_icu = yes)
 
 
 have_lininn=no
