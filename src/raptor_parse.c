@@ -179,21 +179,19 @@ raptor_world_register_parser_factory(raptor_world* world,
   parser->world = world;
 
   parser->desc.mime_types = NULL;
-  
-  if(raptor_sequence_push(world->parsers, parser))
-    return NULL; /* on error, parser is already freed by the sequence */
-  
+
   /* Call the parser registration function on the new object */
   if(factory(parser))
-    return NULL; /* parser is owned and freed by the parsers sequence */
+    goto tidy;
   
   if(raptor_syntax_description_validate(&parser->desc)) {
     raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                      "Parser description failed to validate\n");
     goto tidy;
   }
-  
 
+  if(raptor_sequence_push(world->parsers, parser))
+    return NULL; /* on error, parser is already freed by the sequence */
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG2("Registered parser %s\n", parser->desc.names[0]);

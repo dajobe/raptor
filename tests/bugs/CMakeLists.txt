@@ -225,6 +225,15 @@ TARGET_INCLUDE_DIRECTORIES(raptor_issue158_test PRIVATE
 TARGET_LINK_LIBRARIES(raptor_issue158_test raptor2)
 ADD_TEST(bugs.issue158 raptor_issue158_test)
 
+ADD_EXECUTABLE(raptor_issue165_test issue165.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_issue165_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_COMPILE_DEFINITIONS(raptor_issue165_test PRIVATE RAPTOR_INTERNAL=1)
+TARGET_LINK_LIBRARIES(raptor_issue165_test raptor2_impl)
+ADD_TEST(bugs.issue165 raptor_issue165_test)
+
 # Skips the parsers that are not built
 ADD_EXECUTABLE(raptor_parser_cleanup_test parser_cleanup.c)
 TARGET_INCLUDE_DIRECTORIES(raptor_parser_cleanup_test PRIVATE

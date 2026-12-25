@@ -159,19 +159,19 @@ raptor_serializer_register_factory(raptor_world* world,
   serializer->world = world;
 
   serializer->desc.mime_types = NULL;
-  
-  if(raptor_sequence_push(world->serializers, serializer))
-    return NULL; /* on error, serializer is already freed by the sequence */
 
   /* Call the serializer registration function on the new object */
   if(factory(serializer))
-    return NULL; /* serializer is owned and freed by the serializers sequence */
+    goto tidy;
   
   if(raptor_syntax_description_validate(&serializer->desc)) {
     raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                      "Serializer description failed to validate\n");
     goto tidy;
   }
+
+  if(raptor_sequence_push(world->serializers, serializer))
+    return NULL; /* on error, serializer is already freed by the sequence */
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG2("Registered serializer %s\n", serializer->desc.names[0]);
