@@ -20,11 +20,12 @@
 # 
 # 
 
-TEST_FILES=test-01.html
+TEST_FILES=test-01.html test-02.html test-03.html
 TEST_BAD_FILES=
-TEST_OUT_FILES=test-01.out
+TEST_OUT_FILES=test-01.out test-02.out test-03.out
 TEST_DATA_FILES=\
-data-01.rdf data-02.rdf data-01.nt
+data-01.rdf data-02.rdf data-01.nt \
+transform-01.xsl transform-02.xsl
 
 ALL_TEST_FILES= \
 	$(TEST_FILES) \

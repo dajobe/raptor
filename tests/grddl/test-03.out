@@ -1,0 +1,2 @@
+<http://example.org/transform-01> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Triple from transform-01.xsl" .
+<http://example.org/transform-02> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Triple from transform-02.xsl" .

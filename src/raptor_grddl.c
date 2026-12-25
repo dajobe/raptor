@@ -1226,14 +1226,15 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
 
       memcpy(buffer, uri_string, list_len + 1);
       
-      for(start = end = buffer; end; start = end+1) {
+      for(start = buffer; start; start = end ? end + 1 : NULL) {
         grddl_xml_context* xml_context;
 
         end = strchr(start, ' ');
         if(end)
           *end = '\0';
         
-        if(start == end)
+        /* skip empty items from leading, repeated or trailing spaces */
+        if(!*start)
           continue;
         
         RAPTOR_DEBUG2("Got list match URI '%s'\n", start);
@@ -1243,7 +1244,7 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
                                                (const unsigned char*)start);
         if(flags & MATCH_IS_PROFILE &&
            !strcmp((const char*)raptor_uri_as_string(uri),
-                   "http://www.w3.org/2003/g/data-view'")) {
+                   "http://www.w3.org/2003/g/data-view")) {
           raptor_free_uri(uri);
           continue;
         }
