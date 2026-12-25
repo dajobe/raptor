@@ -1873,16 +1873,17 @@ raptor_parser_parse_iostream(raptor_parser* rdf_parser, raptor_iostream *iostr,
     ilen = raptor_iostream_read_bytes(rdf_parser->buffer, 1,
                                       RAPTOR_READ_BUFFER_SIZE, iostr);
     if(ilen < 0)
-      break;
+      return 1;
     len = RAPTOR_GOOD_CAST(size_t, ilen);
     is_end = (len < RAPTOR_READ_BUFFER_SIZE);
 
     rc = raptor_parser_parse_chunk(rdf_parser, rdf_parser->buffer, len, is_end);
     if(rc || is_end)
-      break;
+      return rc;
   }
-  
-  return rc;
+
+  /* EOF may be visible before the first read or just after a full read. */
+  return raptor_parser_parse_chunk(rdf_parser, NULL, 0, 1);
 }
 
 
@@ -1911,6 +1912,113 @@ raptor_parse_test_count_statement(void *user_data, raptor_statement *statement)
 {
   (void)statement;
   (*(int*)user_data)++;
+}
+
+
+struct raptor_parse_test_iostream_chunks {
+  size_t bytes;
+  unsigned int final_calls;
+  int final_status;
+};
+
+
+static int
+raptor_parse_test_iostream_chunk(raptor_parser *parser,
+                                const unsigned char *buffer, size_t len,
+                                int is_end)
+{
+  struct raptor_parse_test_iostream_chunks *chunks =
+    (struct raptor_parse_test_iostream_chunks*)parser->context;
+
+  (void)buffer;
+  if(chunks->final_calls)
+    return 1;
+
+  chunks->bytes += len;
+  if(is_end) {
+    chunks->final_calls++;
+    return chunks->final_status;
+  }
+  return 0;
+}
+
+
+static int
+raptor_parse_test_iostream_read_error(void *user_data, void *ptr,
+                                     size_t size, size_t nmemb)
+{
+  (void)user_data;
+  (void)ptr;
+  (void)size;
+  (void)nmemb;
+  return -1;
+}
+
+
+static int
+raptor_parse_test_iostream_check(raptor_iostream *iostr, size_t bytes,
+                                unsigned int final_calls, int final_status,
+                                int expect_failure)
+{
+  raptor_parser_factory factory = { 0 };
+  raptor_parser parser = { 0 };
+  struct raptor_parse_test_iostream_chunks chunks = { 0, 0, final_status };
+  int rc;
+
+  if(!iostr) {
+    fprintf(stderr, "Could not create parser test iostream\n");
+    return 1;
+  }
+
+  factory.chunk = raptor_parse_test_iostream_chunk;
+  parser.factory = &factory;
+  parser.context = &chunks;
+  rc = raptor_parser_parse_iostream(&parser, iostr, NULL);
+  raptor_free_iostream(iostr);
+
+  if(chunks.bytes == bytes && chunks.final_calls == final_calls &&
+     (rc != 0) == expect_failure)
+    return 0;
+
+  fprintf(stderr,
+          "Iostream parse got %lu bytes, %u final calls, status %d; "
+          "expected %lu bytes, %u final calls and %s\n",
+          (unsigned long)chunks.bytes, chunks.final_calls, rc,
+          (unsigned long)bytes, final_calls,
+          expect_failure ? "failure" : "success");
+  return 1;
+}
+
+
+/* Issue #161: memory iostreams can report EOF immediately after a full read. */
+static int
+raptor_parse_test_iostream_final(raptor_world *world)
+{
+  static const size_t lengths[] = {
+    0, RAPTOR_READ_BUFFER_SIZE - 1, RAPTOR_READ_BUFFER_SIZE,
+    RAPTOR_READ_BUFFER_SIZE + 1, 2 * RAPTOR_READ_BUFFER_SIZE - 1,
+    2 * RAPTOR_READ_BUFFER_SIZE, 2 * RAPTOR_READ_BUFFER_SIZE + 1
+  };
+  static const raptor_iostream_handler error_handler = {
+    2, NULL, NULL, NULL, NULL, NULL, raptor_parse_test_iostream_read_error, NULL
+  };
+  static unsigned char doc[2 * RAPTOR_READ_BUFFER_SIZE + 1];
+  raptor_iostream *iostr;
+  size_t i;
+  int failures = 0;
+
+  for(i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+    iostr = raptor_new_iostream_from_string(world, doc, lengths[i]);
+    failures += raptor_parse_test_iostream_check(iostr, lengths[i], 1, 0, 0);
+  }
+
+  iostr = raptor_new_iostream_from_string(world, doc, RAPTOR_READ_BUFFER_SIZE);
+  failures += raptor_parse_test_iostream_check(iostr, RAPTOR_READ_BUFFER_SIZE,
+                                             1, 1, 1);
+
+  iostr = raptor_new_iostream_from_handler(world, NULL, &error_handler);
+  failures += raptor_parse_test_iostream_check(iostr, 0, 0, 0, 1);
+  return failures;
 }
 
 
@@ -2154,6 +2262,7 @@ main(int argc, char *argv[])
   i += raptor_parse_test_null_base(world, "ntriples", 0, 1);
   i += raptor_parse_test_null_base(world, "turtle", 1, 0);
   i += raptor_parse_test_null_base(world, "turtle", 1, 1);
+  i += raptor_parse_test_iostream_final(world);
 
   /* rdf:_0 is an ordinary IRI, not a container membership property. */
   i += raptor_parse_test_ordinal(world, "ntriples");
