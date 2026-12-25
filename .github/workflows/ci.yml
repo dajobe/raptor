@@ -202,6 +202,49 @@ jobs:
       - name: Build documentation
         run: make -C docs
 
+  # The libxml2 in Debian 13 chooses its element callbacks differently
+  # from the other libxml2 builds tested here (issue 182).
+  debian:
+    name: CMake (Debian 13)
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 30
+
+    steps:
+      # The image has no git, which the checkout needs for submodules.
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            bison \
+            build-essential \
+            ca-certificates \
+            cmake \
+            flex \
+            git \
+            libcurl4-gnutls-dev \
+            libxml2-dev \
+            libxslt1-dev \
+            libyajl-dev \
+            pkg-config \
+            python-is-python3
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4
+
   asan:
     name: ASan and UBSan (Ubuntu, Clang)
     runs-on: ubuntu-latest
