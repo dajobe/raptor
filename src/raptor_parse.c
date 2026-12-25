@@ -563,6 +563,10 @@ raptor_free_parser(raptor_parser* rdf_parser)
  *
  * After draining the FILE* stream (EOF), fclose is not called on it.
  *
+ * The parser's locator refers to @filename only during this call and
+ * has no file name after it returns, so the caller can then free
+ * @filename.
+ *
  * Return value: non 0 on failure, <0 if a required base URI was missing
  **/
 int
@@ -573,15 +577,19 @@ raptor_parser_parse_file_stream(raptor_parser* rdf_parser,
   int rc = 0;
   raptor_locator *locator = &rdf_parser->locator;
 
-  if(!stream)
+  if(!stream) {
+    locator->file = NULL;
     return 1;
+  }
 
   locator->line= locator->column = -1;
   locator->file= filename;
 
   rc = raptor_parser_parse_start(rdf_parser, base_uri);
-  if(rc)
+  if(rc) {
+    locator->file = NULL;
     return rc;
+  }
   
   while(!feof(stream)) {
     size_t len = fread(rdf_parser->buffer, 1, RAPTOR_READ_BUFFER_SIZE, stream);
@@ -591,6 +599,9 @@ raptor_parser_parse_file_stream(raptor_parser* rdf_parser,
     if(rc || is_end)
       break;
   }
+
+  /* The caller owns the file name and can free it after this returns */
+  locator->file = NULL;
 
   return (rc != 0);
 }
@@ -605,6 +616,9 @@ raptor_parser_parse_file_stream(raptor_parser* rdf_parser,
  * Parse RDF content at a file URI.
  *
  * If @uri is NULL (source is stdin), then the @base_uri is required.
+ *
+ * The parser's locator has the file name only while the content is
+ * parsed, not after this returns.
  *
  * The return value reflects only fatal-stop conditions: a parser can
  * report recoverable (error-level) problems and still return 0, since
