@@ -349,6 +349,10 @@ raptor_new_serializer(raptor_world* world, const char *name)
   raptor_object_options_init(&rdf_serializer->options,
                              RAPTOR_OPTION_AREA_SERIALIZER);
 
+  /* A factory can compare the name to select a variant of its syntax */
+  if(!name)
+    name = factory->desc.names[0];
+
   if(factory->init(rdf_serializer, name)) {
     raptor_free_serializer(rdf_serializer);
     return NULL;

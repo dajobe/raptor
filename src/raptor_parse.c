@@ -378,6 +378,10 @@ raptor_new_parser(raptor_world* world, const char *name)
   raptor_parser_set_strict(rdf_parser, 
                            RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_STRICT));
 
+  /* A factory can compare the name to select a variant of its syntax */
+  if(!name)
+    name = factory->desc.names[0];
+
   if(factory->init(rdf_parser, name)) {
     raptor_free_parser(rdf_parser);
     return NULL;
