@@ -122,6 +122,14 @@ IF(RAPTOR_SERIALIZER_DOT)
 	)
 	TARGET_LINK_LIBRARIES(raptor_issue150_test raptor2)
 	ADD_TEST(bugs.issue150 raptor_issue150_test)
+
+	ADD_EXECUTABLE(raptor_issue159_test issue159.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue159_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue159_test raptor2)
+	ADD_TEST(bugs.issue159 raptor_issue159_test)
 ENDIF(RAPTOR_SERIALIZER_DOT)
 
 IF(RAPTOR_PARSER_NTRIPLES)

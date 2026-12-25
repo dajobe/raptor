@@ -39,6 +39,7 @@ endif
 if RAPTOR_SERIALIZER_DOT
 TESTS += raptor_issue149_test$(EXEEXT)
 TESTS += raptor_issue150_test$(EXEEXT)
+TESTS += raptor_issue159_test$(EXEEXT)
 endif
 
 if RAPTOR_SERIALIZER_TURTLE
@@ -114,6 +115,8 @@ raptor_issue157_test_SOURCES=issue157.c
 raptor_issue157_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue158_test_SOURCES=issue158.c
 raptor_issue158_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue159_test_SOURCES=issue159.c
+raptor_issue159_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue160_test_SOURCES=issue160.c
 raptor_issue160_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue164_test_SOURCES=issue164.c

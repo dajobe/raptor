@@ -110,10 +110,11 @@ test_set_namespace(raptor_world *world, int *logs)
   failures += check_rc("log count after the document", *logs, 0);
 
   failures += check_contains("set_namespace", (const char*)document,
-                             "\t\"Rex:s\" -> \"Rex:o\" [ label=\"p\" ];\n");
+                             "\t\"R" EX_NS "s\" -> \"R" EX_NS "o\""
+                             " [ label=\":p\" ];\n");
   failures += check_contains("set_namespace", (const char*)document,
                              "Namespaces:\\nex: " EX_NS "\\n"
-                             DEFAULT_NS "\\n\";\n");
+                             ": " DEFAULT_NS "\\n\";\n");
 
   tidy:
   raptor_statement_clear(&statement);
@@ -190,11 +191,11 @@ test_rdfxml(raptor_world *world, int *logs)
   failures += check_rc("statement count", state.statements, 1);
 
   failures += check_contains("RDF/XML", (const char*)document,
-      "\t\"Rhttp://example.org/s\" -> \"Lo\" [ label=\"p\" ];\n");
+      "\t\"Rhttp://example.org/s\" -> \"Lo\" [ label=\":p\" ];\n");
   failures += check_contains("RDF/XML", (const char*)document,
       "Namespaces:\\n"
       "rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#\\n"
-      EX_NS "\\n\";\n");
+      ": " EX_NS "\\n\";\n");
 
   tidy:
   if(state.serializer)

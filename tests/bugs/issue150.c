@@ -64,10 +64,10 @@ static const test_case test_cases[] = {
     "\n\tlabel=\"\\n\\nModel:\\n(Unknown)\";\n}\n" },
   { "ended, with a namespace", STOP_AFTER_END, 1, 1,
     DOCUMENT_START
-    "\t\"Rex:s\" -> \"B_:b\" [ label=\"ex:p\" ];\n"
+    "\t\"R" EX_NS "s\" -> \"B_:b\" [ label=\"ex:p\" ];\n"
     "\t\"B_:b\" -> \"Lvalue\" [ label=\"ex:p\" ];\n"
     "\n\t// Resources\n"
-    "\t\"Rex:s\" [ label=\"ex:s\", shape = ellipse, color = blue ];\n"
+    "\t\"R" EX_NS "s\" [ label=\"ex:s\", shape = ellipse, color = blue ];\n"
     "\n\t// Anonymous nodes\n"
     "\t\"B_:b\" [ label=\"\", shape = circle, color = green ];\n"
     "\n\t// Literals\n"
