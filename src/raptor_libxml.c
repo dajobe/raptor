@@ -823,11 +823,12 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
       err->message[len - 1] = '\0';
   }
 
-  /* libxml 2.13 and later report out of memory with a NULL message.
-   * Use the text earlier versions gave so the error logged is not just
-   * the "XML parser error: " prefix. */
+  /* libxml 2.12 can report a buffer allocation failure with a generic
+   * placeholder, and 2.13 and later can supply no message.  Keep any
+   * more specific explanation of the allocation failure. */
   message = err->message;
-  if(!message && err->code == XML_ERR_NO_MEMORY)
+  if(err->code == XML_ERR_NO_MEMORY &&
+     (!message || !strcmp(message, "Unregistered error message")))
     message = "Memory allocation failed";
 
   sb = raptor_new_stringbuffer();
