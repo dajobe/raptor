@@ -380,6 +380,30 @@ raptor_serializer_abandon_iostream(raptor_serializer *rdf_serializer)
 
 
 /*
+ * raptor_serializer_set_base_uri:
+ * @rdf_serializer: the #raptor_serializer
+ * @uri: new base URI or NULL
+ *
+ * INTERNAL - Replace the base URI and reset the locator for a new document.
+ *
+ * The serializer takes ownership of the reference @uri.  The caller must
+ * take that reference before the call, since the serializer may hold the
+ * only other one: raptor_serializer_get_locator() hands out the base URI.
+ */
+static void
+raptor_serializer_set_base_uri(raptor_serializer *rdf_serializer,
+                               raptor_uri *uri)
+{
+  if(rdf_serializer->base_uri)
+    raptor_free_uri(rdf_serializer->base_uri);
+
+  rdf_serializer->base_uri = uri;
+  rdf_serializer->locator.uri = uri;
+  rdf_serializer->locator.line = rdf_serializer->locator.column = 0;
+}
+
+
+/*
  * raptor_serializer_start:
  * @rdf_serializer: the #raptor_serializer
  *
@@ -448,15 +472,8 @@ raptor_serializer_start_to_iostream(raptor_serializer *rdf_serializer,
 
   raptor_serializer_abandon_iostream(rdf_serializer);
 
-  if(rdf_serializer->base_uri)
-    raptor_free_uri(rdf_serializer->base_uri);
-
-  if(uri)
-    uri = raptor_uri_copy(uri);
-  
-  rdf_serializer->base_uri = uri;
-  rdf_serializer->locator.uri = uri;
-  rdf_serializer->locator.line = rdf_serializer->locator.column = 0;
+  raptor_serializer_set_base_uri(rdf_serializer,
+                                 uri ? raptor_uri_copy(uri) : NULL);
 
   rdf_serializer->iostream = iostream;
 
@@ -480,6 +497,7 @@ raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
                                     const char *filename)
 {
   unsigned char *uri_string;
+  raptor_uri *uri;
 
   /* Closed before the file is opened again, in case it is the same one */
   raptor_serializer_abandon_iostream(rdf_serializer);
@@ -488,21 +506,18 @@ raptor_serializer_start_to_filename(raptor_serializer *rdf_serializer,
   if(!uri_string)
     return 1;
 
-  if(rdf_serializer->base_uri)
-    raptor_free_uri(rdf_serializer->base_uri);
-
-  rdf_serializer->base_uri = raptor_new_uri(rdf_serializer->world, uri_string);
-  rdf_serializer->locator.uri = rdf_serializer->base_uri;
-  rdf_serializer->locator.line = rdf_serializer->locator.column = 0;
-
+  uri = raptor_new_uri(rdf_serializer->world, uri_string);
   RAPTOR_FREE(char*, uri_string);
 
   /* Checked before the file is opened, which would truncate it */
-  if(!rdf_serializer->base_uri)
-    return 1;
+  if(uri)
+    rdf_serializer->iostream = raptor_new_iostream_to_filename(rdf_serializer->world,
+                                                               filename);
 
-  rdf_serializer->iostream = raptor_new_iostream_to_filename(rdf_serializer->world,
-                                                             filename);
+  /* After the last use of filename, which may be part of the string of
+   * the old base URI */
+  raptor_serializer_set_base_uri(rdf_serializer, uri);
+
   if(!rdf_serializer->iostream)
     return 1;
 
@@ -531,15 +546,8 @@ raptor_serializer_start_to_string(raptor_serializer *rdf_serializer,
 {
   raptor_serializer_abandon_iostream(rdf_serializer);
 
-  if(rdf_serializer->base_uri)
-    raptor_free_uri(rdf_serializer->base_uri);
-
-  if(uri)
-    rdf_serializer->base_uri = raptor_uri_copy(uri);
-  else
-    rdf_serializer->base_uri = NULL;
-  rdf_serializer->locator.uri = rdf_serializer->base_uri;
-  rdf_serializer->locator.line = rdf_serializer->locator.column = 0;
+  raptor_serializer_set_base_uri(rdf_serializer,
+                                 uri ? raptor_uri_copy(uri) : NULL);
 
 
   rdf_serializer->iostream = raptor_new_iostream_to_string(rdf_serializer->world,
@@ -574,15 +582,8 @@ raptor_serializer_start_to_file_handle(raptor_serializer *rdf_serializer,
 {
   raptor_serializer_abandon_iostream(rdf_serializer);
 
-  if(rdf_serializer->base_uri)
-    raptor_free_uri(rdf_serializer->base_uri);
-
-  if(uri)
-    rdf_serializer->base_uri = raptor_uri_copy(uri);
-  else
-    rdf_serializer->base_uri = NULL;
-  rdf_serializer->locator.uri = rdf_serializer->base_uri;
-  rdf_serializer->locator.line = rdf_serializer->locator.column = 0;
+  raptor_serializer_set_base_uri(rdf_serializer,
+                                 uri ? raptor_uri_copy(uri) : NULL);
 
   rdf_serializer->iostream = raptor_new_iostream_to_file_handle(rdf_serializer->world, fh);
   if(!rdf_serializer->iostream)
