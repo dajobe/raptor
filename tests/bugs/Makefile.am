@@ -15,6 +15,12 @@ if RAPTOR_PARSER_NTRIPLES
 TESTS += raptor_issue157_test$(EXEEXT)
 endif
 
+if RAPTOR_PARSER_GUESS
+if RAPTOR_PARSER_NTRIPLES
+TESTS += raptor_issue164_test$(EXEEXT)
+endif
+endif
+
 if RAPTOR_PARSER_TRIG
 if RAPTOR_PARSER_TURTLE
 TESTS += raptor_issue122_test$(EXEEXT)
@@ -110,6 +116,8 @@ raptor_issue158_test_SOURCES=issue158.c
 raptor_issue158_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue160_test_SOURCES=issue160.c
 raptor_issue160_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue164_test_SOURCES=issue164.c
+raptor_issue164_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
