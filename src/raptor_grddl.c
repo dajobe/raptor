@@ -50,6 +50,8 @@
 #include "raptor2.h"
 #include "raptor_internal.h"
 
+/* for xmlSAXVersion() */
+#include <libxml/SAX2.h>
 #include <libxml/xpath.h>
 /* for xmlXPathRegisterNs() */
 #include <libxml/xpathInternals.h>
@@ -104,6 +106,9 @@ struct raptor_grddl_parser_context_s {
   htmlParserCtxtPtr html_ctxt;
   /* XML document ctxt */
   xmlParserCtxtPtr xml_ctxt;
+  /* ctxt that is reading a document, to locate its errors: one of
+   * those above or that of an XSLT stylesheet */
+  xmlParserCtxtPtr reading_ctxt;
 
   /* Create xpath evaluation context */
   xmlXPathContextPtr xpathCtx; 
@@ -215,6 +220,92 @@ raptor_grddl_xsltGenericError_handler(void *user_data, const char *msg, ...)
     RAPTOR_FREE(char*, nmsg);
 
   va_end(arguments);
+}
+
+
+/* libxml finds this in the SAX handlers of the parser context, so it is
+ * only called for one made by raptor_grddl_new_libxml_context(), or one
+ * that libxml made from that to read an entity.  The parser is found
+ * there too, in the field of the handlers that is for applications. */
+static void
+raptor_grddl_xmlStructuredError_handler(void *user_data,
+                                        raptor_xmlErrorPtr err)
+{
+  raptor_parser* rdf_parser = NULL;
+  xmlParserCtxtPtr xc;
+  raptor_locator locator;
+
+  if(err && err->ctxt) {
+    xc = (xmlParserCtxtPtr)err->ctxt;
+    if(xc->sax)
+      rdf_parser = (raptor_parser*)xc->sax->_private;
+  }
+
+  if(!rdf_parser || rdf_parser->magic != RAPTOR_LIBXML_MAGIC) {
+    raptor_libxml_xmlStructuredError_handler_common(NULL, NULL, err);
+    return;
+  }
+
+  /* A copy, as the parser reports its own errors for the whole document */
+  locator = rdf_parser->locator;
+  locator.line = -1;
+  locator.column = -1;
+
+  /* The first input is the document, and any others are entities that it
+   * refers to.  In the external DTD subset the first is that instead. */
+  xc = ((raptor_grddl_parser_context*)rdf_parser->context)->reading_ctxt;
+  if(xc && xc->inSubset != 2 && xc->inputNr > 0)
+    locator.line = xc->inputTab[0]->line;
+
+  raptor_libxml_xmlStructuredError_handler_common(rdf_parser->world,
+                                                  &locator, err);
+}
+
+
+/* Make a libxml push parser context that builds a document and reports
+ * errors to the world of the parser, not to the last world opened. */
+static xmlParserCtxtPtr
+raptor_grddl_new_libxml_context(raptor_parser* rdf_parser, int is_html,
+                                const char* buffer, size_t len,
+                                const char* uri_string)
+{
+  raptor_grddl_parser_context* grddl_parser;
+  xmlSAXHandler sax;
+  xmlParserCtxtPtr xc;
+
+  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+  grddl_parser->reading_ctxt = NULL;
+
+  /* The default handlers for each, with an error handler */
+  memset(&sax, '\0', sizeof(sax));
+  if(is_html)
+    xmlSAX2InitHtmlDefaultSAXHandler(&sax);
+  else
+    xmlSAXVersion(&sax, 2);
+  sax.serror = raptor_grddl_xmlStructuredError_handler;
+  sax._private = rdf_parser;
+#ifdef RAPTOR_LIBXML_XMLSAXHANDLER_INITIALIZED
+  /* libxml copies _private and serror, and calls serror, only with this
+   * value, which is not the default for HTML */
+  sax.initialized = XML_SAX2_MAGIC;
+#endif
+
+  if(is_html) {
+    xmlCharEncoding enc;
+
+    enc = xmlDetectCharEncoding((const unsigned char*)buffer,
+                                RAPTOR_BAD_CAST(int, len));
+    xc = htmlCreatePushParserCtxt(&sax, NULL, buffer,
+                                  RAPTOR_BAD_CAST(int, len), uri_string, enc);
+  } else
+    xc = xmlCreatePushParserCtxt(&sax, NULL, buffer,
+                                 RAPTOR_BAD_CAST(int, len), uri_string);
+
+  /* With no user data given, that is the context, as the default
+   * handlers need */
+  grddl_parser->reading_ctxt = xc;
+
+  return xc;
 }
 
 
@@ -910,9 +1001,9 @@ raptor_grddl_uri_xml_parse_bytes(raptor_www* www,
   if(!xpbc->xc) {
     xmlParserCtxtPtr xc;
     
-    xc = xmlCreatePushParserCtxt(NULL, NULL,
-                                 (const char*)ptr, RAPTOR_BAD_CAST(int, len),
-                                 (const char*)raptor_uri_as_string(xpbc->base_uri));
+    xc = raptor_grddl_new_libxml_context(xpbc->rdf_parser, 0,
+                                         (const char*)ptr, len,
+                                         (const char*)raptor_uri_as_string(xpbc->base_uri));
     if(!xc)
       rc = 1;
     else {
@@ -1543,10 +1634,10 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                     RAPTOR_VOIDP(rdf_parser));
 
       /* try to create an XML parser context */
-      grddl_parser->xml_ctxt = xmlCreatePushParserCtxt(NULL, NULL,
-                                                       (const char*)buffer,
-                                                       RAPTOR_BAD_CAST(int, buffer_len),
-                                                       (const char*)uri_string);
+      grddl_parser->xml_ctxt = raptor_grddl_new_libxml_context(rdf_parser, 0,
+                                                               (const char*)buffer,
+                                                               buffer_len,
+                                                               (const char*)uri_string);
       if(!grddl_parser->xml_ctxt) {
         RAPTOR_DEBUG2("Parser %p: Creating an XML parser failed\n",
                       RAPTOR_VOIDP(rdf_parser));
@@ -1590,20 +1681,15 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
   
       /* try to create an HTML parser context */
       if(RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_HTML_TAG_SOUP)) {
-        xmlCharEncoding enc;
         int options;
 
         RAPTOR_DEBUG2("Parser %p: Creating an HTML parser\n",
                       RAPTOR_VOIDP(rdf_parser));
 
-        enc = xmlDetectCharEncoding((const unsigned char*)buffer,
-                                    RAPTOR_BAD_CAST(int, buffer_len));
-        grddl_parser->html_ctxt = htmlCreatePushParserCtxt(/*sax*/ NULL, 
-                                                           /*user_data*/ NULL,
-                                                           (const char *)buffer,
-                                                           RAPTOR_BAD_CAST(int, buffer_len),
-                                                           (const char *)uri_string,
-                                                           enc);
+        grddl_parser->html_ctxt = raptor_grddl_new_libxml_context(rdf_parser, 1,
+                                                                  (const char*)buffer,
+                                                                  buffer_len,
+                                                                  (const char*)uri_string);
         if(!grddl_parser->html_ctxt) {
           RAPTOR_DEBUG2("Parser %p: Creating an HTML parser failed\n",
                         RAPTOR_VOIDP(rdf_parser));
@@ -1624,9 +1710,11 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     
         grddl_parser->html_ctxt->vctxt.error = raptor_grddl_libxml_discard_error;
     
-        /* HTML_PARSE_NOWARNING disables sax->warning, vxtxt.warning  */
-        /* HTML_PARSE_NOERROR disables sax->error, vctxt.error */
-        options = HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING;
+        /* HTML_PARSE_NOERROR and HTML_PARSE_NOWARNING are not used.  With
+         * them, libxml 2.13 and later gives errors to the handler of the
+         * process and not to that of the context.  The errors are hidden
+         * by the ignore errors flag set above. */
+        options = 0;
 #ifdef HTML_PARSE_RECOVER
         options |= HTML_PARSE_RECOVER;
 #endif

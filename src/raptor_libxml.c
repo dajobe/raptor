@@ -52,12 +52,6 @@ static void raptor_libxml_error_common(void* user_data, const char *msg, va_list
 static void raptor_libxml_error(void *context, const char *msg, ...) RAPTOR_PRINTF_FORMAT(2, 3);
 static void raptor_libxml_fatal_error(void *context, const char *msg, ...) RAPTOR_PRINTF_FORMAT(2, 3);
 
-#if LIBXML_VERSION >= 21200
-#define raptor_xmlErrorPtr const xmlError *
-#else
-#define raptor_xmlErrorPtr xmlErrorPtr
-#endif
-
 static void raptor_libxml_xmlStructuredError_handler_global(void *user_data, raptor_xmlErrorPtr err);
 static void raptor_libxml_xmlStructuredError_handler_parsing(void *user_data, raptor_xmlErrorPtr err);
 
@@ -800,7 +794,15 @@ static const char* const raptor_libxml_domain_labels[XML_LAST_DL+2]= {
 };
   
 
-static void 
+/*
+ * raptor_libxml_xmlStructuredError_handler_common:
+ * @world: world to report to, or NULL
+ * @locator: location of the error, or NULL
+ * @err: libxml error
+ *
+ * INTERNAL - Report a libxml error to the log handler of a world
+ */
+void
 raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
                                                 raptor_locator *locator,
                                                 raptor_xmlErrorPtr err)
@@ -913,7 +915,7 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
 /* user_data is a raptor_world*
  *
  * Called for errors with no parser context, and for those of contexts
- * that were not made by a raptor_sax2, whose userData can be anything.
+ * that were not made by Raptor, whose userData can be anything.
  * There is no locator for either. */
 static void 
 raptor_libxml_xmlStructuredError_handler_global(void *user_data,

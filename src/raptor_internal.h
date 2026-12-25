@@ -233,6 +233,14 @@ extern void raptor_libxml_generic_error(void* user_data, const char *msg, ...) R
 extern int raptor_libxml_init(raptor_world* world);
 extern void raptor_libxml_finish(raptor_world* world);
 
+/* The type of the error given to a xmlStructuredErrorFunc */
+#if LIBXML_VERSION >= 21200
+#define raptor_xmlErrorPtr const xmlError *
+#else
+#define raptor_xmlErrorPtr xmlErrorPtr
+#endif
+void raptor_libxml_xmlStructuredError_handler_common(raptor_world *world, raptor_locator *locator, raptor_xmlErrorPtr err);
+
 extern void raptor_libxml_validation_error(void *context, const char *msg, ...) RAPTOR_PRINTF_FORMAT(2, 3);
 extern void raptor_libxml_validation_warning(void *context, const char *msg, ...) RAPTOR_PRINTF_FORMAT(2, 3);
 void raptor_libxml_free(xmlParserCtxtPtr xc);

@@ -50,6 +50,10 @@ if RAPTOR_PARSER_RDFA
 TESTS += raptor_issue113_test$(EXEEXT)
 endif
 
+if RAPTOR_PARSER_GRDDL
+TESTS += raptor_issue178_test$(EXEEXT)
+endif
+
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
 TESTS += raptor_issue116_test$(EXEEXT)
 TESTS += raptor_issue117_test$(EXEEXT)
@@ -160,3 +164,5 @@ raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
 raptor_turtle_streaming_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue178_test_SOURCES=issue178.c
+raptor_issue178_test_LDADD=$(RAPTOR_IMPL_LIBS)
