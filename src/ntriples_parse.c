@@ -105,6 +105,19 @@ raptor_ntriples_parse_init(raptor_parser* rdf_parser, const char *name)
 }
 
 
+/* Free the input that the parser holds */
+static void
+raptor_ntriples_discard_input(raptor_ntriples_parser_context* ntriples_parser)
+{
+  if(ntriples_parser->line_length)
+    RAPTOR_FREE(cdata, ntriples_parser->line);
+
+  ntriples_parser->line = NULL;
+  ntriples_parser->line_length = 0;
+  ntriples_parser->offset = 0;
+}
+
+
 /* PUBLIC FUNCTIONS */
 
 
@@ -118,8 +131,7 @@ raptor_ntriples_parse_terminate(raptor_parser* rdf_parser)
 {
   raptor_ntriples_parser_context *ntriples_parser;
   ntriples_parser = (raptor_ntriples_parser_context*)rdf_parser->context;
-  if(ntriples_parser->line_length)
-    RAPTOR_FREE(cdata, ntriples_parser->line);
+  raptor_ntriples_discard_input(ntriples_parser);
 }
 
 
@@ -151,6 +163,10 @@ raptor_ntriples_generate_statement(raptor_parser* parser,
   if(!parser->statement_handler)
     goto cleanup;
 
+  /* The handler of the graph mark may have aborted the parse */
+  if(parser->failed)
+    goto cleanup;
+
   /* Generate the statement */
   (*parser->statement_handler)(parser->user_data, statement);
 
@@ -162,12 +178,26 @@ raptor_ntriples_generate_statement(raptor_parser* parser,
 
 #define MAX_NTRIPLES_TERMS 4
 
-static void
+/*
+ * raptor_ntriples_parse_line:
+ * @rdf_parser: parser
+ * @buffer: line, which is modified
+ * @len: length of @buffer
+ *
+ * INTERNAL - Parse one line and deliver the statement on it, if any.
+ *
+ * A line with a syntax error is logged and skipped, which is not a
+ * failure: the parse carries on at the next line.
+ *
+ * Return value: non-0 if an allocation failed, which is not logged
+ */
+static int
 raptor_ntriples_parse_line(raptor_parser* rdf_parser,
                            unsigned char *buffer, size_t len)
 {
   raptor_ntriples_parser_context *ntriples_parser = (raptor_ntriples_parser_context*)rdf_parser->context;
   int i;
+  int rc = 0;
   unsigned char *p;
   raptor_term* terms[MAX_NTRIPLES_TERMS+1] = {NULL, NULL, NULL, NULL, NULL};
   
@@ -178,7 +208,7 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
   
   /* Handle empty  lines */
   if(!len)
-    return;
+    return 0;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
   RAPTOR_DEBUG3("handling line '%s' (%d bytes)\n", buffer, (unsigned int)len);
@@ -195,11 +225,11 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
 
   /* Handle empty - all whitespace lines */
   if(!len)
-    return;
+    return 0;
   
   /* Handle comment lines */
   if(*p == '#')
-    return;
+    return 0;
   
   /* Remove trailing spaces */
   while(len > 0 && isspace((int)p[len-1])) {
@@ -262,9 +292,15 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
     if(!term_len)
       goto cleanup;
 
+    if(!terms[i]) {
+      /* an allocation failed */
+      rc = 1;
+      goto cleanup;
+    }
+
     p += term_len;
 
-    if(terms[i] && terms[i]->type == RAPTOR_TERM_TYPE_URI) {
+    if(terms[i]->type == RAPTOR_TERM_TYPE_URI) {
       unsigned const char* uri_string;
 
       /* Check for absolute URI */
@@ -284,13 +320,12 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
     }
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-    if(terms[i]) {
+    if(1) {
       unsigned char* c = raptor_term_to_string(terms[i]);
       fprintf(stderr, "item %d: term '%s' type %d\n",
               i, c, terms[i]->type);
       raptor_free_memory(c);
-    } else
-      fprintf(stderr, "item %d: NULL term\n", i);
+    }
 #endif
 
     /* Look for terminating '.' after 3rd (ntriples) or 3rd/4th (nquads) term */
@@ -369,11 +404,27 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
     if(terms[i])
       raptor_free_term(terms[i]);
   }
+
+  return rc;
 }
 
 
+/*
+ * raptor_ntriples_parse_lines:
+ * @rdf_parser: parser
+ * @s: input
+ * @len: length of @s
+ * @is_end: non-0 if this is the end of the input
+ *
+ * INTERNAL - Add input to the buffer and parse the lines that it completes.
+ *
+ * Stops after a line where an allocation failed or a handler aborted the
+ * parse.  The rest of the input is then left in the buffer unread.
+ *
+ * Return value: non-0 on failure
+ */
 static int
-raptor_ntriples_parse_chunk(raptor_parser* rdf_parser, 
+raptor_ntriples_parse_lines(raptor_parser* rdf_parser,
                             const unsigned char *s, size_t len,
                             int is_end)
 {
@@ -475,7 +526,9 @@ raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
     fputs("<<<\n", stderr);
 #endif
     *ptr = '\0';
-    raptor_ntriples_parse_line(rdf_parser, line_start, len);
+    if(raptor_ntriples_parse_line(rdf_parser, line_start, len) ||
+       rdf_parser->failed)
+      return 1;
     
     rdf_parser->locator.line++;
 
@@ -525,21 +578,35 @@ raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
   }
 
   /* exit now, no more input */
-  if(is_end) {
-    if(ntriples_parser->offset != ntriples_parser->line_length) {
-       raptor_parser_error(rdf_parser, "Junk at end of input.");
-       return 1;
-    }
-    
-    if(rdf_parser->emitted_default_graph) {
-      raptor_parser_end_graph(rdf_parser, NULL, 0);
-      rdf_parser->emitted_default_graph--;
-    }
-
-    return 0;
+  if(is_end && ntriples_parser->offset != ntriples_parser->line_length) {
+    raptor_parser_error(rdf_parser, "Junk at end of input.");
+    return 1;
   }
     
   return 0;
+}
+
+
+static int
+raptor_ntriples_parse_chunk(raptor_parser* rdf_parser,
+                            const unsigned char *s, size_t len,
+                            int is_end)
+{
+  /* A parse that failed in an earlier chunk, or that was aborted since
+   * then, reads no more input. */
+  if(!rdf_parser->failed &&
+     raptor_ntriples_parse_lines(rdf_parser, s, len, is_end))
+    rdf_parser->failed = 1;
+
+  /* A chunk that failed is the last one that delivers anything, so the
+   * graph that the document opened ends here. */
+  if((is_end || rdf_parser->failed) && rdf_parser->emitted_default_graph) {
+    raptor_parser_end_graph(rdf_parser, NULL, 0);
+    rdf_parser->emitted_default_graph--;
+  }
+
+  /* The handler of that mark may have aborted the parse */
+  return rdf_parser->failed;
 }
 
 
@@ -552,6 +619,10 @@ raptor_ntriples_parse_start(raptor_parser* rdf_parser)
   locator->line = 1;
   locator->column = 0;
   locator->byte = 0;
+
+  /* A previous document may have stopped before the end of its input */
+  raptor_ntriples_discard_input(ntriples_parser);
+  rdf_parser->emitted_default_graph = 0;
 
   ntriples_parser->last_char = '\0';
 

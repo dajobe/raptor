@@ -103,6 +103,8 @@ static const struct {
   { "turtle", tests_turtle, 0 },
   { "turtle-lexer", tests_turtle_lexer, 0 },
   { "turtle-serializer", tests_turtle_serializer, 0 },
+  { "ntriples", tests_ntriples, 0 },
+  { "term", tests_term, 0 },
   { NULL, NULL, 0 }
 };
 

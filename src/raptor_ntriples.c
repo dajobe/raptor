@@ -35,6 +35,7 @@
 #ifdef HAVE_STDLIB_H
 #include <stdlib.h>
 #endif
+#include <limits.h>
 
 
 /* Raptor includes */
@@ -482,6 +483,16 @@ raptor_parse_turtle_term_internal(raptor_world* world,
 }
 
 
+/* Whether a URI is longer than raptor_new_uri() accepts.  Apart from this
+ * it rejects only an empty URI, which is not absolute, so once both have
+ * been checked it can fail only on an allocation. */
+static int
+raptor_ntriples_uri_too_long(const unsigned char* uri_string)
+{
+  return strlen((const char*)uri_string) > UINT_MAX;
+}
+
+
 /*
  * raptor_ntriples_parse_term:
  * @world: raptor world
@@ -497,7 +508,13 @@ raptor_parse_turtle_term_internal(raptor_world* world,
  * proceeds to be used in error messages.  The final value is written
  * into the #raptor_term pointed at by @term_p
  *
- * Return value: number of bytes processed or 0 on failure
+ * There are two ways to fail.  If @string is not a valid term, this logs
+ * the syntax error and returns 0.  If an allocation fails, this returns
+ * the number of bytes processed, sets @term_p to NULL and logs nothing,
+ * since nothing is wrong with the input.
+ *
+ * Return value: number of bytes processed or 0 if the input is invalid.
+ * The term was made only if @term_p is also not NULL.
  */
 size_t
 raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
@@ -507,6 +524,8 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
   unsigned char *p = string;
   unsigned char *dest;
   size_t term_length = 0;
+
+  *term_p = NULL;
 
   switch(*p) {
     case '<':
@@ -534,11 +553,15 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
           goto fail;
         }
 
-        uri = raptor_new_uri(world, dest);
-        if(!uri) {
+        if(raptor_ntriples_uri_too_long(dest)) {
           raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Could not create URI for '%s'", (const char *)dest);
           goto fail;
         }
+
+        uri = raptor_new_uri(world, dest);
+        if(!uri)
+          /* allocation failure */
+          break;
 
         *term_p = raptor_new_term_from_uri(world, uri);
         raptor_free_uri(uri);
@@ -675,12 +698,16 @@ raptor_ntriples_parse_term(raptor_world* world, raptor_locator* locator,
         }
 
         if(object_literal_datatype) {
-          datatype_uri = raptor_new_uri(world,
-                                        object_literal_datatype);
-          if(!datatype_uri) {
+          if(raptor_ntriples_uri_too_long(object_literal_datatype)) {
             raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Could not create literal datatype uri '%s'", object_literal_datatype);
             goto fail;
           }
+
+          datatype_uri = raptor_new_uri(world,
+                                        object_literal_datatype);
+          if(!datatype_uri)
+            /* allocation failure */
+            break;
         }
 
         *term_p = raptor_new_term_from_counted_literal(world,

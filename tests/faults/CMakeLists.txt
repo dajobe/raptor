@@ -71,6 +71,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			parser_sweeps.c
 			serializer_sweeps.c
 			world.c
+			term.c
 			iostream.c
 			serializer.c
 			rdfxml_serializer.c
@@ -78,6 +79,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			rdfxml.c
 			rss.c
 			rss_serializer.c
+			ntriples.c
 			turtle.c
 			turtle_lexer.c
 			turtle_serializer.c

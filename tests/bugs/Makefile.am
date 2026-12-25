@@ -20,6 +20,7 @@ TESTS += raptor_issue157_test$(EXEEXT)
 if RAPTOR_PARSER_NQUADS
 TESTS += raptor_issue132_test$(EXEEXT)
 TESTS += raptor_issue135_test$(EXEEXT)
+TESTS += raptor_issue151_test$(EXEEXT)
 endif
 endif
 
@@ -131,6 +132,8 @@ raptor_issue149_test_SOURCES=issue149.c
 raptor_issue149_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue150_test_SOURCES=issue150.c
 raptor_issue150_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue151_test_SOURCES=issue151.c
+raptor_issue151_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue152_test_SOURCES=issue152.c
 raptor_issue152_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue156_test_SOURCES=issue156.c

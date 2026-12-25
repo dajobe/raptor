@@ -368,6 +368,8 @@ raptor_new_term_from_counted_blank(raptor_world* world,
     new_id[length] = '\0';
   } else {
     new_id = raptor_world_generate_bnodeid(world);
+    if(!new_id)
+      return NULL;
     length = strlen((const char*)new_id);
   }
 

@@ -170,6 +170,7 @@ int check_serializer_reuse(raptor_world* world, const char* name,
  * tests need a parser or a serializer that the build does not have
  * gives a table with no tests in it: the condition is at its top. */
 extern const fault_test tests_world[];
+extern const fault_test tests_term[];
 extern const fault_test tests_iostream[];
 extern const fault_test tests_serializer[];
 extern const fault_test tests_rdfxml_serializer[];
@@ -177,6 +178,7 @@ extern const fault_test tests_sax2[];
 extern const fault_test tests_rdfxml[];
 extern const fault_test tests_rss[];
 extern const fault_test tests_rss_serializer[];
+extern const fault_test tests_ntriples[];
 extern const fault_test tests_turtle[];
 extern const fault_test tests_turtle_lexer[];
 extern const fault_test tests_turtle_serializer[];
