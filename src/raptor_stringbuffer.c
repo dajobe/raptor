@@ -597,8 +597,8 @@ raptor_stringbuffer_append_hexadecimal(raptor_stringbuffer* stringbuffer,
 
 
 /* RFC3986 Unreserved */
-#define IS_URI_UNRESERVED(c) ( (c >= 'A' && c <= 'F') || \
-                               (c >= 'a' && c <= 'f') || \
+#define IS_URI_UNRESERVED(c) ( (c >= 'A' && c <= 'Z') || \
+                               (c >= 'a' && c <= 'z') || \
                                (c >= '0' && c <= '9') || \
                                (c == '-' || c == '.' || c == '_' || c == '~') )
 #define IS_URI_SAFE(c) (IS_URI_UNRESERVED(c))
@@ -689,6 +689,19 @@ counted_stringbuffer_failure_cases[] = {
 static const size_t counted_stringbuffer_failure_lengths[] = {
   ~(size_t)0,
   ~(size_t)0 - 1
+};
+
+#define URI_UNRESERVED_TEST_STRING \
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+#define URI_ESCAPED_RESERVED_TEST_STRING \
+  "%3A%2F%3F%23%5B%5D%40%21%24%26%27%28%29%2A%2B%2C%3B%3D"
+
+static const char uri_escape_test_input[] =
+  URI_UNRESERVED_TEST_STRING ":/?#[]@!$&'()*+,;= ";
+
+static const char* const uri_escape_test_results[] = {
+  URI_UNRESERVED_TEST_STRING URI_ESCAPED_RESERVED_TEST_STRING "%20",
+  URI_UNRESERVED_TEST_STRING URI_ESCAPED_RESERVED_TEST_STRING "+"
 };
 
 static const struct {
@@ -824,6 +837,37 @@ main(int argc, char *argv[])
     exit(1);
   }
   raptor_free_stringbuffer(sb);
+
+  for(j = 0; j < sizeof(uri_escape_test_results) /
+                 sizeof(uri_escape_test_results[0]); j++) {
+    int space_is_plus = (int)j;
+    const char* expected = uri_escape_test_results[j];
+
+    sb = raptor_new_stringbuffer();
+    if(!sb) {
+      fprintf(stderr, "%s: Failed to create URI escaping test buffer\n",
+              program);
+      exit(1);
+    }
+    if(raptor_stringbuffer_append_uri_escaped_counted_string(
+         sb, uri_escape_test_input, sizeof(uri_escape_test_input) - 1,
+         space_is_plus)) {
+      fprintf(stderr, "%s: URI escaping failed with space_is_plus=%d\n",
+              program, space_is_plus);
+      raptor_free_stringbuffer(sb);
+      exit(1);
+    }
+    str = raptor_stringbuffer_as_string(sb);
+    if(!str || strcmp((const char*)str, expected)) {
+      fprintf(stderr,
+              "%s: URI escaping with space_is_plus=%d returned '%s', expected '%s'\n",
+              program, space_is_plus, str ? (const char*)str : "(null)",
+              expected);
+      raptor_free_stringbuffer(sb);
+      exit(1);
+    }
+    raptor_free_stringbuffer(sb);
+  }
 
   /* test appending */
 
