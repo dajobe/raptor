@@ -138,6 +138,13 @@ raptor_dot_serializer_declare_namespace(raptor_serializer* serializer,
 }
 
 
+static void
+raptor_dot_free_term_handler(void* data)
+{
+  raptor_free_term((raptor_term*)data);
+}
+
+
 /* create a new serializer */
 static int
 raptor_dot_serializer_init(raptor_serializer *serializer, const char *name)
@@ -146,21 +153,20 @@ raptor_dot_serializer_init(raptor_serializer *serializer, const char *name)
 
   /* Setup namespace handling */
   context->nstack = raptor_new_namespaces(serializer->world, 1);
-  context->namespaces = raptor_new_sequence((raptor_data_free_handler)raptor_free_namespace, NULL);
+  context->namespaces = raptor_new_sequence(raptor_namespace_free_handler, NULL);
 
   /* The distinct terms and the statements of a document, which are kept
    * until it ends */
   context->resources =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->literals =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->bnodes =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->predicates =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
+    raptor_new_sequence(raptor_dot_free_term_handler, NULL);
   context->statements =
-    raptor_new_sequence((raptor_data_free_handler)raptor_free_statement,
-                        NULL);
+    raptor_new_sequence(raptor_statement_free_handler, NULL);
 
   /* On failure what was created is freed by raptor_dot_serializer_terminate */
   if(!context->nstack || !context->namespaces || !context->resources ||

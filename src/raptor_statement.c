@@ -241,6 +241,13 @@ raptor_free_statement(raptor_statement *statement)
 }
 
 
+RAPTOR_INTERNAL_API void
+raptor_statement_free_handler(void* data)
+{
+  raptor_free_statement((raptor_statement*)data);
+}
+
+
 /**
  * raptor_statement_print:
  * @statement: #raptor_statement object to print
@@ -313,6 +320,13 @@ raptor_statement_print(const raptor_statement * statement, FILE *stream)
   fputc(']', stream);
   
   return rc;
+}
+
+
+RAPTOR_INTERNAL_API int
+raptor_statement_print_handler(void* object, FILE* fh)
+{
+  return raptor_statement_print((const raptor_statement*)object, fh);
 }
 
 

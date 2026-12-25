@@ -163,13 +163,19 @@ add_graph(raptor_world* world, raptor_serializer* ser, raptor_uri* base,
   return parse_graph(world, base, doc, ser, add_statement);
 }
 
+static void
+free_graph_statement(void* data)
+{
+  raptor_free_statement((raptor_statement*)data);
+}
+
 /* The same statements kept for later, so that a sweep of a serializer
  * counts the serializer's allocations and not those of the Turtle parser. */
 raptor_sequence*
 load_graph(raptor_world* world, raptor_uri* base, const unsigned char* doc)
 {
   raptor_sequence* graph;
-  graph = raptor_new_sequence((raptor_data_free_handler)raptor_free_statement, NULL);
+  graph = raptor_new_sequence(free_graph_statement, NULL);
   if(graph && parse_graph(world, base, doc, graph, store_statement)) {
     raptor_free_sequence(graph);
     graph = NULL;
