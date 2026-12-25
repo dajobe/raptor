@@ -651,7 +651,11 @@ raptor_libxml_sax_init(raptor_sax2* sax2)
 #endif
 
 #ifdef RAPTOR_LIBXML_XMLSAXHANDLER_INITIALIZED
-  sax->initialized = 1;
+  /* libxml copies and calls serror only when it finds this value.  With
+   * any other, it reports to the handler of the process.  The element
+   * handlers are still the SAX1 ones, as startElementNs and endElementNs
+   * are not set. */
+  sax->initialized = XML_SAX2_MAGIC;
 #endif
 }
 
@@ -675,9 +679,14 @@ raptor_libxml_init(raptor_world* world)
   xmlInitParser();
 
   if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE) {
+#if LIBXML_VERSION >= 20704
+    world->libxml_saved_structured_error_context = xmlStructuredErrorContext;
+#else
+    /* both handlers had the same context before libxml 2.7.4 */
     world->libxml_saved_structured_error_context = xmlGenericErrorContext;
+#endif
     world->libxml_saved_structured_error_handler = xmlStructuredError;
-    /* sets xmlGenericErrorContext and xmlStructuredError */
+    /* sets the context saved above and xmlStructuredError */
     xmlSetStructuredErrorFunc(world, 
                               (xmlStructuredErrorFunc)raptor_libxml_xmlStructuredError_handler_global);
   }
@@ -901,7 +910,11 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
 }
 
 
-/* user_data is a raptor_world* */
+/* user_data is a raptor_world*
+ *
+ * Called for errors with no parser context, and for those of contexts
+ * that were not made by a raptor_sax2, whose userData can be anything.
+ * There is no locator for either. */
 static void 
 raptor_libxml_xmlStructuredError_handler_global(void *user_data,
                                                 raptor_xmlErrorPtr err)
@@ -920,7 +933,11 @@ raptor_libxml_xmlStructuredError_handler_global(void *user_data,
 
 
 /* user_data may be a raptor_sax2; err->ctxt->userData may point to a
- * raptor_sax2* */
+ * raptor_sax2*
+ *
+ * libxml finds this in the SAX handlers of the parser context, so it is
+ * only called for a context made with those of a raptor_sax2, and each
+ * userData is that or, in an entity, the context itself. */
 static void 
 raptor_libxml_xmlStructuredError_handler_parsing(void *user_data,
                                                  raptor_xmlErrorPtr err)
@@ -948,10 +965,11 @@ raptor_libxml_xmlStructuredError_handler_parsing(void *user_data,
   if(sax2 && sax2->failed)
     return;
 
-  if(sax2)
+  if(sax2) {
+    raptor_libxml_update_document_locator(sax2, sax2->locator);
     raptor_libxml_xmlStructuredError_handler_common(sax2->world, sax2->locator,
                                                     err);
-  else
+  } else
     raptor_libxml_xmlStructuredError_handler_common(NULL, NULL, err);
 }
 
