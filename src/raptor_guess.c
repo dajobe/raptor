@@ -48,13 +48,7 @@ struct raptor_guess_parser_context_s {
   /* content type got from URI request */
   char* content_type;
 
-  /* URI from start_parse */
-  raptor_uri* uri;
-
-  /* Non-0 when we need to guess */
-  int do_guess;
-  
-  /* Actual parser to use */
+  /* Selected on the first chunk of each document */
   raptor_parser* parser;
 };
 
@@ -68,7 +62,23 @@ raptor_guess_parse_init(raptor_parser* rdf_parser, const char *name)
   raptor_guess_parser_context *guess_parser = (raptor_guess_parser_context*)rdf_parser->context;
   guess_parser->content_type = NULL;
 
-  guess_parser->do_guess = 1;
+  guess_parser->parser = NULL;
+
+  return 0;
+}
+
+
+static int
+raptor_guess_parse_start(raptor_parser *rdf_parser)
+{
+  raptor_guess_parser_context *guess_parser;
+  guess_parser = (raptor_guess_parser_context*)rdf_parser->context;
+
+  /* Keep the selected parser available for queries until the next start. */
+  if(guess_parser->parser) {
+    raptor_free_parser(guess_parser->parser);
+    guess_parser->parser = NULL;
+  }
 
   return 0;
 }
@@ -121,12 +131,10 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
 {
   raptor_guess_parser_context* guess_parser = (raptor_guess_parser_context*)rdf_parser->context;
 
-  if(guess_parser->do_guess) {
+  if(!guess_parser->parser) {
     const unsigned char *identifier = NULL;
     const char *name;
     
-    guess_parser->do_guess = 0;
-
     if(rdf_parser->base_uri)
       identifier = raptor_uri_as_string(rdf_parser->base_uri);
     
@@ -139,44 +147,24 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
                           guess_parser->content_type ? 
                           guess_parser->content_type : "(none)");
       raptor_parser_parse_abort(rdf_parser);
-      if(guess_parser->parser) {
-        raptor_free_parser(guess_parser->parser);
-        guess_parser->parser = NULL;
-      }
       return 1;
-    } else {
-    
+    }
+
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
-      RAPTOR_DEBUG2("Guessed parser name '%s'\n", name);
+    RAPTOR_DEBUG2("Guessed parser name '%s'\n", name);
 #endif
 
-      /* If there is an existing guessed parser factory present and
-       * it's different from the wanted parser, free it
-       */
-      if(guess_parser->parser) {
-        raptor_parser_factory* factory = raptor_world_get_parser_factory(rdf_parser->world, name);
+    guess_parser->parser = raptor_new_parser(rdf_parser->world, name);
+    if(!guess_parser->parser)
+      return 1;
 
-        if(guess_parser->parser->factory != factory) {
-          raptor_free_parser(guess_parser->parser);
-          guess_parser->parser = NULL;
-        }
-      }
-      
-      if(!guess_parser->parser) {
-        guess_parser->parser = raptor_new_parser(rdf_parser->world, name);
-        if(!guess_parser->parser)
-          return 1;
-      }
-
-      /* copy any user data to the grddl parser */
-      if(raptor_parser_copy_user_state(guess_parser->parser, rdf_parser))
-        return 1;
-      
-      if(raptor_parser_parse_start(guess_parser->parser, rdf_parser->base_uri))
-        return 1;
+    if(raptor_parser_copy_user_state(guess_parser->parser, rdf_parser) ||
+       raptor_parser_parse_start(guess_parser->parser, rdf_parser->base_uri)) {
+      raptor_free_parser(guess_parser->parser);
+      guess_parser->parser = NULL;
+      return 1;
     }
   }
-  
 
   /* now we can pass on calls to internal guess_parser */
   return raptor_parser_parse_chunk(guess_parser->parser, buffer, len, is_end);
@@ -246,6 +234,7 @@ raptor_guess_parser_register_factory(raptor_parser_factory *factory)
   factory->context_length     = sizeof(raptor_guess_parser_context);
   
   factory->init      = raptor_guess_parse_init;
+  factory->start     = raptor_guess_parse_start;
   factory->terminate = raptor_guess_parse_terminate;
   factory->chunk     = raptor_guess_parse_chunk;
   factory->content_type_handler = raptor_guess_parse_content_type_handler;
