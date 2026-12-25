@@ -305,6 +305,19 @@ TARGET_COMPILE_DEFINITIONS(raptor_issue165_test PRIVATE RAPTOR_INTERNAL=1)
 TARGET_LINK_LIBRARIES(raptor_issue165_test raptor2_impl)
 ADD_TEST(bugs.issue165 raptor_issue165_test)
 
+# Uses the error handlers of libxml
+IF(RAPTOR_XML STREQUAL "libxml")
+	ADD_EXECUTABLE(raptor_libxml_handler_restore_test
+		libxml_handler_restore.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_libxml_handler_restore_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_libxml_handler_restore_test raptor2)
+	ADD_TEST(bugs.libxml_handler_restore
+		raptor_libxml_handler_restore_test)
+ENDIF(RAPTOR_XML STREQUAL "libxml")
+
 # Skips the parsers that are not built
 ADD_EXECUTABLE(raptor_parser_cleanup_test parser_cleanup.c)
 TARGET_INCLUDE_DIRECTORIES(raptor_parser_cleanup_test PRIVATE

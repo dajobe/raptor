@@ -110,15 +110,43 @@ check the specific prototype.
 <section id="tutorial-api-conventions-threading">
 <title>Threading</title>
 
-<para>Raptor has no internal locking.  Use one
-<link linkend="raptor-world"><type>raptor_world</type></link> per
-thread and do not share a raptor_world, or any object created from
-it, across threads: ordinary operations mutate shared world state
+<para>Use a single
+<link linkend="raptor-world"><type>raptor_world</type></link>.
+Using multiple Raptor worlds is unsupported, even in separate threads.
+Free the world in the thread that opened it.
+</para>
+
+<para>Raptor has no internal locking.  The application is responsible
+for synchronisation.  Do not share the world or any object created
+from it across threads.
+Ordinary operations mutate shared world state
 (the message buffer, the interned-URI tree, the blank node counter)
 with plain, non-atomic updates.  Even a nominally immutable interned
 <link linkend="raptor-uri"><type>raptor_uri</type></link> races its
 usage count if shared, so objects are not safe to pass between
 threads without external synchronisation.
+</para>
+
+<para>The libxml2 error handlers belong to the thread.  By default,
+opening the world saves the thread's structured and generic error
+handlers and their contexts and installs Raptor's handlers.  Freeing
+the world restores the saved handlers and contexts.
+</para>
+
+<para>To leave a handler and its context unchanged,
+use <link linkend="raptor-world-set-flag"><function>raptor_world_set_flag()</function></link>
+to set <literal>RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE</literal>
+to 0 for the structured handler or
+<literal>RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE</literal> to 0
+for the generic handler.  Set the flags before opening the world or
+creating any objects that would open it implicitly.
+</para>
+
+<para>If libxml2 remains in use after you free a world, set the
+separate <link linkend="raptor-world-flag"><literal>RAPTOR_WORLD_FLAG_LIBXML_SKIP_CLEANUP</literal></link>
+flag to 1 before opening that world.  This prevents Raptor from
+calling <function>xmlCleanupParser()</function> when it frees the
+world.  It does not affect handler restoration.
 </para>
 
 </section>

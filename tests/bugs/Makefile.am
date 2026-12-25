@@ -69,6 +69,10 @@ if RAPTOR_SERIALIZER_TURTLE
 TESTS += raptor_issue160_test$(EXEEXT)
 endif
 
+if RAPTOR_XML_LIBXML
+TESTS += raptor_libxml_handler_restore_test$(EXEEXT)
+endif
+
 AM_CPPFLAGS=-I$(top_srcdir)/src
 AM_CFLAGS= -I$(top_builddir)/src @CFLAGS@ $(MEM)
 AM_LDFLAGS=$(MEM_LIBS)
@@ -160,6 +164,8 @@ raptor_issue167_test_SOURCES=issue167.c
 raptor_issue167_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue168_test_SOURCES=issue168.c
 raptor_issue168_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_libxml_handler_restore_test_SOURCES=libxml_handler_restore.c
+raptor_libxml_handler_restore_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c

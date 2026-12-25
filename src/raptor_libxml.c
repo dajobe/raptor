@@ -667,30 +667,106 @@ raptor_libxml_free(xmlParserCtxtPtr xc) {
 }
 
 
+/* The context of the structured error handler of libxml */
+#if LIBXML_VERSION >= 20704
+#define RAPTOR_LIBXML_STRUCTURED_ERROR_CONTEXT xmlStructuredErrorContext
+#else
+/* both handlers had the same context before libxml 2.7.4 */
+#define RAPTOR_LIBXML_STRUCTURED_ERROR_CONTEXT xmlGenericErrorContext
+#endif
+
+#define RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER \
+  ((xmlStructuredErrorFunc)raptor_libxml_xmlStructuredError_handler_global)
+#define RAPTOR_LIBXML_GENERIC_ERROR_HANDLER \
+  ((xmlGenericErrorFunc)raptor_libxml_generic_error)
+
+
+/* The world that a handler of libxml names, or NULL when it is not one
+ * that a world set.  is_world_handler is non-0 for a handler that worlds
+ * set.  The signature is checked as the handler itself checks it. */
+static raptor_world*
+raptor_libxml_handler_world(int is_world_handler, void *context)
+{
+  raptor_world* world = (raptor_world*)context;
+
+  if(!is_world_handler || !world || world->magic != RAPTOR2_WORLD_MAGIC)
+    return NULL;
+
+  return world;
+}
+
+
+/*
+ * The error handlers of libxml belong to the thread and not to a world,
+ * so worlds that are open at the same time save the handlers of each
+ * other.  Those worlds may be freed in any order, and a handler that
+ * was saved must not be put back once the world it names is gone.
+ *
+ * A world whose handler is saved by a later world is told which world
+ * that is.  When it is freed first, it gives the later world what it
+ * saved itself and leaves the handlers of libxml to that world, so the
+ * handler from before all of them is put back when the last is freed.
+ *
+ * This holds for worlds that are opened and freed in one thread.  A
+ * world that is freed in another thread than the one that opened it
+ * leaves its handler in the thread that opened it, as it always did.
+ */
 int
 raptor_libxml_init(raptor_world* world)
 {
+  int save_structured = (world->libxml_flags &
+                         RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE);
+  int save_generic = (world->libxml_flags &
+                      RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE);
+  raptor_world* previous;
+
   xmlInitParser();
 
-  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE) {
-#if LIBXML_VERSION >= 20704
-    world->libxml_saved_structured_error_context = xmlStructuredErrorContext;
-#else
-    /* both handlers had the same context before libxml 2.7.4 */
-    world->libxml_saved_structured_error_context = xmlGenericErrorContext;
-#endif
+  /* Read both before either is set, as setting the structured handler
+   * also set the context of the generic one before libxml 2.7.4 */
+  if(save_structured) {
+    world->libxml_saved_structured_error_context =
+      RAPTOR_LIBXML_STRUCTURED_ERROR_CONTEXT;
     world->libxml_saved_structured_error_handler = xmlStructuredError;
-    /* sets the context saved above and xmlStructuredError */
-    xmlSetStructuredErrorFunc(world, 
-                              (xmlStructuredErrorFunc)raptor_libxml_xmlStructuredError_handler_global);
   }
-  
-  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE) {
+  if(save_generic) {
     world->libxml_saved_generic_error_context = xmlGenericErrorContext;
     world->libxml_saved_generic_error_handler = xmlGenericError;
+  }
+
+  if(save_structured) {
+    previous = raptor_libxml_handler_world(
+                 world->libxml_saved_structured_error_handler ==
+                 RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER,
+                 world->libxml_saved_structured_error_context);
+    if(previous) {
+      /* The handler of an earlier world can be found here after later
+       * worlds were opened, when something put it back.  This world
+       * comes after the last of those. */
+      while(previous->libxml_structured_error_saver)
+        previous = previous->libxml_structured_error_saver;
+      previous->libxml_structured_error_saver = world;
+      world->libxml_saved_structured_error_context = previous;
+    }
+
+    /* sets the context saved above and xmlStructuredError */
+    xmlSetStructuredErrorFunc(world, RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER);
+  }
+
+  if(save_generic) {
+    previous = raptor_libxml_handler_world(
+                 world->libxml_saved_generic_error_handler ==
+                 RAPTOR_LIBXML_GENERIC_ERROR_HANDLER,
+                 world->libxml_saved_generic_error_context);
+    if(previous) {
+      while(previous->libxml_generic_error_saver)
+        previous = previous->libxml_generic_error_saver;
+      previous->libxml_generic_error_saver = world;
+      world->libxml_saved_generic_error_context = previous;
+    }
+
     /* sets xmlGenericErrorContext and xmlGenericError */
-    xmlSetGenericErrorFunc(world, 
-                           (xmlGenericErrorFunc)raptor_libxml_generic_error);
+    xmlSetGenericErrorFunc(world, RAPTOR_LIBXML_GENERIC_ERROR_HANDLER);
   }
 
   return 0;
@@ -700,13 +776,60 @@ raptor_libxml_init(raptor_world* world)
 void
 raptor_libxml_finish(raptor_world* world)
 {
-  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE)
-    xmlSetStructuredErrorFunc(world->libxml_saved_structured_error_context,
-                              world->libxml_saved_structured_error_handler);
+  raptor_world* previous;
+  raptor_world* saver;
 
-  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE)
-    xmlSetGenericErrorFunc(world->libxml_saved_generic_error_context,
-                           world->libxml_saved_generic_error_handler);
+  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE) {
+    previous = raptor_libxml_handler_world(
+                 world->libxml_saved_structured_error_handler ==
+                 RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER,
+                 world->libxml_saved_structured_error_context);
+    saver = world->libxml_structured_error_saver;
+
+    if(saver) {
+      /* A later world would put back the handler of this world */
+      saver->libxml_saved_structured_error_context =
+        world->libxml_saved_structured_error_context;
+      saver->libxml_saved_structured_error_handler =
+        world->libxml_saved_structured_error_handler;
+    }
+    /* What this world saved is now saved by that world, or by none */
+    if(previous)
+      previous->libxml_structured_error_saver = saver;
+
+    if(!saver)
+      xmlSetStructuredErrorFunc(world->libxml_saved_structured_error_context,
+                                world->libxml_saved_structured_error_handler);
+    else if(xmlStructuredError == RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER &&
+            RAPTOR_LIBXML_STRUCTURED_ERROR_CONTEXT == world)
+      /* Something put the handler of this world back after the later
+       * world was opened; otherwise that world has its own set */
+      xmlSetStructuredErrorFunc(saver, RAPTOR_LIBXML_STRUCTURED_ERROR_HANDLER);
+  }
+
+  if(world->libxml_flags & RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE) {
+    previous = raptor_libxml_handler_world(
+                 world->libxml_saved_generic_error_handler ==
+                 RAPTOR_LIBXML_GENERIC_ERROR_HANDLER,
+                 world->libxml_saved_generic_error_context);
+    saver = world->libxml_generic_error_saver;
+
+    if(saver) {
+      saver->libxml_saved_generic_error_context =
+        world->libxml_saved_generic_error_context;
+      saver->libxml_saved_generic_error_handler =
+        world->libxml_saved_generic_error_handler;
+    }
+    if(previous)
+      previous->libxml_generic_error_saver = saver;
+
+    if(!saver)
+      xmlSetGenericErrorFunc(world->libxml_saved_generic_error_context,
+                             world->libxml_saved_generic_error_handler);
+    else if(xmlGenericError == RAPTOR_LIBXML_GENERIC_ERROR_HANDLER &&
+            xmlGenericErrorContext == world)
+      xmlSetGenericErrorFunc(saver, RAPTOR_LIBXML_GENERIC_ERROR_HANDLER);
+  }
 
   if(!world->libxml_skip_cleanup)
     xmlCleanupParser();

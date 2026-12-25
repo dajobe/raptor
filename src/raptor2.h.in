@@ -924,15 +924,15 @@ typedef int (*raptor_uri_filter_func)(void *user_data, raptor_uri* uri);
 
 /**
  * raptor_world_flag:
- * @RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE: if set (non-0 value) - save/restore the libxml generic error handler when raptor library initializes (default set)
- * @RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE: if set (non-0 value) - save/restore the libxml structured error handler when raptor library terminates (default set)
+ * @RAPTOR_WORLD_FLAG_LIBXML_GENERIC_ERROR_SAVE: Save and replace the thread's libxml2 generic error handler when the world opens (default set).
+ * @RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE: Save and replace the thread's libxml2 structured error handler when the world opens (default set).
  * @RAPTOR_WORLD_FLAG_URI_INTERNING: if set (non-0 value) - each URI is saved interned in-memory and reused (default set)
  * @RAPTOR_WORLD_FLAG_WWW_SKIP_INIT_FINISH: if set (non-0 value) the raptor will neither initialise or terminate the lower level WWW library.  Usually in raptor initialising either curl_global_init (for libcurl) are called and in raptor cleanup, curl_global_cleanup is called.   This flag allows the application finer control over these libraries such as setting other global options or potentially calling and terminating raptor several times.  It does mean that applications which use this call must do their own extra work in order to allocate and free all resources to the system.
  * @RAPTOR_WORLD_FLAG_LIBXML_SKIP_CLEANUP: if set (non-0 value) raptor will not call xmlCleanupParser() when the world is freed (default not set).  xmlCleanupParser() frees global libxml state, so an application that also uses libxml from other libraries can set this flag and call xmlCleanupParser() itself once all of them have finished.
  *
  * Raptor world flags
  *
- * These are used by raptor_world_set_flags() to control raptor-wide
+ * These are used by raptor_world_set_flag() to control raptor-wide
  * options across classes.  These must be set before
  * raptor_world_open() is called explicitly or implicitly (by
  * creating a raptor object).  There is no enumeration function for
@@ -940,9 +940,16 @@ typedef int (*raptor_uri_filter_func)(void *user_data, raptor_uri* uri);
  * before the library is initialised.  For similar reasons, there is
  * no get function.
  *
- * If any libxml handler saving/restoring is enabled, any existing
- * handler and context is saved before parsing and restored
- * afterwards.  Otherwise, no saving/restoring is performed.
+ * The libxml2 error handlers belong to the thread.  By default,
+ * opening a world saves the generic and structured error handlers
+ * and their contexts and installs Raptor's handlers.  Freeing the
+ * world restores the saved handlers and contexts.  Setting either
+ * flag to 0 before opening the world leaves the corresponding handler
+ * and context unchanged.
+ *
+ * Using multiple Raptor worlds is unsupported.  The application is
+ * responsible for synchronisation and must free the world in the
+ * thread that opened it.
  *
  */
 typedef enum {

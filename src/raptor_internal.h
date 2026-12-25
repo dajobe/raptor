@@ -1591,6 +1591,12 @@ struct raptor_world_s {
   
   void *libxml_saved_generic_error_context;
   xmlGenericErrorFunc libxml_saved_generic_error_handler;
+
+  /* The later world, if any, whose saved handler above is the one that
+   * this world set, and which would put it back when freed.  When this
+   * world is freed first, that world is given what this one saved. */
+  raptor_world *libxml_structured_error_saver;
+  raptor_world *libxml_generic_error_saver;
 #endif  
 
   raptor_avltree *uris_tree;
