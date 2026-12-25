@@ -158,6 +158,13 @@ jobs:
           cmake --build build-parsers --parallel
           ctest --test-dir build-parsers --output-on-failure --parallel 4
 
+      # GRDDL uses the guess parser even when that is off (issue 179).
+      - name: Build and test with the guess parser off
+        run: |
+          cmake -S . -B build-guess -DRAPTOR_PARSER_GUESS=OFF
+          cmake --build build-guess --parallel
+          ctest --test-dir build-guess --output-on-failure --parallel 4
+
   gtk-doc:
     name: Documentation (gtk-doc)
     runs-on: ubuntu-latest
