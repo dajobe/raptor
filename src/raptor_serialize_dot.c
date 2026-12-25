@@ -312,10 +312,28 @@ raptor_dot_serializer_assert_node(raptor_serializer* serializer,
 }
 
 
+/* Free the terms in a sequence and keep the sequence */
+static void
+raptor_dot_serializer_empty_terms(raptor_sequence* seq)
+{
+  while(raptor_sequence_size(seq) > 0)
+    raptor_free_term((raptor_term*)raptor_sequence_pop(seq));
+}
+
+
 /* start a serialize */
 static int
 raptor_dot_serializer_start(raptor_serializer* serializer)
 {
+  raptor_dot_context* context = (raptor_dot_context*)serializer->context;
+
+  /* A new document does not continue an earlier one.  The nodes of that
+   * one are still here if it was started and did not end.  The
+   * namespaces belong to the serializer and are kept. */
+  raptor_dot_serializer_empty_terms(context->resources);
+  raptor_dot_serializer_empty_terms(context->literals);
+  raptor_dot_serializer_empty_terms(context->bnodes);
+
   raptor_iostream_string_write((const unsigned char*)"digraph {\n\trankdir = LR;\n\tcharset=\"utf-8\";\n\n",
                                serializer->iostream);
 
@@ -405,15 +423,6 @@ raptor_dot_serializer_write_colors(raptor_serializer* serializer,
   }
 
   return 0;
-}
-
-
-/* Free the terms in a sequence and keep the sequence */
-static void
-raptor_dot_serializer_empty_terms(raptor_sequence* seq)
-{
-  while(raptor_sequence_size(seq) > 0)
-    raptor_free_term((raptor_term*)raptor_sequence_pop(seq));
 }
 
 
@@ -510,9 +519,6 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
       raptor_iostream_string_write((const unsigned char*)"\\n",
                                    serializer->iostream);
     }
-
-    while(raptor_sequence_size(context->namespaces) > 0)
-      raptor_free_namespace((raptor_namespace*)raptor_sequence_pop(context->namespaces));
   }
 
   raptor_iostream_string_write((const unsigned char*)"\";\n",

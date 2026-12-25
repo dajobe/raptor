@@ -115,6 +115,14 @@ raptor_json_serialize_start(raptor_serializer* serializer)
   raptor_uri* base_uri;
   char* value;
   
+  /* A new document does not continue an earlier one.  The writer and the
+   * statements of that one are kept until here, whether or not it ended,
+   * and the last statement points into the tree of them. */
+  raptor_json_serialize_terminate(serializer);
+  context->last_statement = NULL;
+  context->need_subject_comma = 0;
+  context->need_object_comma = 0;
+
   base_uri = RAPTOR_OPTIONS_GET_NUMERIC(serializer, RAPTOR_OPTION_RELATIVE_URIS)
              ? serializer->base_uri : NULL;
   

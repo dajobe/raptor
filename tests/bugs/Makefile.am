@@ -2,6 +2,7 @@ TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_issue88_test$(EXEEXT) raptor_issue89_test$(EXEEXT) \
 	raptor_issue110_test$(EXEEXT) raptor_issue121_test$(EXEEXT) \
 	raptor_issue132_test$(EXEEXT) raptor_issue135_test$(EXEEXT) \
+	raptor_issue146_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT) \
 	raptor_turtle_streaming_test$(EXEEXT)
 
@@ -84,6 +85,8 @@ raptor_issue132_test_SOURCES=issue132.c
 raptor_issue132_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue135_test_SOURCES=issue135.c
 raptor_issue135_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue146_test_SOURCES=issue146.c
+raptor_issue146_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue148_test_SOURCES=issue148.c
 raptor_issue148_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue149_test_SOURCES=issue149.c
