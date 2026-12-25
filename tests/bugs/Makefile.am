@@ -25,6 +25,7 @@ TESTS += raptor_issue117_test$(EXEEXT)
 endif
 
 if RAPTOR_SERIALIZER_DOT
+TESTS += raptor_issue149_test$(EXEEXT)
 TESTS += raptor_issue150_test$(EXEEXT)
 endif
 
@@ -85,6 +86,8 @@ raptor_issue135_test_SOURCES=issue135.c
 raptor_issue135_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue148_test_SOURCES=issue148.c
 raptor_issue148_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue149_test_SOURCES=issue149.c
+raptor_issue149_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue150_test_SOURCES=issue150.c
 raptor_issue150_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c

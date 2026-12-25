@@ -61,6 +61,11 @@ raptor_dot_serializer_declare_namespace_from_namespace(raptor_serializer* serial
   raptor_dot_context * context = (raptor_dot_context *)serializer->context;
   int i;
 
+  /* A namespace with no URI, such as from xmlns="", cannot shorten any
+   * URI.  Storing it would also block a later default namespace. */
+  if(!nspace->uri)
+    return 0;
+
   for(i = 0 ; i < raptor_sequence_size(context->namespaces) ; i++ ) {
     raptor_namespace * ns;
     ns = (raptor_namespace *)raptor_sequence_get_at(context->namespaces, i);
@@ -97,6 +102,9 @@ raptor_dot_serializer_declare_namespace(raptor_serializer* serializer,
   int rc;
 
   ns = raptor_new_namespace_from_uri(context->nstack, prefix, uri, 0);
+  if(!ns)
+    return 1;
+
   rc = raptor_dot_serializer_declare_namespace_from_namespace(serializer, ns);
 
   raptor_free_namespace(ns);
