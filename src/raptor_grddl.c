@@ -112,6 +112,8 @@ struct raptor_grddl_parser_context_s {
   raptor_parser* internal_parser;
   /* ... constructed with this name */
   const char* internal_parser_name;
+  /* ... and with this factory if that is "guess" */
+  raptor_parser_factory guess_factory;
 
   /* URI of root namespace of document */
   raptor_uri* root_ns_uri;
@@ -647,8 +649,18 @@ raptor_grddl_ensure_internal_parser(raptor_parser* rdf_parser,
     
     RAPTOR_DEBUG3("Parser %p: Allocating new internal %s parser.\n",
                   RAPTOR_VOIDP(rdf_parser), parser_name);
-    grddl_parser->internal_parser = raptor_new_parser(rdf_parser->world,
-                                                      parser_name);
+    if(!strcmp(parser_name, "guess")) {
+      raptor_parser_factory* factory = &grddl_parser->guess_factory;
+
+      /* Not looked up by name, since guess may not be registered */
+      memset(factory, '\0', sizeof(*factory));
+      if(!raptor_guess_parser_register_factory(factory))
+        grddl_parser->internal_parser = raptor_new_parser_from_factory(rdf_parser->world,
+                                                                       factory,
+                                                                       NULL);
+    } else
+      grddl_parser->internal_parser = raptor_new_parser(rdf_parser->world,
+                                                        parser_name);
     if(!grddl_parser->internal_parser) {
       raptor_parser_error(rdf_parser, "Failed to create %s parser",
                           parser_name);

@@ -757,6 +757,7 @@ raptor_serializer* raptor_new_serializer_from_factory(raptor_world* world, rapto
 /* raptor_general.c */
 
 raptor_parser_factory* raptor_world_register_parser_factory(raptor_world* world, int (*factory) (raptor_parser_factory*));
+raptor_parser* raptor_new_parser_from_factory(raptor_world* world, raptor_parser_factory* factory, const char *name);
 int raptor_parser_factory_add_mime_type(raptor_parser_factory* factory, const char* mime_type, int q);
 
 unsigned char* raptor_world_internal_generate_id(raptor_world *world, unsigned char *user_bnodeid);
@@ -912,6 +913,7 @@ int raptor_init_parser_n3(raptor_world* world);
 int raptor_init_parser_grddl_common(raptor_world* world);
 int raptor_init_parser_grddl(raptor_world* world);
 int raptor_init_parser_guess(raptor_world* world);
+int raptor_guess_parser_register_factory(raptor_parser_factory *factory);
 int raptor_init_parser_rss(raptor_world* world);
 int raptor_init_parser_rdfa(raptor_world* world);
 int raptor_init_parser_json(raptor_world* world);

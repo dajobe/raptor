@@ -42,15 +42,12 @@ RAPPER = $(top_builddir)/utils/rapper
 build-rapper:
 	@(cd $(top_builddir)/utils ; $(MAKE) rapper$(EXEEXT))
 
-# GRDDL gives linked documents to the guess parser, and the tests link to
-# RDF/XML and N-Triples
+# The tests link to RDF/XML and N-Triples
 if RAPTOR_PARSER_GRDDL
-if RAPTOR_PARSER_GUESS
 if RAPTOR_PARSER_RDFXML
 if RAPTOR_PARSER_NTRIPLES
 if RAPTOR_SERIALIZER_NTRIPLES
 check-local: check-grddl
-endif
 endif
 endif
 endif
@@ -63,7 +60,7 @@ endif
 check-grddl: build-rapper $(check_grddl_deps)
 	@result=0; \
 	$(RECHO) "Testing GRDDL"; \
-	printf 'IF(RAPTOR_PARSER_GRDDL AND RAPTOR_PARSER_GUESS AND\n   RAPTOR_PARSER_RDFXML AND RAPTOR_PARSER_NTRIPLES AND\n   RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_GRDDL AND\n   RAPTOR_PARSER_RDFXML AND RAPTOR_PARSER_NTRIPLES AND\n   RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
 	base="$@" ; \
 	for test in $(TEST_FILES); do \
 	  name=`basename $$test .html` ; \

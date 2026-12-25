@@ -232,7 +232,8 @@ raptor_guess_guess_get_locator(raptor_parser *rdf_parser)
 
 static const char* const guess_names[2] = { "guess", NULL };
 
-static int
+/* Not static: the GRDDL parser uses it to parse linked documents */
+int
 raptor_guess_parser_register_factory(raptor_parser_factory *factory) 
 {
   factory->desc.names = guess_names;

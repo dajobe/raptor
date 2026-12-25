@@ -117,10 +117,11 @@ IF(RAPTOR_PARSER_GRDDL)
 	SET(raptor_libxslt_libs ${LIBXSLT_LIBRARIES})
 ENDIF(RAPTOR_PARSER_GRDDL)
 
-# Guess which parser to use based on context
-IF(RAPTOR_PARSER_GUESS)
+# Guess which parser to use based on context.  GRDDL uses this for linked
+# documents, whether or not it is registered.
+IF(RAPTOR_PARSER_GUESS OR RAPTOR_PARSER_GRDDL)
 	SET(raptor_parser_guess_sources raptor_guess.c)
-ENDIF(RAPTOR_PARSER_GUESS)
+ENDIF()
 
 # RDFA parser enabled
 IF(RAPTOR_PARSER_RDFA)

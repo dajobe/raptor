@@ -119,8 +119,13 @@ endif
 if RAPTOR_PARSER_GRDDL
 libraptor2_impl_la_SOURCES += raptor_grddl.c
 endif
+# GRDDL uses the guess parser whether or not that is registered
 if RAPTOR_PARSER_GUESS
 libraptor2_impl_la_SOURCES += raptor_guess.c
+else
+if RAPTOR_PARSER_GRDDL
+libraptor2_impl_la_SOURCES += raptor_guess.c
+endif
 endif
 if RAPTOR_PARSER_RDFA
 libraptor2_impl_la_SOURCES += raptor_librdfa.c

@@ -4,9 +4,8 @@
 # This file is in the public domain.
 #
 
-# GRDDL gives linked documents to the guess parser, and the tests link to
-# RDF/XML and N-Triples
-IF(RAPTOR_PARSER_GRDDL AND RAPTOR_PARSER_GUESS AND
+# The tests link to RDF/XML and N-Triples
+IF(RAPTOR_PARSER_GRDDL AND
    RAPTOR_PARSER_RDFXML AND RAPTOR_PARSER_NTRIPLES AND
    RAPTOR_SERIALIZER_NTRIPLES)
 

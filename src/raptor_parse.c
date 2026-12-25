@@ -344,7 +344,6 @@ raptor_parser*
 raptor_new_parser(raptor_world* world, const char *name)
 {
   raptor_parser_factory* factory;
-  raptor_parser* rdf_parser;
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
@@ -354,6 +353,27 @@ raptor_new_parser(raptor_world* world, const char *name)
   factory = raptor_world_get_parser_factory(world, name);
   if(!factory)
     return NULL;
+
+  return raptor_new_parser_from_factory(world, factory, name);
+}
+
+
+/*
+ * raptor_new_parser_from_factory:
+ * @world: raptor_world object, already open
+ * @factory: parser factory, which must outlive the parser
+ * @name: the parser name or NULL for the first name of the factory
+ *
+ * INTERNAL - Create a parser from a factory that may not be registered
+ *
+ * Return value: a new #raptor_parser object or NULL on failure
+ */
+raptor_parser*
+raptor_new_parser_from_factory(raptor_world* world,
+                               raptor_parser_factory* factory,
+                               const char *name)
+{
+  raptor_parser* rdf_parser;
 
   rdf_parser = RAPTOR_CALLOC(raptor_parser*, 1, sizeof(*rdf_parser));
   if(!rdf_parser)
