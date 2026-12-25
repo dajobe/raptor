@@ -562,6 +562,7 @@ AC_SYS_LARGEFILE
 PKG_PROG_PKG_CONFIG
 
 PKG_CONFIG_REQUIRES=
+PKG_CONFIG_REQUIRES_PRIVATE=
 
 dnl libxml - required
 AC_ARG_WITH(xml2-config, [  --with-xml2-config=PATH   Location of libxml xml2-config []], xml2_config="$withval", xml2_config="")
@@ -717,12 +718,21 @@ else
   AC_MSG_RESULT(yes - $LIBCURL_VERSION)
 fi
 
+icu_source=no
+ICU_UC_VERSION=
+raptor_icu_user_env=no
+if test "x${ICU_CFLAGS+set}" = xset || test "x${ICU_LIBS+set}" = xset; then
+  raptor_icu_user_env=yes
+fi
 PKG_CHECK_MODULES([ICU], [icu-uc], [
   have_icu=yes
-  ICU_UC_VERSION=`$PKG_CONFIG icu-uc --modversion`
+  if test "X$PKG_CONFIG" != X && test "$raptor_icu_user_env" = no; then
+    icu_source="pkg-config"
+    ICU_UC_VERSION=`$PKG_CONFIG icu-uc --modversion`
+  else
+    icu_source="user"
+  fi
 ], [have_icu=no])
-ICU_UC_MAJOR_VERSION=`echo "$ICU_UC_VERSION" | sed -e 's/\..*$//'`
-AC_DEFINE_UNQUOTED(ICU_UC_MAJOR_VERSION, $ICU_UC_MAJOR_VERSION, [ICU UC major version])
 
 AC_ARG_WITH(www-config, [  --with-libwww-config=PATH Location of W3C libwww libwww-config []], libwww_config="$withval", libwww_config="")
 
@@ -1117,10 +1127,159 @@ AM_CONDITIONAL(RAPTOR_FAULTS_TEST,
 AM_CONDITIONAL(RAPTOR_RSS_COMMON, test $rss_1_0_serializer = yes -o $rss_parser = yes)
 
 dnl Enable NFC code only if enabled and used (rdfxml)
+m4_define([RAPTOR_ICU_LINK_TEST_PROGRAM], [AC_LANG_PROGRAM([[
+#include <unicode/ustring.h>
+#include <unicode/uversion.h>
+#if U_ICU_VERSION_MAJOR_NUM >= 56
+#include <unicode/unorm2.h>
+#else
+#include <unicode/unorm.h>
+#endif
+]], [[
+UErrorCode ec = U_ZERO_ERROR;
+UChar dest[4];
+int32_t dest_len = 0;
+u_strFromUTF8(dest, 4, &dest_len, "a", 1, &ec);
+#if U_ICU_VERSION_MAJOR_NUM >= 56
+{
+  const UNormalizer2 *norm2 = unorm2_getNFCInstance(&ec);
+  return unorm2_isNormalized(norm2, dest, dest_len, &ec) ? 0 : 1;
+}
+#else
+return unorm_isNormalized(dest, dest_len, UNORM_NFC, &ec) ? 0 : 1;
+#endif
+]])])
+
 need_icu=no
+raptor_icu_link_libs=
+raptor_icu_pc_requires_private=no
+raptor_icu_pc_libs=
 if test $use_nfc = yes -a $have_icu = yes; then
-  need_icu=yes
-  AC_DEFINE([RAPTOR_NFC_ICU], 1, [Use ICU for Unicode NFC check])
+  AC_MSG_CHECKING([for working ICU NFC linkage])
+  raptor_save_CPPFLAGS="$CPPFLAGS"
+  raptor_save_LIBS="$LIBS"
+  CPPFLAGS="$CPPFLAGS $ICU_CFLAGS"
+  raptor_icu_link_ok=no
+  raptor_icu_static_libs=
+  if test "$icu_source" = "pkg-config"; then
+    raptor_icu_static_libs=`$PKG_CONFIG --static --libs icu-uc 2>/dev/null`
+  fi
+  case "$host_os" in
+    darwin*|freebsd*|openbsd*|netbsd*)
+      raptor_icu_cxx1="-lc++"
+      raptor_icu_cxx2="-lstdc++"
+      ;;
+    *)
+      raptor_icu_cxx1="-lstdc++"
+      raptor_icu_cxx2="-lc++"
+      ;;
+  esac
+
+  LIBS="$raptor_save_LIBS $ICU_LIBS"
+  AC_LINK_IFELSE([RAPTOR_ICU_LINK_TEST_PROGRAM], [
+    raptor_icu_link_ok=yes
+    raptor_icu_link_libs="$ICU_LIBS"
+    if test "$icu_source" = "pkg-config"; then
+      raptor_icu_pc_requires_private=yes
+    else
+      raptor_icu_pc_libs="$ICU_LIBS"
+    fi
+  ])
+
+  if test "$raptor_icu_link_ok" = no -a "X$raptor_icu_static_libs" != X; then
+    LIBS="$raptor_save_LIBS $raptor_icu_static_libs"
+    AC_LINK_IFELSE([RAPTOR_ICU_LINK_TEST_PROGRAM], [
+      raptor_icu_link_ok=yes
+      raptor_icu_link_libs="$raptor_icu_static_libs"
+      raptor_icu_pc_requires_private=yes
+    ])
+  fi
+
+  if test "$raptor_icu_link_ok" = no; then
+    if test "X$raptor_icu_static_libs" != X; then
+      raptor_icu_base="$raptor_icu_static_libs"
+    else
+      raptor_icu_base="$ICU_LIBS"
+    fi
+    for raptor_icu_extra in \
+      "-lpthread -lm" \
+      "-lpthread -lm -ldl" \
+      "$raptor_icu_cxx1" \
+      "$raptor_icu_cxx1 -lpthread -lm" \
+      "$raptor_icu_cxx1 -lpthread -lm -ldl" \
+      "$raptor_icu_cxx2" \
+      "$raptor_icu_cxx2 -lpthread -lm" \
+      "$raptor_icu_cxx2 -lpthread -lm -ldl"; do
+      LIBS="$raptor_save_LIBS $raptor_icu_base $raptor_icu_extra"
+      AC_LINK_IFELSE([RAPTOR_ICU_LINK_TEST_PROGRAM], [
+        raptor_icu_link_ok=yes
+        raptor_icu_link_libs="$raptor_icu_base $raptor_icu_extra"
+        raptor_icu_pc_requires_private=no
+        raptor_icu_pc_libs="$raptor_icu_base $raptor_icu_extra"
+        break
+      ])
+    done
+  fi
+
+  dnl If pkg-config linked shared ICU, probe sibling static archives so
+  dnl raptor2.pc includes any runtime libraries omitted by icu-uc.pc.
+  if test "$raptor_icu_link_ok" = yes -a "$raptor_icu_pc_requires_private" = yes -a "X$raptor_icu_static_libs" != X; then
+    raptor_icu_libdir=`$PKG_CONFIG --variable=libdir icu-uc 2>/dev/null`
+    if test "X$raptor_icu_libdir" != X -a -f "$raptor_icu_libdir/libicuuc.a"; then
+      raptor_icu_static_archives="$raptor_icu_libdir/libicuuc.a"
+      if test -f "$raptor_icu_libdir/libicudata.a"; then
+        raptor_icu_static_archives="$raptor_icu_static_archives $raptor_icu_libdir/libicudata.a"
+      fi
+      raptor_icu_static_sys=
+      for raptor_tok in $raptor_icu_static_libs; do
+        case "$raptor_tok" in
+          -L*|-licu*) ;;
+          *) raptor_icu_static_sys="$raptor_icu_static_sys $raptor_tok" ;;
+        esac
+      done
+      LIBS="$raptor_save_LIBS $raptor_icu_static_archives $raptor_icu_static_sys"
+      AC_LINK_IFELSE([RAPTOR_ICU_LINK_TEST_PROGRAM], [], [
+        for raptor_icu_extra in \
+          "$raptor_icu_cxx1" \
+          "$raptor_icu_cxx1 -ldl" \
+          "$raptor_icu_cxx1 -lpthread -lm -ldl" \
+          "$raptor_icu_cxx2" \
+          "$raptor_icu_cxx2 -ldl" \
+          "$raptor_icu_cxx2 -lpthread -lm -ldl"; do
+          LIBS="$raptor_save_LIBS $raptor_icu_static_archives $raptor_icu_static_sys $raptor_icu_extra"
+          AC_LINK_IFELSE([RAPTOR_ICU_LINK_TEST_PROGRAM], [
+            raptor_icu_pc_requires_private=no
+            raptor_icu_pc_libs="$raptor_icu_static_libs $raptor_icu_extra"
+            break
+          ])
+        done
+      ])
+    fi
+  fi
+
+  dnl Only emit Requires.private: icu-uc when icu-uc is on pkg-config's
+  dnl default search path; custom-prefix installs fall back to Libs.private
+  dnl so downstream pkg-config --cflags works without build-time PKG_CONFIG_PATH.
+  if test "$raptor_icu_link_ok" = yes -a "$raptor_icu_pc_requires_private" = yes; then
+    if ! PKG_CONFIG_PATH= $PKG_CONFIG --exists icu-uc 2>/dev/null; then
+      raptor_icu_pc_requires_private=no
+      if test "X$raptor_icu_static_libs" != X; then
+        raptor_icu_pc_libs="$raptor_icu_static_libs"
+      else
+        raptor_icu_pc_libs="$raptor_icu_link_libs"
+      fi
+    fi
+  fi
+
+  CPPFLAGS="$raptor_save_CPPFLAGS"
+  LIBS="$raptor_save_LIBS"
+  AC_MSG_RESULT([$raptor_icu_link_ok])
+  if test "$raptor_icu_link_ok" = yes; then
+    need_icu=yes
+    AC_DEFINE([RAPTOR_NFC_ICU], 1, [Use ICU for Unicode NFC check])
+  else
+    AC_MSG_WARN([ICU found but failed to link; disabling ICU NFC check])
+  fi
 fi
 AM_CONDITIONAL(RAPTOR_NFC_ICU, test $need_icu = yes)
 
@@ -1201,8 +1360,11 @@ AC_MSG_CHECKING(NFC library to use)
 nfc_library=none
 if test $need_icu = yes; then
   CPPFLAGS="$CPPFLAGS $ICU_CFLAGS"
-  RAPTOR_LDFLAGS="$RAPTOR_LDFLAGS $ICU_LIBS"
-  nfc_library="ICU UC $ICU_UC_VERSION"
+  if test "X$ICU_UC_VERSION" != X; then
+    nfc_library="ICU UC $ICU_UC_VERSION"
+  else
+    nfc_library="ICU UC"
+  fi
 fi
 AC_MSG_RESULT($nfc_library)
 
@@ -1373,9 +1535,24 @@ AM_CONDITIONAL([ENABLE_FUZZING], [test "x$enable_fuzzing" = "xyes" -a "x$have_fu
 
 
 
+RAPTOR_PC_LDFLAGS="$RAPTOR_LDFLAGS"
+if test $need_icu = yes; then
+  RAPTOR_LDFLAGS="$RAPTOR_LDFLAGS $raptor_icu_link_libs"
+  if test "$raptor_icu_pc_requires_private" = yes; then
+    if test "X$PKG_CONFIG_REQUIRES_PRIVATE" != X; then
+      PKG_CONFIG_REQUIRES_PRIVATE="$PKG_CONFIG_REQUIRES_PRIVATE,"
+    fi
+    PKG_CONFIG_REQUIRES_PRIVATE="$PKG_CONFIG_REQUIRES_PRIVATE icu-uc"
+  else
+    RAPTOR_PC_LDFLAGS="$RAPTOR_PC_LDFLAGS $raptor_icu_pc_libs"
+  fi
+fi
+
 AC_SUBST(RAPTOR_LDFLAGS)
+AC_SUBST(RAPTOR_PC_LDFLAGS)
 
 AC_SUBST(PKG_CONFIG_REQUIRES)
+AC_SUBST(PKG_CONFIG_REQUIRES_PRIVATE)
 
 AC_SUBST(MEM)
 AC_SUBST(MEM_LIBS)

@@ -18,6 +18,14 @@ IF(RAPTOR_PARSER_RDFXML)
 	SET(raptor_libxml_libs ${LIBXML2_LIBRARIES})
 ENDIF(RAPTOR_PARSER_RDFXML)
 
+IF(RAPTOR_NFC_ICU)
+	SET(raptor_nfc_sources raptor_nfc_icu.c)
+	SET(raptor_icu_libs ${RAPTOR_ICU_LIBS})
+	IF(RAPTOR_ICU_PC_LIBS)
+		SET(raptor_icu_pc_libs " ${RAPTOR_ICU_PC_LIBS}")
+	ENDIF()
+ENDIF()
+
 # N triples parser enabled
 IF(RAPTOR_PARSER_NTRIPLES OR RAPTOR_PARSER_NQUADS)
 	SET(raptor_parser_ntriples_nquads_sources ntriples_parse.c raptor_ntriples.c)
@@ -250,6 +258,7 @@ SET(raptor2_sources
 	turtle_common.c
 	${raptor_fsp_sources}
 	${raptor_parser_rdfxml_sources}
+	${raptor_nfc_sources}
 	${raptor_parser_ntriples_nquads_sources}
 	${raptor_parser_turtle_trig_sources}
 	${raptor_rss_common_sources}
@@ -278,6 +287,9 @@ SET(raptor2_sources
 # objects directly, while standalone tests use the non-installed archive so
 # internal symbols remain linkable without becoming shared-library exports.
 ADD_LIBRARY(raptor2_objects OBJECT ${raptor2_sources})
+IF(RAPTOR_NFC_ICU)
+	TARGET_INCLUDE_DIRECTORIES(raptor2_objects PRIVATE ${ICU_INCLUDE_DIRS})
+ENDIF()
 SET_TARGET_PROPERTIES(raptor2_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 ADD_LIBRARY(raptor2 ${LIB_TYPE} $<TARGET_OBJECTS:raptor2_objects>)
 ADD_LIBRARY(raptor2_impl STATIC $<TARGET_OBJECTS:raptor2_objects>)
@@ -304,6 +316,7 @@ SET(raptor2_libraries
 	${raptor_libxml_libs}
 	${raptor_yajl_libs}
 	${raptor_www_libs}
+	${raptor_icu_libs}
 )
 TARGET_LINK_LIBRARIES(raptor2 ${raptor2_libraries})
 TARGET_LINK_LIBRARIES(raptor2_impl ${raptor2_libraries})
@@ -458,6 +471,10 @@ ENDIF(RAPTOR_PARSER_RDFXML)
 
 # Generate pkg-config metadata file
 #
+SET(raptor_pc_requires_private_line "")
+IF(RAPTOR_ICU_PC_REQUIRES_PRIVATE)
+	SET(raptor_pc_requires_private_line "Requires.private: ${RAPTOR_ICU_PC_REQUIRES_PRIVATE}\n")
+ENDIF()
 FILE(WRITE ${CMAKE_CURRENT_BINARY_DIR}/raptor2.pc
 "prefix=${CMAKE_INSTALL_PREFIX}
 exec_prefix=\${prefix}
@@ -468,9 +485,9 @@ Name: Raptor RDF Parsing Library
 Description: RDF Parser Toolkit Library
 Version: ${VERSION}
 Libs: -L\${libdir} -lraptor2
-Libs.private: ${raptor_libxslt_libs} ${raptor_libxml_libs}
+Libs.private: ${raptor_libxslt_libs} ${raptor_libxml_libs}${raptor_icu_pc_libs}
 Cflags: -I\${includedir}
-")
+${raptor_pc_requires_private_line}")
 
 INSTALL(FILES
 	raptor.h

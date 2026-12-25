@@ -7,7 +7,8 @@ Name: Raptor RDF Syntax Library
 Description: RDF Syntax Library
 Version: @VERSION@
 Libs: -L${libdir} -lraptor2
-Libs.private: @RAPTOR_LDFLAGS@
+Libs.private: @RAPTOR_PC_LDFLAGS@
 Cflags: -I${includedir}
 Requires:@PKG_CONFIG_REQUIRES@
+Requires.private:@PKG_CONFIG_REQUIRES_PRIVATE@
 

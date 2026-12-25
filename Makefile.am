@@ -30,6 +30,7 @@ pkgconfig_DATA = raptor2.pc
 EXTRA_DIST=\
 CMakeLists.txt \
 cmake/FindYAJL.cmake \
+cmake/RaptorICU.cmake \
 README                README.md LICENSE.txt \
 README.html NEWS.html LICENSE.html INSTALL.html \
 README-cmake.md \
