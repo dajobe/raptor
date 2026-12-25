@@ -8,10 +8,52 @@
 
 <h1 style="text-align:center">Raptor RDF Syntax Library - News</h1>
 
-<h2 id="D2023-XX-XX-V2.0.17">2023-XX-XX Raptor2 Version 2.0.17 Released</h2>
+<h2 id="D2027-XX-XX-V2.0.17">2027-XX-XX Raptor2 Version 2.0.17</h2>
 
-<p>Not yet released.
+<p>Not yet released.</p>
+
+<p>
+Fixes <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57822">CVE-2024-57822</a>,
+<a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57823">CVE-2024-57823</a> and
+<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-71436">CVE-2025-71436</a>.<br />
+<code>rapper -i ntriples</code> and <code>rapper -i nquads</code>
+now stop at the first syntax error.  Use <code>-e</code> to skip bad
+lines and continue reading.<br />
+Turtle and TriG handle tokens and lists split across input chunks
+and reject further chunks after a syntax error.
+TriG accepts <code>GRAPH</code> and blank node graph names.<br />
+Fixed relative URI resolution.  Remote retrieval now requires libcurl
+and uses the final HTTP response's media type after redirects.<br />
+The <code>guess</code> parser selects a syntax for each new document.
+With ICU enabled, the RDF/XML parser checks Unicode normalization (NFC).<br />
+XML parse errors now include the document location and reach the
+log handler of the parser's world.  GRDDL reports XSLT stylesheet
+parse errors with the stylesheet URI and line number.<br />
+RDFa reads embedded RDF/XML in SVG metadata and preserves HTML literals.<br />
+Turtle and mKR now sort literal values of a property by language
+tag first, then by lexical form.<br />
+Turtle and abbreviated RDF/XML write blank node cycles.
+XMP preserves repeated Dublin Core values.  Graphviz DOT keeps node
+identifiers stable when namespaces are declared late.<br />
+Added parser error and warning counts and configurable line wrapping
+for Turtle and XML output.<br />
+The N-Triples and N-Quads parsers now return failure if memory runs
+out.  Other parsers and serializers report more allocation failures
+through their return values.<br />
+Serializers report failed writes even at the end of a document and
+discard incomplete string output.<br />
+<code>rdfdiff</code> compares graphs with shared or cyclic blank nodes.
+<code>rapper</code> reports serialization failures.<br />
+Autotools and CMake now use matching shared library versions and
+support ICU for static linking.  Fixed builds with selected parsers
+or serializers disabled.<br />
+Regenerating the Turtle and TriG lexer requires Flex 2.6.4 or
+Flex 2.7.3 or later.
 </p>
+
+<p>See the <a href="RELEASE.html#rel2_0_17">Raptor2 2.0.17 Release Notes</a>
+for the full details of the changes and the list of issues fixed.</p>
+
 
 <h2 id="D2023-03-01-V2.0.16">2023-03-01 Raptor2 Version 2.0.16 Released</h2>
 
@@ -151,7 +193,7 @@ for the full details of the changes.</p>
 
 <p>CVE-2012-0037 fixed<br />
 Removed Expat support<br />
-Removed internal Unicode NFC code for better and optional <a href=https://icu.unicode.org">ICU</a><br />
+Removed internal Unicode NFC code for better and optional <a href="https://icu.unicode.org">ICU</a><br />
 Added options for denying file requests and XML entity loading<br />
 Added options for SSL certificate verifying<br />
 Fixed reported <a href="https://bugs.librdf.org/">issues</a>:
@@ -917,7 +959,7 @@ Added better XML parser auto-detection for various expats and libxml
 
 <hr />
 
-<p>Copyright (C) 2001-2023 <a href="https://www.dajobe.org/">Dave Beckett</a><br />Copyright (C) 2001-2005 <a href="https://www.bristol.ac.uk/">University of Bristol</a></p>
+<p>Copyright (C) 2001-2026 <a href="https://www.dajobe.org/">Dave Beckett</a><br />Copyright (C) 2001-2005 <a href="https://www.bristol.ac.uk/">University of Bristol</a></p>
 
 </body>
 </html>

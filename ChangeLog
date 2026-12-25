@@ -1,3 +1,1146 @@
+2026-12-25  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_grddl.c, src/raptor_internal.h, src/raptor_libxml.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue178.c: Fixed the world and location of GRDDL parser
+	XML and HTML errors
+
+	* .github/workflows/ci.yml: Added a CI build with the guess parser
+	turned off
+
+	* src/CMakeLists.txt, src/Makefile.am, src/raptor_grddl.c,
+	src/raptor_guess.c, src/raptor_internal.h, src/raptor_parse.c,
+	tests/grddl/CMakeLists.txt, tests/grddl/Makefile.am: Fixed the GRDDL
+	parser in builds without the guess parser
+
+	* src/ntriples_parse.c, src/raptor_ntriples.c, src/raptor_term.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue151.c, tests/faults/CMakeLists.txt,
+	tests/faults/Makefile.am, tests/faults/faults.h,
+	tests/faults/main.c, tests/faults/ntriples.c, tests/faults/term.c:
+	Fixed lost statements and ignored aborts in N-Triples and N-Quads
+
+	* .github/workflows/ci.yml: Added CI builds with some parsers or
+	serializers turned off
+
+	* configure.ac, src/CMakeLists.txt, src/Makefile.am,
+	src/raptor_internal.h, src/raptor_serialize.c,
+	src/raptor_serialize_ntriples.c, src/raptor_serialize_rdfxmla.c,
+	src/raptor_serialize_rss.c, tests/bugs/Makefile.am,
+	tests/faults/world.c, tests/feeds/CMakeLists.txt,
+	tests/feeds/Makefile.am, tests/grddl/CMakeLists.txt,
+	tests/grddl/Makefile.am, tests/json/CMakeLists.txt,
+	tests/json/Makefile.am, tests/mkr/Makefile.am,
+	tests/nquads-2013/Makefile.am, tests/ntriples-2013/Makefile.am,
+	tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/rdfa/CMakeLists.txt, tests/rdfa/Makefile.am,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am,
+	tests/rdfxml/CMakeLists.txt, tests/rdfxml/Makefile.am,
+	tests/trig-2013/CMakeLists.txt, tests/trig-2013/Makefile.am,
+	tests/trig/CMakeLists.txt, tests/trig/Makefile.am,
+	tests/turtle-2013/Makefile.am, tests/turtle/Makefile.am: Fixed
+	builds with some parsers or serializers turned off
+
+	* src/raptor_libxml.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue152.c: Fixed the world and
+	locator of XML parser errors
+
+	* .gitattributes, src/raptor_term.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue61.c,
+	tests/mkr/rdf-schema.mkr: Ordered language-tagged literals by
+	language tag first (Merge pull request #153 from
+	clean99/contrib/language-tag-ordering-proposal)
+
+	* src/raptor_grddl.c, tests/grddl/CMakeLists.txt,
+	tests/grddl/Makefile.am, tests/grddl/test-02.html,
+	tests/grddl/test-02.out, tests/grddl/test-03.html,
+	tests/grddl/test-03.out, tests/grddl/transform-01.xsl,
+	tests/grddl/transform-02.xsl: Fixed GRDDL URI list parsing of final
+	and empty items
+
+	* .github/workflows/ci.yml, librdfa/context.c, librdfa/lists.c,
+	librdfa/namespace.c, librdfa/rdfa.c, librdfa/rdfa_utils.c,
+	src/raptor_abbrev.c, src/raptor_grddl.c, src/raptor_internal.h,
+	src/raptor_namespace.c, src/raptor_parse.c, src/raptor_rss_common.c,
+	src/raptor_serialize.c, src/raptor_serialize_dot.c,
+	src/raptor_serialize_json.c, src/raptor_serialize_rdfxmla.c,
+	src/raptor_serialize_rss.c, src/raptor_serialize_turtle.c,
+	src/raptor_set.c, src/raptor_statement.c, src/raptor_uri.c,
+	src/turtle_parser.y, tests/faults/support.c: Merged PR #96 and fixed
+	incompatible callback casts
+
+	* src/CMakeLists.txt, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue169.c,
+	tests/bugs/issue169.cmake: Fixed missing static dependencies in the
+	CMake raptor2.pc
+
+	* configure.ac, src/CMakeLists.txt: Updated the shared library
+	version for Raptor 2.0.17
+
+	* src/raptor_libxml.c: Fixed the libxml2 allocation error message
+	for RSS buffer failures
+
+2026-12-24  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, Makefile.am, cmake/RaptorICU.cmake, configure.ac,
+	raptor2.pc.in, src/CMakeLists.txt, src/raptor_config_cmake.h.in:
+	Added CMake ICU NFC support, static link probing, and pkg-config
+	metadata
+
+	* configure.ac, src/raptor_nfc_icu.c, src/raptor_parse.c,
+	src/raptor_rdfxml.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue143.c,
+	tests/rdfxml/CMakeLists.txt, tests/rdfxml/Makefile.am,
+	tests/rdfxml/check-nfc.py: Fixed RDF/XML Unicode NFC validation,
+	diagnostics, and tests
+
+	* src/raptor_internal.h, src/raptor_parse.c, src/raptor_www.c,
+	src/raptor_www_curl.c, src/raptor_www_test.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue163.c: Fixed Content-Type handling across HTTP
+	redirects
+
+	* src/raptor_www_curl.c, src/raptor_www_test.c: Fixed optional
+	whitespace handling in HTTP Content-Type headers
+
+	* src/raptor_parse.c: Fixed parser finalization at iostream EOF
+
+	* src/raptor_stringbuffer.c: Fixed URI escaping of ASCII letters
+
+	* src/raptor_guess.c, src/raptor_parse.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue168.c: Fixed leaked and
+	stale Content-Type values in the guess parser
+
+	* src/raptor_guess.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue167.c: Fixed syntax
+	selection when reusing a guess parser
+
+	* src/raptor_parse.c, src/raptor_serialize.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue165.c: Fixed double frees when parser or serializer
+	factory validation failed
+
+	* src/raptor_serialize_dot.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue149.c,
+	tests/bugs/issue150.c, tests/bugs/issue159.c: Fixed DOT labels and
+	node identifiers for late namespace declarations
+
+	* src/raptor_guess.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue164.c: Fixed crash in
+	raptor_parser_get_name() on an unguessed guess parser
+
+	* src/raptor_serialize_turtle.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue160.c: Fixed Turtle and mKR
+	default namespaces declared after one with no URI
+
+	* src/raptor_parse.c, src/raptor_serialize.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue158.c: Fixed a crash creating the default serializer
+	with a NULL name
+
+	* src/raptor_parse.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue157.c: Fixed a parser
+	locator file name that outlived the file parse
+
+	* src/raptor_serialize.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue156.c: Fixed starting a
+	serializer with its own base URI
+
+	* src/raptor_serialize_dot.c, src/raptor_serialize_json.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue146.c: Fixed reuse of dot and JSON serializers for a
+	second document
+
+	* src/raptor_serialize_dot.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue149.c: Fixed a dot
+	serializer crash on a namespace declared with no URI
+
+	* src/raptor_serialize_dot.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue150.c: Fixed dot serializer
+	leaks when freed without ending a document
+
+	* src/raptor_internal.h, src/raptor_parse.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue148.c: Fixed a parser locator URI that a Turtle base
+	directive released
+
+2026-12-23  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, INSTALL.html, configure.ac, src/turtle_lexer.l:
+	Excluded Flex 2.6.5 through 2.7.2 from Turtle lexer regeneration
+
+	* libfsp: Updated libfsp for newer Flex scanners and allocation
+	recovery
+
+	* src/CMakeLists.txt, src/Makefile.am: Fixed Turtle lexer
+	regeneration after a failed rewrite
+
+	* src/turtle_lexer.l, tests/faults/turtle_lexer.c: Remove
+	LEXER_ALLOC_TRACKING from the Turtle lexer
+
+	* CMakeLists.txt, configure.ac, src/turtle_lexer.l: Require flex
+	2.6.4 to generate the Turtle lexer
+
+	* libfsp, src/turtle_lexer.l, tests/faults/main.c,
+	tests/faults/turtle.c, tests/faults/turtle_lexer.c: Fix Turtle lexer
+	leaks when a Flex allocation fails
+
+	* .github/workflows/ci.yml: Show the test log when make check fails
+	in CI
+
+	* tests/faults/sax2.c: Fix external entity fault tests with libxml
+	2.13 and later
+
+	* src/raptor_libxml.c: Log libxml out of memory errors that have no
+	message
+
+	* configure.ac, tests/faults/CMakeLists.txt,
+	tests/faults/Makefile.am, tests/faults/faults.h,
+	tests/faults/main.c, tests/faults/rdfxml.c,
+	tests/faults/rdfxml_serializer.c, tests/faults/rss.c,
+	tests/faults/rss_serializer.c, tests/faults/serializer.c,
+	tests/faults/turtle.c, tests/faults/turtle_lexer.c,
+	tests/faults/turtle_serializer.c: Reduced builds run the fault tests
+	for the formats they support
+
+	* tests/faults/CMakeLists.txt, tests/faults/Makefile.am,
+	tests/faults/faults.h, tests/faults/main.c,
+	tests/faults/parser_sweeps.c, tests/faults/serializer_sweeps.c,
+	tests/faults/support.c: Move shared fault test code into separate
+	files
+
+	* tests/faults/CMakeLists.txt, tests/faults/Makefile.am,
+	tests/faults/faults.h, tests/faults/inject.c, tests/faults/main.c,
+	tests/faults/rdfxml.c, tests/faults/rdfxml_serializer.c,
+	tests/faults/rss.c, tests/faults/rss_serializer.c,
+	tests/faults/sax2.c, tests/faults/turtle.c,
+	tests/faults/turtle_lexer.c, tests/faults/world.c: Move fault
+	wrappers to inject.c and share one trigger structure
+
+	* CMakeLists.txt, configure.ac, tests/Makefile.am,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_iostream.c, tests/bugs/issue142_rdfxml.c,
+	tests/bugs/issue142_rdfxml_serializer.c, tests/bugs/issue142_rss.c,
+	tests/bugs/issue142_rss_serializer.c, tests/bugs/issue142_sax2.c,
+	tests/bugs/issue142_serializer.c, tests/bugs/issue142_turtle.c,
+	tests/bugs/issue142_turtle_lexer.c,
+	tests/bugs/issue142_turtle_serializer.c,
+	tests/bugs/issue142_world.c, tests/faults/.gitignore,
+	tests/faults/CMakeLists.txt, tests/faults/Makefile.am,
+	tests/faults/faults.h, tests/faults/iostream.c, tests/faults/main.c,
+	tests/faults/rdfxml.c, tests/faults/rdfxml_serializer.c,
+	tests/faults/rss.c, tests/faults/rss_serializer.c,
+	tests/faults/sax2.c, tests/faults/serializer.c,
+	tests/faults/turtle.c, tests/faults/turtle_lexer.c,
+	tests/faults/turtle_serializer.c, tests/faults/world.c: Move fault
+	injection into tests/faults
+
+2026-12-22  Dave Beckett <dave@dajobe.org>
+
+	* src/turtle_lexer.l: The Turtle token printer names every token
+
+	* src/raptor_abbrev.c, src/raptor_internal.h,
+	src/raptor_namespace.c, src/raptor_serialize_turtle.c,
+	src/raptor_turtle_writer.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue142.c,
+	tests/bugs/issue142.h, tests/bugs/issue142_turtle_serializer.c:
+	Turtle serializers report failures during output and flush
+
+	* src/turtle_parser.y, tests/bugs/issue142_turtle.c: The Turtle
+	grammar handles deferred statement failures
+
+	* src/turtle_parser.y: Turtle statement clones share
+	reference-counted terms
+
+	* src/turtle_parser.y, tests/bugs/issue142_turtle.c: Turtle
+	diagnostics distinguish nesting limits from allocation failures
+
+	* src/turtle_parser.y, tests/bugs/issue142_turtle.c: Turtle grammar
+	actions abort on allocation failure
+
+	* src/Makefile.am, src/turtle_lexer.l: The standalone Turtle lexer
+	reports failed tokens and follows declarations
+
+	* CMakeLists.txt, configure.ac, src/raptor_config_cmake.h.in,
+	src/turtle_lexer.l, tests/bugs/issue142_turtle_lexer.c: Turtle
+	scanner recovery covers the first Flex allocation
+
+	* src/raptor_internal.h, src/turtle_lexer.l,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_turtle_lexer.c: Flex scanners can track their
+	unfinished buffer allocations
+
+	* src/raptor_internal.h, src/raptor_qname.c, src/turtle_common.c,
+	src/turtle_common.h, src/turtle_lexer.l, src/turtle_parser.y,
+	tests/bugs/issue142_turtle.c: Turtle parsers distinguish token
+	failures from end of input
+
+	* src/turtle_parser.y, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue142.c,
+	tests/bugs/issue142.h, tests/bugs/issue142_turtle.c: Turtle parsers
+	reset document state on reuse
+
+	* src/raptor_serialize_rss.c, tests/bugs/issue142_rss_serializer.c:
+	RSS and Atom serializers start each document empty
+
+	* src/raptor_internal.h, src/raptor_serialize_rss.c,
+	tests/bugs/issue142_rss_serializer.c: RSS and Atom serializers keep
+	the XML names of their own document
+
+	* src/raptor_serialize_rss.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue142.c,
+	tests/bugs/issue142.h, tests/bugs/issue142_rss_serializer.c: RSS and
+	Atom serializers report storage and output failures
+
+	* src/raptor_serialize_rss.c: RSS and Atom serializers build item
+	fields in one function
+
+	* src/raptor_rss.c, src/raptor_rss_common.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_rss.c: RSS and Atom parsers stop on allocation
+	failures
+
+	* src/raptor_rdfxml.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue142.c,
+	tests/bugs/issue142.h, tests/bugs/issue142_rdfxml.c: RDF/XML parsers
+	release unfinished state before resetting SAX2
+
+	* src/raptor_internal.h, src/raptor_libxml.c, src/raptor_sax2.c,
+	src/raptor_uri.c, tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_sax2.c: SAX2 parsing stops at the first failure
+	and stays failed
+
+	* src/raptor_iostream.c, src/raptor_xml_writer.c: Stream and XML
+	writer failure functions have reference comments
+
+	* src/raptor_serialize_rdfxml.c, src/raptor_serialize_rdfxmla.c,
+	tests/bugs/issue142_rdfxml_serializer.c: RDF/XML serializers start
+	each document empty
+
+	* src/raptor_internal.h, src/raptor_qname.c,
+	src/raptor_serialize_rdfxml.c, src/raptor_serialize_rdfxmla.c,
+	src/raptor_xml.c, src/raptor_xml_writer.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_rdfxml_serializer.c: RDF/XML serializers
+	propagate namespace and XML writer failures
+
+	* src/raptor_internal.h, src/raptor_iostream.c,
+	src/raptor_json_writer.c, src/raptor_serialize.c,
+	src/raptor_serialize_json.c, src/raptor_uri.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_serializer.c: Serializers return stream failures
+	and let go of the stream on a failed start
+
+	* src/raptor2.h.in, src/raptor_internal.h, src/raptor_iostream.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_iostream.c: Streams preserve write failures
+	until they are finished
+
+	* src/raptor_concepts.c, src/raptor_general.c, src/raptor_grddl.c,
+	src/raptor_iostream.c, src/raptor_namespace.c, src/raptor_option.c,
+	src/raptor_parse.c, src/raptor_qname.c, src/raptor_sax2.c,
+	src/raptor_serialize.c, src/raptor_statement.c, src/raptor_term.c,
+	src/raptor_turtle_writer.c, src/raptor_uri.c, src/raptor_www.c,
+	src/raptor_xml.c, src/raptor_xml_writer.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h,
+	tests/bugs/issue142_world.c: World initialization supports retries
+	after allocation failure
+
+	* configure.ac, tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue142.c, tests/bugs/issue142.h: Regression tests for
+	issue #142 have a fault injection harness
+
+2026-12-20  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_abbrev.c, src/raptor_internal.h,
+	src/raptor_serialize_rdfxmla.c: Propagated allocation failures in
+	abbreviated RDF/XML output
+
+	* docs/raptor-serializers.xml: Documented XMP graph constraints and
+	property mappings
+
+	* src/raptor_internal.h, src/raptor_serialize_rdfxmla.c,
+	src/raptor_xmp.c, tests/bugs/issue117.c: Normalized explicit XMP
+	containers in numeric membership order
+
+	* src/raptor_internal.h, src/raptor_serialize_rdfxmla.c,
+	src/raptor_xmp.c, tests/bugs/issue117.c: Wrote XMP language
+	alternatives and ordered Dublin Core values
+
+	* src/raptor_internal.h, src/raptor_rss.h,
+	src/raptor_serialize_rdfxmla.c, src/raptor_xmp.c,
+	tests/bugs/issue117.c, utils/rapper.c: Collected repeated XMP
+	properties without discarding distinct values
+
+	* src/CMakeLists.txt, src/Makefile.am, src/raptor_internal.h,
+	src/raptor_serialize_rdfxmla.c, src/raptor_xmp.c,
+	tests/bugs/issue116.c, tests/bugs/issue117.c: Added private XMP
+	graph checks and preserved top-level types
+
+	* src/raptor_serialize_rdfxmla.c: Shared RDF/XML object and list
+	emission
+
+	* src/raptor_serialize_rdfxmla.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue117.c,
+	tests/bugs/issue117.nt, utils/rapper.c: Propagated abbreviated
+	RDF/XML serialization errors
+
+	* utils/rapper.c: Detached the rapper log handler from the parser
+	before cleanup
+
+2026-12-19  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_serialize_rdfxmla.c: Removed xml:base and preserved
+	absolute resource URIs in XMP
+
+2026-12-17  Dave Beckett <dave@dajobe.org>
+
+	* INSTALL.html, README.html, README.md: Updated the WWW backend
+	documentation
+
+	* .github/workflows/ci.yml, .github/workflows/release-ci.yml,
+	CMakeLists.txt, configure.ac, src/CMakeLists.txt, src/Makefile.am,
+	src/raptor_internal.h, src/raptor_www.c, src/raptor_www_libfetch.c,
+	src/raptor_www_libxml.c: Removed the libxml2 HTTP and BSD libfetch
+	backends
+
+	* configure.ac: Fixed Autotools detection of libcurl through
+	pkg-config
+
+	* librdfa/rdfa.c, src/raptor_internal.h, src/raptor_librdfa.c,
+	src/raptor_sax2.c, tests/bugs/issue113.c: Preserved unbound XML
+	names for RDFa and SVG metadata diagnostics
+
+	* librdfa/context.c, librdfa/curie.c, librdfa/namespace.c,
+	librdfa/rdfa.c, librdfa/rdfa.h, tests/bugs/issue113.c,
+	tests/rdfa11/0295.out: Separated RDFa prefix mappings from XML
+	namespace declarations
+
+	* src/raptor_namespace.c: Fixed cleanup on namespace test failures
+
+	* src/raptor_internal.h, src/raptor_librdfa.c, src/raptor_parse.c,
+	tests/bugs/issue113.c: Propagated embedded RDF/XML diagnostics and
+	aborts to the RDFa host
+
+	* librdfa/rdfa.c, tests/bugs/issue113.c: Resolved SVG RDFa subjects
+	against inherited XML bases
+
+	* librdfa/rdfa.c, src/raptor_rdfxml.c, tests/bugs/issue113.c:
+	Guarded embedded SAX2 callbacks and expanded SVG metadata tests
+
+	* librdfa/rdfa.c, librdfa/rdfa.h, src/raptor_librdfa.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue113.c, tests/rdfa/CMakeLists.txt,
+	tests/rdfa/Makefile.am, tests/rdfa11/CMakeLists.txt,
+	tests/rdfa11/Makefile.am: Parsed embedded RDF/XML in SVG metadata
+	during RDFa processing
+
+	* src/raptor_internal.h, src/raptor_rdfxml.c: Separated the RDF/XML
+	grammar from its SAX2 event source
+
+	* src/raptor_librdfa.c: Propagated RDFa parser options and URI
+	filters to SAX2
+
+	* librdfa/rdfa.c, tests/rdfa/CMakeLists.txt, tests/rdfa/Makefile.am,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am: Honored SVG
+	xml:base when resolving RDFa subjects
+
+	* src/turtle_parser.y, tests/bugs/issue122.c: Fixed streaming and
+	error recovery for deferred TriG statements
+
+	* README.html, README.md, docs/raptor-parsers.xml, src/raptor2.h.in,
+	src/raptor_parse.c, src/turtle_lexer.l, src/turtle_parser.y,
+	tests/bugs/issue122.c, tests/trig-2013/CMakeLists.txt,
+	tests/trig-2013/Makefile.am: Added GRAPH syntax and blank node graph
+	names to TriG
+
+	* src/turtle_lexer.l, src/turtle_parser.y,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue122.c: Moved TriG graph header recognition into the
+	grammar
+
+2026-12-16  Dave Beckett <dave@dajobe.org>
+
+	* librdfa/context.c, librdfa/rdfa.c, librdfa/rdfa.h,
+	librdfa/triple.c, tests/rdfa/CMakeLists.txt, tests/rdfa/Makefile.am,
+	tests/rdfa/html-literal.out, tests/rdfa/html-literal.xml,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am,
+	tests/rdfa11/html-fragment.out, tests/rdfa11/html-fragment.xml,
+	tests/rdfa11/html-literal-xhtml1.out,
+	tests/rdfa11/html-literal-xhtml1.xml,
+	tests/rdfa11/html-literal-xml.out,
+	tests/rdfa11/html-literal-xml.xml, tests/rdfa11/html-literal.out,
+	tests/rdfa11/html-literal.xml: Preserved HTML fragments in RDFa 1.1
+	HTML literals
+
+	* src/raptor_internal.h, src/raptor_sax2.c, src/raptor_xml.c:
+	Exposed original XML attributes during SAX2 start-element callbacks
+
+	* librdfa/rdfa.c, librdfa/rdfa.h, librdfa/triple.c,
+	tests/rdfa/CMakeLists.txt, tests/rdfa/Makefile.am,
+	tests/rdfa/xml-literal.out, tests/rdfa/xml-literal.xml,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am,
+	tests/rdfa11/xml-literal.out, tests/rdfa11/xml-literal.xml:
+	Preserved CDATA and escaped XML literal text in RDFa
+
+	* librdfa/rdfa.c: Corrected SAX attribute and namespace decoding in
+	librdfa
+
+	* librdfa/rdfa_utils.c: Fixed counted string appends in librdfa
+
+	* librdfa/rdfa.c, tests/rdfa11/0295.out,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am,
+	tests/rdfa11/nested-lists.out, tests/rdfa11/nested-lists.xml: Fixed
+	blank node reuse across RDFa collections
+
+	* INSTALL.html: Documented Raptor installation packages for Debian
+	and Ubuntu
+
+	* librdfa/rdfa.c, librdfa/rdfa.h, tests/rdfa11/0295.out,
+	tests/rdfa11/CMakeLists.txt, tests/rdfa11/Makefile.am,
+	tests/rdfa11/datetime.out, tests/rdfa11/datetime.xml: Inferred XML
+	Schema temporal datatypes in HTML RDFa 1.1
+
+	* librdfa/rdfa.c, librdfa/rdfa.h, tests/rdfa11/0278.out,
+	tests/rdfa11/0295.out, tests/rdfa11/CMakeLists.txt,
+	tests/rdfa11/Makefile.am, tests/rdfa11/datetime-xml.out,
+	tests/rdfa11/datetime-xml.xml, tests/rdfa11/datetime.out,
+	tests/rdfa11/datetime.xml: Fixed datetime value selection in HTML
+	RDFa 1.1
+
+	* librdfa/curie.c, librdfa/rdfa.c: Fixed standalone librdfa
+	compilation with GCC 14
+
+	* src/raptor_parse.c, src/raptor_www.c, src/raptor_www_curl.c,
+	src/raptor_www_test.c: Stopped HTTP Content-Location from overriding
+	the RDF base URI
+
+	* src/raptor_parse.c, src/raptor_www_curl.c, src/raptor_www_test.c:
+	Fixed base URI selection for empty retrievals
+
+	* src/raptor_internal.h, src/raptor_parse.c, src/raptor_www.c,
+	src/raptor_www_curl.c, src/raptor_www_test.c: Stopped processing
+	response data after URI callbacks or parser startup failed
+
+	* src/raptor_internal.h, src/raptor_www.c, src/raptor_www_curl.c,
+	src/raptor_www_test.c: Fixed WWW object reuse after completed and
+	aborted retrievals
+
+	* src/raptor_internal.h, src/raptor_www_curl.c,
+	src/raptor_www_libxml.c, src/raptor_www_test.c: Fixed content type
+	ownership and cleanup in WWW backends
+
+	* src/CMakeLists.txt, src/Makefile.am, src/raptor_www_test.c: Made
+	WWW tests independent of external network access
+
+	* docs/raptor-tutorial-parsing.xml, src/raptor2.h.in: Clarified URI
+	filter return values and rejection behavior
+
+	* docs/raptor-tutorial-parsing.xml, src/CMakeLists.txt,
+	src/Makefile.am, src/raptor_parse.c: Aligned file stream and
+	iostream parsing with a NULL base URI
+
+	* src/raptor_abbrev.c, src/raptor_serialize_rdfxmla.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue116.c: Fixed document state carryover in reused
+	RDF/XML serializers
+
+	* src/raptor_general.c, src/raptor_rdfxml.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue110.c: Fixed collisions between explicit and
+	generated blank node IDs
+
+	* tests/turtle-2013/CMakeLists.txt, tests/turtle-2013/Makefile.am:
+	Compared Turtle 2013 evaluation results by graph isomorphism
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/check-rdfdiff-hub.cmake,
+	tests/ntriples/rdfdiff-anchored-cycle.nt,
+	tests/ntriples/rdfdiff-anchored-loops.nt,
+	tests/ntriples/rdfdiff-backtrack-a.nt,
+	tests/ntriples/rdfdiff-backtrack-b.nt,
+	tests/ntriples/rdfdiff-bipartite.nt,
+	tests/ntriples/rdfdiff-incoming-swap-a.nt,
+	tests/ntriples/rdfdiff-incoming-swap-b.nt,
+	tests/ntriples/rdfdiff-named-subject-missing.nt,
+	tests/ntriples/rdfdiff-outgoing-swap-a.nt,
+	tests/ntriples/rdfdiff-outgoing-swap-b.nt,
+	tests/ntriples/rdfdiff-prism.nt,
+	tests/ntriples/rdfdiff-reordered-a.nt,
+	tests/ntriples/rdfdiff-reordered-b.nt,
+	tests/ntriples/rdfdiff-ring-renamed.nt,
+	tests/ntriples/rdfdiff-ring.nt,
+	tests/ntriples/rdfdiff-symmetric-a.nt,
+	tests/ntriples/rdfdiff-symmetric-b.nt,
+	tests/ntriples/rdfdiff-triangles.nt, utils/rdfdiff.c: Implemented
+	exact RDF graph isomorphism in rdfdiff
+
+	* utils/rdfdiff.c: Stored all incoming and outgoing arcs of rdfdiff
+	blank nodes
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/rdfdiff-ground-to.nt, utils/rdfdiff.c: Fixed rdfdiff
+	brief mode for extra triples in the first input
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/rdfdiff-ground-from.nt,
+	tests/ntriples/rdfdiff-ground-lang.nt,
+	tests/ntriples/rdfdiff-nul-a.nt, tests/ntriples/rdfdiff-nul-b.nt,
+	utils/rdfdiff.c: Fixed rdfdiff comparisons of language tags and
+	embedded NULs
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/check-rdfdiff.cmake, tests/ntriples/rdfdiff-empty.nt,
+	utils/rdfdiff.c: Fixed rdfdiff error handling and diagnostics for
+	both inputs
+
+	* README-cmake.md, tests/rdfa11/CMakeLists.txt,
+	tests/rdfa11/Makefile.am: Restored RDFa tests for cyclic blank nodes
+
+2026-12-15  Dave Beckett <dave@dajobe.org>
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/check-rdfdiff.cmake,
+	tests/ntriples/cycle-different.nt, tests/ntriples/cycle-renamed.nt,
+	tests/ntriples/cycle.nt, utils/rdfdiff.c: Fixed rdfdiff crashes when
+	comparing blank node cycles
+
+	* src/raptor_abbrev.c, src/raptor_internal.h,
+	src/raptor_serialize_rdfxmla.c, src/raptor_serialize_turtle.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue121.c: Fixed blank node cycles in Turtle and
+	abbreviated RDF/XML output
+
+	* RELEASE.html, configure.ac, src/ntriples_parse.c,
+	src/raptor2.h.in, src/raptor_ntriples.c, src/raptor_term.c,
+	tests/bugs/issue132.c: Updated the term API and fixed N-Triples
+	escape diagnostics
+
+	* src/raptor_ntriples.c, src/raptor_parse.c, src/raptor_rdfxml.c,
+	src/turtle_parser.y, tests/ntriples/CMakeLists.txt,
+	tests/ntriples/Makefile.am, tests/ntriples/bad-06.nt,
+	tests/ntriples/issue137.nt, tests/ntriples/issue137.out: Fixed
+	spurious parser errors for rdf:_0 and similar IRIs
+
+	* src/raptor_escaped.c, src/raptor_escaped_test.c,
+	tests/ntriples/bug-577.out: Fixed backslash escaping in serialized
+	IRIs
+
+	* src/snprintf.c: Fixed integer formatting for zero
+
+	* src/raptor_rdfxml.c, src/raptor_set.c: Fixed allocation failure
+	handling in RDF/XML ID checks
+
+	* src/raptor_sequence.c: Fixed raptor_sequence_join overflow and
+	quadratic growth
+
+	* librdfa/rdfa.c, src/raptor_json.c, src/raptor_rss.c,
+	src/raptor_rss_common.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/parser_cleanup.c: Fixed RDFa
+	crash and parser memory leaks found by fuzzing
+
+2026-12-14  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_ntriples.c, src/raptor_term.c: Fixed parsing of signed
+	numeric literals in the term API
+
+	* src/raptor_ntriples.c, tests/bugs/issue132.c: Fixed acceptance of
+	language-tagged literals with explicit datatypes
+
+	* src/raptor_ntriples.c, tests/ntriples/CMakeLists.txt,
+	tests/ntriples/Makefile.am, tests/ntriples/issue133-quads.nq,
+	tests/ntriples/issue133-quads.out, tests/ntriples/issue133.nt,
+	tests/ntriples/issue133.out: Fixed N-Triples blank node labels
+	keeping a trailing dot
+
+	* src/ntriples_parse.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue132.c,
+	tests/bugs/issue135.c: Fixed N-Triples lines joining at a quote
+	character
+
+	* .github/workflows/ci.yml, tests/rdfxml/CMakeLists.txt,
+	tests/rdfxml/Makefile.am, tests/rdfxml/bad-24.rdf,
+	tests/rdfxml/issue139.rdf: Added regression tests for the RDF/XML ID
+	set base URI fix
+
+	* src/raptor_set.c: Fixed RDF/XML ID set losing a base URI when it
+	is revisited
+
+	* examples/grapper.c, src/raptor_uri.c, src/raptor_xml_writer.c,
+	src/turtle_lexer.l, tests/bugs/turtle_streaming.c: Switched the
+	Turtle lexer, tests and grapper to raptor_snprintf()
+
+	* src/ntriples_parse.c, src/raptor_ntriples.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue132.c: Fixed N-Triples terms with invalid escapes
+	being accepted
+
+	* src/turtle_lexer.l: Fixed sign comparison warnings in the Turtle
+	lexer
+
+	* src/raptor_term.c: Fixed term parsing from a string writing into
+	the caller's buffer
+
+	* CMakeLists.txt, libfsp, src/parsedate.y,
+	src/raptor_config_cmake.h.in, src/raptor_uri.c, src/turtle_lexer.l,
+	tests/bugs/issue70a.c, tests/bugs/issue70b.c: Fixed compiler
+	warnings and portability issues in builds and tests
+
+2026-12-12  Dave Beckett <dave@dajobe.org>
+
+	* README.html, README.md, docs/raptor-parsers.xml,
+	src/turtle_lexer.l, tests/trig-2013/CMakeLists.txt,
+	tests/trig-2013/Makefile.am: Fixed SPARQL-style directives before a
+	TriG default graph (Merge pull request #99 from
+	clean99/contrib/trig-sparql-directive-default-graph)
+
+	* src/raptor_turtle_writer.c, src/raptor_uri.c: Fixed relative IRIs
+	that resolve to a different IRI when read back (Merge pull request
+	#108 from dajobe/uri-relative-roundtrip)
+
+	* src/raptor_rfc2396.c, tests/bugs/issue70a.c: Fixed RFC 3986 URI
+	resolution bugs #101, #103 and #105 (Merge pull request #107 from
+	dajobe/uri-resolve-dot-segments)
+
+	* src/raptor_internal.h, src/raptor_rfc2396.c: Reorganized URI tests
+	by RFC 3986 section (Merge pull request #106 from
+	dajobe/uri-tests-rfc3986)
+
+	* src/raptor_rfc2396.c: Fixed URI resolution against a base with an
+	empty path
+
+	* src/raptor_rfc2396.c, tests/bugs/issue70a.c,
+	tests/turtle/CMakeLists.txt, tests/turtle/Makefile.am,
+	tests/turtle/issue95.out, tests/turtle/issue95.ttl: Fixed URI
+	resolution across empty path segments (Merge pull request #98 from
+	clean99/contrib/repeated-slash-iri-resolution)
+
+	* tests/bugs/.gitignore: Fixed ignore patterns for bug regression
+	test outputs
+
+2026-10-28  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, docs/raptor-changes.tsv, scripts/Makefile.am,
+	scripts/check-serializer-wrapping.py, src/raptor2.h.in,
+	src/raptor_option.c, src/raptor_serialize_rdfxml.c,
+	src/raptor_serialize_rdfxmla.c, src/raptor_serialize_rss.c,
+	src/raptor_xml_writer.c, tests/rdfxml/CMakeLists.txt,
+	tests/rdfxml/Makefile.am, tests/rdfxml/line-length.nt: Extended soft
+	line wrapping to XML attributes
+
+	* docs/raptor-changes.tsv, docs/tmpl/section-option.sgml,
+	src/raptor2.h.in, src/raptor_internal.h, src/raptor_option.c,
+	src/raptor_serialize_turtle.c, src/raptor_turtle_writer.c,
+	tests/turtle/CMakeLists.txt, tests/turtle/Makefile.am,
+	tests/turtle/issue51-line0.ttl, tests/turtle/issue51-line32.ttl,
+	tests/turtle/issue51-line80.ttl, tests/turtle/issue51-out.ttl,
+	tests/turtle/issue51.out, tests/turtle/issue51.ttl: Added
+	configurable soft line wrapping for Turtle output
+
+	* src/raptor_internal.h, src/raptor_serialize_turtle.c,
+	src/raptor_turtle_writer.c, src/turtle_lexer.l, src/turtle_parser.y,
+	tests/bugs/turtle_streaming.c, tests/turtle/CMakeLists.txt,
+	tests/turtle/Makefile.am, tests/turtle/issue92-out.ttl,
+	tests/turtle/issue92.out, tests/turtle/issue92.ttl: Fixed NUL
+	handling in Turtle and TriG literals
+
+	* src/CMakeLists.txt, src/Makefile.am, src/raptor_escaped.c,
+	src/raptor_escaped_test.c, src/raptor_ntriples.c,
+	src/raptor_serialize_json.c, src/raptor_term.c,
+	tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/issue92.nt, tests/ntriples/issue92.out: Fixed NUL
+	truncation in N-Triples literals
+
+	* docs/raptor-changes.tsv, docs/tmpl/section-world.sgml,
+	src/raptor2.h.in, src/raptor_general.c, src/raptor_internal.h,
+	src/raptor_libxml.c: Add RAPTOR_WORLD_FLAG_LIBXML_SKIP_CLEANUP world
+	flag (Merge pull request #94 from
+	Bortlesboat/libxml-skip-cleanup-flag)
+
+2026-10-19  Dave Beckett <dave@dajobe.org>
+
+	* README.html, README.md, docs/raptor-parsers.xml: Updated FOAF and
+	DOAP documentation links
+
+	* .github/workflows/release-ci.yml, docs/Makefile.am,
+	scripts/fix-groff-xhtml.py, utils/Makefile.am: Generated man pages
+	with native groff XHTML
+
+	* scripts/fix-groff-xhtml.py: Fixed the author link regular
+	expression in the man page fixer
+
+	* Makefile.am, README.md, scripts/Makefile.am,
+	scripts/fix-readme-html.py: Added a generated Markdown README for
+	GitHub
+
+	* README.html: Fixed the API manual page link in the README
+
+	* .github/workflows/release-ci.yml, Makefile.am: Replaced Lynx with
+	Pandoc for text generation
+
+	* CMakeLists.txt, src/raptor_parse.c, src/raptor_uri.c,
+	utils/rapper.c: Fixed Windows RDF I/O, file URIs, and CMake test
+	comparisons
+
+2026-10-18  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, src/CMakeLists.txt: Fixed Windows static library
+	consumers and Ninja test registration
+
+	* configure.ac: Fixed source distribution archives with long test
+	paths
+
+	* src/raptor_internal.h, src/raptor_stringbuffer.c,
+	tests/bugs/issue89.c: Fixed compiler warnings in overflow checks and
+	parser cleanup tests
+
+	* .github/workflows/release-ci.yml, CMakeLists.txt, INSTALL.html,
+	configure.ac: Fixed WWW library selection when libxml2 has no HTTP
+	client
+
+	* .github/workflows/release-ci.yml, appveyor.md, appveyor.yml: Added
+	a manual release and Windows CI workflow and removed AppVeyor
+
+	* configure.ac, src/Makefile.am: Fixed linking test programs when
+	libcurl is not the WWW library
+
+	* docs/Makefile.am, utils/Makefile.am: Made man page HTML generation
+	fail when groff or tidy fails
+
+	* Makefile.am, tests/bugs/Makefile.am, tests/fuzz/Makefile.am,
+	tests/mkr/Makefile.am, tests/nquads-2013/Makefile.am,
+	tests/ntriples-2013/Makefile.am, tests/turtle-2013/Makefile.am,
+	tests/turtle/Makefile.am: Added missing CMake files to the source
+	distribution
+
+	* src/raptor_rfc2396.c, src/raptor_uri.c: Fixed relative path
+	normalization dropping leading .. segments
+
+	* .gitignore, tests/trig-2013/README: Added the TriG test suite
+	README ignored by an unanchored pattern
+
+	* utils/Makefile.am: Fixed rapper.html generation to use the
+	configured Python 3
+
+2026-10-19  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, src/CMakeLists.txt: (CMake) Add a new build
+	option, RAPTOR_REGENERATE_PARSERS (Merge pull request #87 from
+	EZ4Stephen/EZ4Stephen-patch-1)
+
+	* src/raptor_rss_common.c: Free RSS block and field lists
+	iteratively (Merge pull request #86 from caolanm/master)
+
+2026-10-19  Michaël Dierick <MikiDi@users.noreply.github.com>
+
+	* src/raptor_turtle_writer.c: Wrote Turtle literals containing CR as
+	long strings
+
+2026-10-18  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_libxml.c: Add support for libxml2 2.12.x. (Merge pull
+	request #72 from vslashg/patch-1)
+
+2026-10-16  Dave Beckett <dave@dajobe.org>
+
+	* docs/raptor-tutorial-parsing.xml,
+	docs/raptor-tutorial-serializing.xml: Fix API calls in parsing and
+	serializing tutorials (Merge pull request #90 from
+	dajiaohuang/fix/tutorial-api-calls-20261016)
+
+2026-10-02  Dave Beckett <dave@dajobe.org>
+
+	* src/fsp_config.h, src/turtle_common.h, src/turtle_parser.y:
+	Delegated Turtle and TriG retry scheduling to libfsp
+
+	* src/turtle_lexer.l: Used libfsp defaults for Turtle lexer refills
+
+	* libfsp: Updated libfsp with streaming performance fixes
+
+	* src/turtle_common.h, src/turtle_parser.y: Named and documented the
+	Turtle lexer retry cutoff
+
+	* .github/workflows/ci.yml, src/turtle_common.h, src/turtle_lexer.l,
+	src/turtle_parser.y, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/turtle_streaming.c,
+	tests/fuzz/fuzz_parser.c: Fixed Turtle and TriG streaming fuzz
+	timeouts
+
+	* libfsp: Updated libfsp submodule revision
+
+2026-10-01  Dave Beckett <dave@dajobe.org>
+
+	* src/turtle_parser.y, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue89.c: Fixed Turtle and TriG
+	parser cleanup after syntax errors
+
+	* libfsp, src/CMakeLists.txt, src/Makefile.am, src/fsp_config.h,
+	src/turtle_common.h, src/turtle_lexer.l, src/turtle_parser.y,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue88.c: Fixed Turtle tokens split across parse_chunk
+	boundaries
+
+	* src/raptor_internal.h, src/raptor_namespace.c,
+	src/raptor_serialize_turtle.c, src/raptor_turtle_writer.c,
+	src/raptor_xml.c, tests/turtle/CMakeLists.txt,
+	tests/turtle/Makefile.am, tests/turtle/test-42-out.ttl,
+	tests/turtle/test-42.ttl: Fixed Turtle prefixed names for local
+	names starting with a digit
+
+	* INSTALL.html: Updated INSTALL ICU configuration documentation
+
+2026-09-30  Dave Beckett <dave@dajobe.org>
+
+	* tests/trig/CMakeLists.txt, tests/trig/Makefile.am,
+	tests/trig/empty-graph-iri.out, tests/trig/empty-graph-iri.trig:
+	Added TriG empty graph name IRI regression test
+
+	* src/turtle_lexer.l: Fixed NULL dereference on an empty graph name
+	IRI
+
+	* src/CMakeLists.txt, src/turtle_lexer.l: Fixed CMake build of the
+	standalone Turtle lexer and parser tests
+
+2026-09-18  Dave Beckett <dave@dajobe.org>
+
+	* src/.gitignore: Removed obsolete Perl-generated files from src
+	ignore rules
+
+2026-07-31  Dave Beckett <dave@dajobe.org>
+
+	* autogen.sh: shellcheck pass
+
+2026-07-14  Dave Beckett <dave@dajobe.org>
+
+	* README.html, docs/raptor-parsers.xml,
+	docs/raptor-tutorial-parsing.xml,
+	docs/raptor-tutorial-serializing.xml: Corrected stale specification
+	statuses in README and parser docs
+
+	* autogen.sh: Replaced autogen.sh embedded perl version helper with
+	POSIX awk
+
+2026-07-11  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_parse.c: Marked unused content type callback argument
+
+	* src/raptor_internal.h: Avoided sign comparison warnings in
+	overflow checks
+
+	* tests/rdfxml/CMakeLists.txt, tests/rdfxml/Makefile.am,
+	tests/rdfxml/ex-65.out, tests/rdfxml/ex-65.rdf: Added RDF/XML
+	duplicate RDF namespace attribute regression test
+
+	* src/raptor_rdfxml.c: Freed earlier RDF attribute value on
+	duplicate to avoid leak
+
+	* appveyor.md: Documented AppVeyor build status and known issues
+
+	* appveyor.yml: Disabled libxml2 network transport for AppVeyor
+
+	* appveyor.yml: Cached AppVeyor vcpkg dependencies
+
+	* appveyor.yml: Added libxml2 to AppVeyor Windows builds
+
+	* src/fsp_config.h: Used generated Raptor configuration for embedded
+	libfsp
+
+	* appveyor.yml: Used native Python for AppVeyor generation
+
+	* appveyor.yml: Updated AppVeyor build environment
+
+	* appveyor.yml: Isolated AppVeyor Cygwin dependencies
+
+	* appveyor.yml: Updated Cygwin packages during AppVeyor setup
+
+	* appveyor.yml: Updated Cygwin package installation
+
+	* appveyor.yml: Updated AppVeyor Cygwin installation paths
+
+	* appveyor.yml: Updated AppVeyor generation dependencies
+
+	* src/raptor_sax2.c: Freed attribute qnames fully on start-element
+	error path
+
+	* tests/rdfxml/CMakeLists.txt, tests/rdfxml/Makefile.am,
+	tests/rdfxml/ex-64.out, tests/rdfxml/ex-64.rdf: Added RDF/XML empty
+	prefix namespace regression test
+
+	* src/raptor_namespace.c: Fixed NULL prefix passed to strncmp in
+	namespace lookup
+
+	* tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/bad-11.nt: Added N-Triples blank node underread
+	regression test
+
+	* src/raptor_ntriples.c: Fixed N-Triples blank node buffer underread
+
+	* src/ntriples_parse.c: Guarded N-Triples terminator length
+
+	* src/ntriples_parse.c, src/raptor_ntriples.c, src/raptor_parse.c:
+	Fixed parser cleanup exposed by sanitizers
+
+	* .github/workflows/ci.yml, src/raptor_internal.h,
+	src/raptor_parse.c, src/raptor_rss_common.c, src/raptor_serialize.c,
+	src/raptor_serialize_json.c, src/raptor_serialize_rss.c,
+	src/raptor_statement.c, src/raptor_uri.c, src/turtle_parser.y:
+	Restored legacy callback casting convention
+
+	* src/raptor_internal.h, src/raptor_parse.c,
+	src/raptor_rss_common.c, src/raptor_serialize.c,
+	src/raptor_serialize_json.c, src/raptor_serialize_rss.c,
+	src/raptor_statement.c, src/turtle_parser.y: Removed incompatible
+	statement callback casts
+
+	* .travis.yml: Remove .travis.yml
+
+	* src/raptor_uri.c: Removed undefined URI comparator callback cast
+
+	* src/raptor_term.c: Declared strcasecmp for term language
+	comparisons
+
+2026-07-10  Dave Beckett <dave@dajobe.org>
+
+	* .gitignore, src/Makefile.am: Cleaned macOS debug symbol bundles
+
+	* src/raptor_json.c, src/raptor_rdfxml.c, src/turtle_parser.y:
+	Failed upward on parser out-of-memory instead of signaling FATAL
+
+	* src/raptor_parse.c: Added parser message counter checks to
+	raptor_parse_test
+
+	* src/raptor_term.c: Added numeric literal digit range tests to
+	raptor_term_test
+
+	* src/CMakeLists.txt, src/Makefile.am, src/raptor_internal.h,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am: Hid
+	RAPTOR_INTERNAL_API symbols from the shared library
+
+	* .github/workflows/ci.yml: Added a gtk-doc CI job
+
+	* docs/Makefile.am, docs/raptor-docs.xml,
+	docs/raptor-tutorial-api-conventions.xml: Added an API Conventions
+	tutorial chapter
+
+	* docs/raptor-changes.tsv, docs/raptor2-sections.txt,
+	src/raptor2.h.in, src/raptor_internal.h, src/raptor_parse.c: Added
+	per-parse error and warning message counters
+
+	* src/turtle_parser.y: Fixed double free of the TriG named-graph URI
+	on syntax errors
+
+	* CMakeLists.txt, configure.ac, docs/raptor-parsers.xml,
+	src/turtle_parser.y, tests/Makefile.am, tests/trig-2013/: Updated
+	TriG metadata for RDF 1.1 and imported the W3C test suite
+
+	* tests/ntriples/CMakeLists.txt: Required exact rapper status in
+	N-Triples negative CTest cases
+
+	* src/raptor_ntriples.c, src/turtle_common.c, src/turtle_lexer.l,
+	src/turtle_parser.y, tests/ntriples/CMakeLists.txt,
+	tests/ntriples/Makefile.am, tests/ntriples/bad-08.nt,
+	tests/ntriples/bad-09.nt, tests/ntriples/bad-10.nt,
+	tests/turtle/CMakeLists.txt, tests/turtle/Makefile.am,
+	tests/turtle/bad-25.ttl, tests/turtle/bad-26.ttl: Rejected several
+	Turtle and N-Triples parser conformance leniencies
+
+	* src/ntriples_parse.c, src/raptor_grddl.c, src/raptor_guess.c,
+	src/raptor_permute_test.c, src/raptor_serialize_rdfxmla.c,
+	src/raptor_serialize_rss.c, src/raptor_xml.c,
+	src/raptor_xml_writer.c, src/turtle_lexer.l: Handled allocation
+	failures that could dereference or copy through NULL
+
+	* src/raptor_stringbuffer.c, src/raptor_unicode.c: Widened two
+	byte-loop indexes that wrapped on lengths over UINT_MAX
+
+	* src/raptor_grddl.c: Fixed a URI leak in the GRDDL XPath list-match
+	branch
+
+	* src/raptor_grddl.c: Fixed one-byte over-reads copying GRDDL
+	content types
+
+	* src/raptor_grddl.c, src/raptor_ntriples.c, src/raptor_parse.c,
+	src/raptor_stringbuffer.c, src/raptor_term.c, src/raptor_www.c,
+	src/turtle_common.c, src/turtle_lexer.l: Fixed six low-severity
+	memory and correctness defects
+
+	* src/raptor_ntriples.c, src/raptor_term.c,
+	tests/ntriples/nt2013-ex3.out, tests/rdfa11/0295.out,
+	tests/rdfxml/ex-57.out, tests/turtle/test-37.out: Unified language
+	tag normalization and xsd:string canonicalization
+
+	* .github/workflows/ci.yml, .github/workflows/codeql.yml,
+	CMakeLists.txt, src/CMakeLists.txt: Modernized CMake and matched
+	autotools library version metadata
+
+	* src/ntriples_parse.c, src/raptor_internal.h, src/raptor_qname.c,
+	src/raptor_stringbuffer.c, src/raptor_term.c, src/raptor_www.c:
+	Hardened counted-length allocation arithmetic against integer
+	overflow
+
+	* CMakeLists.txt, tests/bugs/CMakeLists.txt,
+	tests/mkr/CMakeLists.txt, tests/nquads-2013/CMakeLists.txt,
+	tests/ntriples-2013/CMakeLists.txt,
+	tests/turtle-2013/CMakeLists.txt, tests/turtle/CMakeLists.txt: Added
+	CMake/CTest coverage for six missing test suites
+
+	* .github/workflows/ci.yml: Added a GitHub Actions build-and-test CI
+	workflow
+
+	* CMakeLists.txt, tests/feeds/CMakeLists.txt,
+	tests/rdfxml/CMakeLists.txt: Fixed race conditions in the CMake test
+	suite under parallel CTest
+
+	* CMakeLists.txt, cmake/FindYAJL.cmake, src/CMakeLists.txt,
+	src/raptor_config_cmake.h.in: Restored CMake JSON parser and mKR
+	serializer feature parity
+
+2026-07-09  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, configure.ac: Fixed build configuration bugs in
+	pkg-config and version handling
+
+	* src/raptor_serialize_ntriples.c, tests/turtle/Makefile.am,
+	tests/turtle/test-41.out, tests/turtle/test-41.ttl: Fixed blank node
+	label escaping merging distinct N-Triples nodes
+
+	* src/raptor_turtle_writer.c, tests/mkr/test-28.mkr,
+	tests/turtle/test-28-out.ttl: Fixed Turtle writer altering
+	xsd:decimal and xsd:double datatypes
+
+	* src/raptor_ntriples.c: Fixed number parser rejecting the digit 9
+	in numeric literals
+
+	* src/raptor_general.c, src/raptor_sequence.c: Fixed integer
+	overflow in ordinal parsing and sequence resizing
+
+	* src/raptor_www_curl.c: Fixed unsafe header parsing in libcurl
+	header callback
+
+	* src/raptor_www_curl.c: Restricted libcurl redirect handling to
+	prevent URI filter bypass
+
+	* src/raptor_www.c: Fixed raptor_www_fetch_to_string NULL handler
+	and empty fetch handling
+
+2026-05-26  Dave Beckett <dave@dajobe.org>
+
+	* CMakeLists.txt, configure.ac, src/parsedate.y,
+	src/raptor_config_cmake.h.in: Fixed parsedate time_t overflow check
+
+	* .github/workflows/codeql.yml: Updated CodeQL checkout action
+
+	* .github/workflows/codeql.yml: Added explicit GitHub CodeQL
+	workflow
+
 2026-05-25  Dave Beckett <dave@dajobe.org>
 
 	* docs/raptor-changes.tsv: Updated Raptor API changes TSV

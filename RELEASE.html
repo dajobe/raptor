@@ -11,13 +11,499 @@
 
 <h2 id="rel2_0_17"><a name="rel2_0_17">Raptor2 2.0.17 changes</a></h2>
 
-<p>Not yet released.
-</p>
+<p>Not yet released.</p>
+
+<h3>Security fixes</h3>
+
+<ul>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57822">CVE-2024-57822</a>
+Fixed a heap buffer over-read while parsing blank node labels in
+N-Quads and N-Triples
+(<a href="https://github.com/dajobe/raptor/commit/ece2c79df43091686a538b8231cf387d84bfa60e">ece2c79d</a>,
+<a href="https://github.com/dajobe/raptor/issues/70">#70</a>).</li>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57823">CVE-2024-57823</a>
+Fixed an integer underflow in <code>raptor_uri_normalize_path()</code>
+when resolving relative URIs
+(<a href="https://github.com/dajobe/raptor/commit/da7a79976bd0314c23cce55d22495e7d29301c44">da7a7997</a>,
+<a href="https://github.com/dajobe/raptor/issues/70">#70</a>).</li>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-71436">CVE-2025-71436</a>
+Fixed a heap buffer overflow when copying long language tags in
+<code>raptor_new_term_from_counted_literal()</code>
+(<a href="https://github.com/dajobe/raptor/commit/361a803a72817ae771db2438277229e6541e1575">361a803a</a>,
+<a href="https://github.com/dajobe/raptor/issues/83">#83</a>).</li>
+</ul>
+
+<h3>API changes</h3>
+
+<p>Added <code>raptor_parser_get_error_count()</code> and
+<code>raptor_parser_get_warning_count()</code> to count messages from
+the most recent parse.  A parse can return zero after a recoverable
+error.  Applications can now check for these errors without installing
+a log handler.  Starting a new parse resets both counts.</p>
+
+<p>Passing NULL as the name to <code>raptor_new_parser()</code> or
+<code>raptor_new_serializer()</code> now safely selects the first
+registered syntax
+(<a href="https://github.com/dajobe/raptor/issues/158">#158</a>).
+Fixed a double free when registration rejected a parser or serializer
+description
+(<a href="https://github.com/dajobe/raptor/issues/165">#165</a>).</p>
+
+<p>Parser diagnostics retain the document URI even when a Turtle or
+TriG directive changes the base URI.  The locator keeps a file name
+only while the parser is reading that file
+(<a href="https://github.com/dajobe/raptor/issues/148">#148</a> and
+<a href="https://github.com/dajobe/raptor/issues/157">#157</a>).</p>
 
 <p><code>raptor_new_term_from_counted_string()</code> now takes a
 <code>const unsigned char*</code> input. Callers can pass read-only
 strings directly. Code that stores the function in a function pointer
 should update the corresponding parameter type.</p>
+
+<p>Literal constructors now convert language tags to lower case and
+replace underscores with hyphens.  A literal with datatype
+<code>xsd:string</code> and no language tag is stored as a plain
+literal with a NULL datatype.  The two forms compare equal.</p>
+
+<p><code>raptor_term_compare()</code> now sorts literals by language
+tag first, then by lexical form and finally by datatype URI.  Literals
+without a language tag come first.  Tag comparison ignores ASCII case.
+In sorted output such as Turtle and mKR, editing a translation no
+longer moves it past values in other languages.  Term equality is
+unchanged
+(<a href="https://github.com/dajobe/raptor/issues/61">#61</a>).</p>
+
+<p>Applications that share libxml2 with other libraries can set
+<code>RAPTOR_WORLD_FLAG_LIBXML_SKIP_CLEANUP</code> with
+<code>raptor_world_set_flag()</code> before opening the world.
+This leaves the call to <code>xmlCleanupParser()</code> to the
+application when all users of libxml2 have finished
+(<a href="https://github.com/dajobe/raptor/issues/69">#69</a>).</p>
+
+<p>XML parse errors now include the document location and go to the
+log handler of the parser's world.  If you turn off
+<code>RAPTOR_WORLD_FLAG_LIBXML_STRUCTURED_ERROR_SAVE</code>, these
+errors now go to Raptor's log handler instead of the application's
+global libxml2 handler.  With the default setting, freeing the world
+restores the application's structured error handler with its original
+context
+(<a href="https://github.com/dajobe/raptor/issues/152">#152</a>).</p>
+
+<p>Removed the unused <code>RAPTOR_NORETURN</code>
+macro and hid internal functions from the shared library.</p>
+
+<h3>URI resolution and retrieval</h3>
+
+<p>Remote URI retrieval now requires libcurl.  Removed the libxml2
+NanoHTTP and BSD libfetch backends
+(<a href="https://github.com/dajobe/raptor/issues/141">#141</a>).
+The default <code>auto</code> setting uses libcurl when available
+and otherwise supports local files only.  Use
+<code>--with-www=curl</code> or <code>-DRAPTOR_WWW=curl</code> to
+require remote access at build time.  Use <code>none</code> in place
+of <code>curl</code> for local files only.</p>
+
+<p>When a URI filter is installed, libcurl no longer follows redirects
+automatically since the filter only checks the original URI.  Without
+an explicit base, relative references resolve against the final
+retrieval URI after redirects.  An HTTP <code>Content-Location</code>
+header no longer changes the base
+(<a href="https://github.com/dajobe/raptor/issues/123">#123</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-604">Mantis #604</a>]).</p>
+
+<p>The libcurl backend accepts optional whitespace around the
+<code>Content-Type</code> value.  Only the final HTTP response supplies
+the media type.  If that response includes a media type, the handler
+receives it once, before the first body bytes or at the end of an
+empty response
+(<a href="https://github.com/dajobe/raptor/issues/162">#162</a> and
+<a href="https://github.com/dajobe/raptor/issues/163">#163</a>).</p>
+
+<p>Corrected RFC 3986 resolution for repeated slashes, empty and
+rootless base paths, network-path references and query-only references.
+For example, resolving <code>book</code> against
+<code>https://example.org</code> gives
+<code>https://example.org/book</code>.  Turtle and RDF/XML now write
+relative IRIs that resolve back to the original IRIs.</p>
+
+<p>Conversion of <code>file:</code> URIs to filenames now rejects
+malformed percent escapes and encoded NUL bytes.  On POSIX systems it
+also rejects non-local authorities and normalizes paths after percent
+decoding.  <code>raptor_uri_uri_string_is_file_uri()</code> now
+returns zero for a NULL or empty string.</p>
+
+<h3>Parser changes</h3>
+
+<p>The <code>guess</code> parser now selects a syntax for each document,
+even after a failed guess.  It discards the previous document's media
+type.  Until it selects a syntax, <code>raptor_parser_get_name()</code>
+returns <code>guess</code>
+(<a href="https://github.com/dajobe/raptor/issues/164">#164</a>,
+<a href="https://github.com/dajobe/raptor/issues/167">#167</a> and
+<a href="https://github.com/dajobe/raptor/issues/168">#168</a>).</p>
+
+<p><code>raptor_parser_parse_iostream()</code> now sends the final
+chunk even for empty input or when the last read fills the buffer.
+This lets the parser emit pending statements and detect truncated input
+(<a href="https://github.com/dajobe/raptor/issues/161">#161</a>).</p>
+
+<p>The Turtle and TriG parsers now use libfsp to read input
+incrementally.  A token can span several calls to
+<code>raptor_parser_parse_chunk()</code> without losing characters
+or emitting the same list entries twice.  Reusing a parser clears the
+previous document's prefixes and graph state.  An empty IRI reference
+as a TriG graph name no longer causes a crash
+(<a href="https://github.com/dajobe/raptor/issues/83">#83</a>).</p>
+
+<p>In Turtle and TriG, <code>raptor_parser_parse_chunk()</code> now
+returns failure for the chunk in which it detects a syntax error.
+The parser may still deliver valid statements from that chunk.
+Later chunks of the same document fail without delivering statements.
+Call <code>raptor_parser_parse_start()</code> to start a new document.</p>
+
+<p>Undeclared prefixes and invalid string escapes stop the Turtle
+lexer even before the final chunk.  Prefix errors include the source
+location.  The parser rejects Unicode escapes for spaces and angle
+brackets in IRIs and reports language tags longer than 255 bytes
+instead of silently dropping the statement.</p>
+
+<p>TriG now accepts the <code>GRAPH</code> keyword, blank node graph
+names and SPARQL-style <code>BASE</code> and <code>PREFIX</code>
+directives before a default graph.  Read the <code>graph</code> term
+of each <code>raptor_statement</code> to identify a blank node graph.
+The URI-based graph mark handler cannot report these graphs, including
+empty ones
+(<a href="https://github.com/dajobe/raptor/issues/122">#122</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-599">Mantis #599</a>]).</p>
+
+<p>Turtle, TriG, N-Triples and N-Quads preserve embedded NUL bytes in
+literals.  The parsers reject malformed language tags, illegal string
+escapes and literals with both a language tag and a datatype.
+After an unterminated string, the N-Triples and N-Quads parsers
+resume at the next line unless the error handler aborts the parse.</p>
+
+<p>When a handler calls <code>raptor_parser_parse_abort()</code>,
+the N-Triples and N-Quads parsers now stop delivering statements
+without processing the rest of the input chunk.
+<code>raptor_parser_parse_chunk()</code> returns failure
+(part of <a href="https://github.com/dajobe/raptor/issues/151">#151</a>).</p>
+
+<p>With ICU enabled, the RDF/XML parser now checks property attributes,
+plain literals and XML literals for Unicode Normalization Form C (NFC).
+By default it warns and preserves the original text and statement.
+Set <code>RAPTOR_OPTION_NON_NFC_FATAL</code> to stop parsing on a
+non-NFC value
+(<a href="https://github.com/dajobe/raptor/issues/143">#143</a>).</p>
+
+<p>RDFa now reads embedded RDF/XML in SVG metadata and respects
+inherited <code>xml:base</code> values.  HTML+RDFa 1.1 uses the
+<code>datetime</code> attribute and infers XML Schema date and time
+datatypes.  The parser preserves markup in <code>rdf:HTML</code>
+literals and handles CDATA and entity references in XML literals.</p>
+
+<p>The GRDDL parser now handles the last URI in a list safely and
+skips empty entries.  A trailing space in a list of transformations
+no longer makes the parser try to use the document itself as a
+stylesheet.</p>
+
+<p>GRDDL now suppresses XML and HTML document errors even when
+libxml2 has a global error handler.  It reports XSLT stylesheet
+parse errors to the log handler of the parser's world with the
+stylesheet URI and line number
+(<a href="https://github.com/dajobe/raptor/issues/178">#178</a>).</p>
+
+<p>GRDDL can now read linked documents even in builds that disable
+the <code>guess</code> parser.  GRDDL detects the syntax internally
+without making <code>guess</code> available to applications
+(<a href="https://github.com/dajobe/raptor/issues/179">#179</a>).</p>
+
+<p>SAX2 ignores empty chunks before the end of the document.
+RDF/XML and TriG close an open graph in the chunk that fails.  If
+the application aborts between chunks, the next call to
+<code>raptor_parser_parse_chunk()</code> closes the graph.</p>
+
+<h3>Serializer changes</h3>
+
+<p>The new <code>RAPTOR_OPTION_WRITER_LINE_LENGTH</code> option
+(<code>lineLength</code>) sets a soft limit in bytes
+(default 1024).  Turtle breaks long object lists at separators and
+XML breaks start tags between attributes or namespace declarations.
+Individual terms, attribute values and text can exceed the limit.
+Use <code>rapper -f lineLength=0</code> to disable this wrapping
+(<a href="https://github.com/dajobe/raptor/issues/51">#51</a>).</p>
+
+<p>Turtle and abbreviated RDF/XML now write graphs containing cycles
+of blank nodes.  Turtle preserves the datatypes of decimal and double
+literals and writes lists with additional properties without losing
+the identity of their nodes.  Turtle uses long strings for literals
+containing carriage returns.</p>
+
+<p>The <code>rdfxml-xmp</code> serializer writes one resource per
+packet, uses absolute resource URIs and omits <code>xml:base</code>.
+It preserves repeated Dublin Core values using bags, sequences and
+language alternatives.  Supply an explicit <code>rdf:Seq</code> for
+multiple creators or dates.  If the graph cannot be represented in
+XMP, serialization fails.  Check the return value of
+<code>raptor_serializer_serialize_end()</code> and discard any partial
+output on error
+(<a href="https://github.com/dajobe/raptor/issues/117">#117</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-63">Mantis #63</a>]).</p>
+
+<p>Reusing a Turtle, mKR, RDF/XML, RSS 1.0, Atom, Graphviz DOT or
+JSON serializer no longer carries statements into the next document.
+Starting another document abandons any unfinished one.  The new
+document can reuse the base URI from the serializer's own locator
+(<a href="https://github.com/dajobe/raptor/issues/146">#146</a> and
+<a href="https://github.com/dajobe/raptor/issues/156">#156</a>).
+The resource-centric JSON serializer accepts duplicate statements
+and writes each only once.</p>
+
+<p>The DOT serializer buffers edges until the end of the document.
+Declaring a namespace after writing a statement now shortens labels
+consistently without giving the same resource two node identifiers
+(<a href="https://github.com/dajobe/raptor/issues/159">#159</a>).</p>
+
+<p>DOT, Turtle and mKR ignore an empty namespace declaration such as
+<code>xmlns=""</code> and accept a later default namespace
+(<a href="https://github.com/dajobe/raptor/issues/149">#149</a> and
+<a href="https://github.com/dajobe/raptor/issues/160">#160</a>).</p>
+
+<h3>Allocation and output failures</h3>
+
+<p>World initialization can be retried after an allocation failure.
+The Turtle, TriG, RDF/XML, RSS and Atom parsers and the Turtle,
+RDF/XML, RSS and Atom serializers now report more allocation failures
+through their return values.  Check the return value even when the
+parser logs no input error.  The Turtle lexer also releases its
+buffers if a Flex allocation fails.  When libxml2 supplies no message
+or only <q>Unregistered error message</q> for an allocation error,
+Raptor logs <q>Memory allocation failed</q>
+(<a href="https://github.com/dajobe/raptor/issues/170">#170</a>).</p>
+
+<p>The N-Triples and N-Quads parsers now return failure if memory
+runs out while reading a statement.  Previously they could silently
+drop the statement or put a named graph's statement in the default
+graph.  After an allocation failure or an abort, call
+<code>raptor_parser_parse_start()</code> before reusing the parser
+(<a href="https://github.com/dajobe/raptor/issues/173">#173</a>).</p>
+
+<p>A serializer fails to start if it cannot write its header.
+After a write fails, the stream refuses further writes and
+<code>raptor_serializer_serialize_statement()</code>,
+<code>raptor_serializer_flush()</code> and
+<code>raptor_serializer_serialize_end()</code> report the failure.
+The end call also reports an earlier failure to serialize a statement.
+A failed or abandoned document started with
+<code>raptor_serializer_start_to_string()</code> leaves the output
+pointer NULL and the length zero.</p>
+
+<p>A custom <code>raptor_iostream_write_bytes_func</code> handler
+returns the number of items written, as for <code>fwrite()</code>,
+or a negative value on failure.  The old documentation incorrectly
+described this as a status code.  <code>raptor_iostream_write_bytes()</code>
+returns a short count so the caller can write the rest.  The string
+writers treat a short write as a stream failure.  A zero item size
+or count writes nothing and returns zero.  Rejected bytes no longer
+advance <code>raptor_iostream_tell()</code>.</p>
+
+<p>Check <code>raptor_iostream_write_end()</code> when finishing a
+stream owned by the application.  It reports earlier write failures.
+Failed string streams discard incomplete output.</p>
+
+<h3>Utilities</h3>
+
+<p><code>rapper -i ntriples</code> and <code>rapper -i nquads</code>
+now stop at the first syntax error.  To skip bad lines and continue
+reading, use <code>-e</code> (<code>--ignore-errors</code>).
+This also suppresses the error messages.</p>
+
+<p><code>rdfdiff</code> now tests RDF graph isomorphism by finding one
+consistent mapping of blank nodes across all triples.  This handles
+shared nodes and cycles and distinguishes, for example, a ring of six
+nodes from two separate triangles.</p>
+
+<p><code>rapper</code> reports failures when writing statements or
+finishing a serialization.  On Windows it uses binary standard input
+and output to preserve line endings and control characters.</p>
+
+<h3>Build and portability changes</h3>
+
+<p>Updated the libtool version to <code>1:0:1</code> for the new parser
+functions.  Both Autotools and CMake build <code>libraptor2.so.0.1.0</code>
+on Linux and retain the soname <code>libraptor2.so.0</code>.  On macOS
+the compatibility and current versions of <code>libraptor2.0.dylib</code>
+are both <code>2.0.0</code>.</p>
+
+<p>The CMake build now requires CMake 3.17 or later and supports
+CMake 4.  The build scripts use Python 3 in place of Perl.  CMake
+now supports ICU for NFC checking.  Both build systems check that ICU
+links from C and record the dependencies for static linking in
+<code>raptor2.pc</code>.</p>
+
+<p>For CMake builds, <code>pkg-config --static --libs raptor2</code>
+now includes libcurl and YAJL when enabled and gives linker flags
+for libxslt and libxml2 in place of library paths.  If libcurl itself
+is static, add its dependencies separately
+(<a href="https://github.com/dajobe/raptor/issues/169">#169</a>).</p>
+
+<p>Fixed CMake and Autotools builds that failed to configure or link
+when some parsers or serializers were disabled.  Both build systems
+now compile shared code needed by the enabled formats and skip tests
+that require disabled formats.  With Autotools, include
+<code>guess</code> in an explicit <code>--enable-parsers</code> list
+if your application selects the <code>guess</code> parser by name
+(<a href="https://github.com/dajobe/raptor/issues/154">#154</a>).</p>
+
+<p>Fixed calls through incompatible function pointers in Raptor and
+the bundled RDFa parser.  The callbacks now match the types expected
+by their callers.  The public API and exported symbols are unchanged
+by this fix.</p>
+
+<p>Release tarballs include generated parsers and need neither Flex
+nor Bison for a normal build.  To regenerate the Turtle and TriG
+lexer, use Flex 2.6.4 or Flex 2.7.3 or later.  Both build systems
+reject versions 2.6.5 through 2.7.2 because they can lose NUL bytes
+in literals.  A failed regeneration no longer leaves an incomplete
+scanner for the next build.  To force CMake to regenerate the parsers,
+set <code>-DRAPTOR_REGENERATE_PARSERS=ON</code>.</p>
+
+<p>Updated the build for newer libxml2 releases, SunOS, GNU/Hurd and
+Windows.  Added the W3C TriG tests and fuzz tests for Turtle, RDF/XML
+and N-Triples.  The fault injection tests in <code>tests/faults</code>
+now run the applicable suites even when some parsers or serializers
+are disabled.  They require libxml2 and a linker that supports
+<code>--wrap</code>.</p>
+
+<p>Thanks to clean99 for the URI and TriG fixes and literal ordering
+(<a href="https://github.com/dajobe/raptor/pull/98">PR #98</a>,
+<a href="https://github.com/dajobe/raptor/pull/99">PR #99</a> and
+<a href="https://github.com/dajobe/raptor/pull/153">PR #153</a>),
+Mike Kruskal for the callback fixes
+(<a href="https://github.com/dajobe/raptor/pull/96">PR #96</a>),
+Bortlesboat for the libxml2 cleanup flag
+(<a href="https://github.com/dajobe/raptor/pull/94">PR #94</a>),
+WhiteGobo for the Turtle list fix
+(<a href="https://github.com/dajobe/raptor/pull/74">PR #74</a>),
+Caolán McNamara for the RSS cleanup fix
+(<a href="https://github.com/dajobe/raptor/pull/86">PR #86</a>),
+EZ4Stephen for the CMake parser option
+(<a href="https://github.com/dajobe/raptor/pull/87">PR #87</a>)
+and dajiaohuang for the tutorial corrections
+(<a href="https://github.com/dajobe/raptor/pull/90">PR #90</a>).
+Thanks also to Tobias Nygren
+(<a href="https://github.com/dajobe/raptor/pull/57">PR #57</a>),
+David Anes
+(<a href="https://github.com/dajobe/raptor/pull/58">PR #58</a>),
+Pino Toscano
+(<a href="https://github.com/dajobe/raptor/pull/60">PR #60</a>),
+vslashg
+(<a href="https://github.com/dajobe/raptor/pull/72">PR #72</a>) and
+Michaël Dierick for portability and Turtle output fixes.</p>
+
+<h3>Other issues fixed</h3>
+
+<p>Links to the original Mantis reports are included for issues
+moved to GitHub.</p>
+
+<ul>
+<li>Fixed Turtle output for lists used as subjects, shared lists and
+list nodes with additional properties
+(<a href="https://github.com/dajobe/raptor/issues/64">#64</a>,
+<a href="https://github.com/dajobe/raptor/issues/73">#73</a> and
+<a href="https://github.com/dajobe/raptor/issues/126">#126</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-614">Mantis #614</a>]).</li>
+<li>Fixed a TriG graph name double free, repeated list entries, tokens
+split across input chunks and leaks after syntax errors
+(<a href="https://github.com/dajobe/raptor/issues/66">#66</a>,
+<a href="https://github.com/dajobe/raptor/issues/76">#76</a>,
+<a href="https://github.com/dajobe/raptor/issues/88">#88</a> and
+<a href="https://github.com/dajobe/raptor/issues/89">#89</a>).</li>
+<li>Accepted escaped apostrophes in N-Triples strings and preserved
+literal text after a NUL byte
+(<a href="https://github.com/dajobe/raptor/issues/77">#77</a> and
+<a href="https://github.com/dajobe/raptor/issues/92">#92</a>).</li>
+<li>Allowed Turtle prefixed names with a local part starting with a digit
+(<a href="https://github.com/dajobe/raptor/issues/81">#81</a>).</li>
+<li>Corrected URI resolution and serialization of relative IRIs
+(<a href="https://github.com/dajobe/raptor/issues/95">#95</a>,
+<a href="https://github.com/dajobe/raptor/issues/100">#100</a>,
+<a href="https://github.com/dajobe/raptor/issues/101">#101</a>,
+<a href="https://github.com/dajobe/raptor/issues/102">#102</a>,
+<a href="https://github.com/dajobe/raptor/issues/103">#103</a> and
+<a href="https://github.com/dajobe/raptor/issues/105">#105</a>).</li>
+<li>Kept explicit blank node labels distinct from generated identifiers
+(<a href="https://github.com/dajobe/raptor/issues/110">#110</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-265">Mantis #265</a>]).</li>
+<li>Fixed RDFa handling of SVG metadata, CDATA, HTML dates and HTML literals
+(<a href="https://github.com/dajobe/raptor/issues/113">#113</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-582">Mantis #582</a>],
+<a href="https://github.com/dajobe/raptor/issues/120">#120</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-495">Mantis #495</a>],
+<a href="https://github.com/dajobe/raptor/issues/124">#124</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-605">Mantis #605</a>] and
+<a href="https://github.com/dajobe/raptor/issues/127">#127</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-619">Mantis #619</a>]).</li>
+<li>Kept document state separate when reusing RDF/XML serializers or
+running multiple RSS and Atom serializers in the same world
+(<a href="https://github.com/dajobe/raptor/issues/116">#116</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-18">Mantis #18</a>] and
+<a href="https://github.com/dajobe/raptor/issues/145">#145</a>).</li>
+<li>Restored Turtle and abbreviated RDF/XML output for blank node cycles
+(<a href="https://github.com/dajobe/raptor/issues/121">#121</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-596">Mantis #596</a>]).</li>
+<li>Kept distinct RDFa <code>inlist</code> collections from sharing list nodes
+(<a href="https://github.com/dajobe/raptor/issues/125">#125</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-613">Mantis #613</a>]).</li>
+<li>Allowed a NULL base URI for file streams when the syntax permits it
+and clarified how URI filters reject retrievals
+(<a href="https://github.com/dajobe/raptor/issues/128">#128</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-623">Mantis #623</a>] and
+<a href="https://github.com/dajobe/raptor/issues/129">#129</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-625">Mantis #625</a>]).</li>
+<li>Stopped the term parser from modifying its input, accepted signed
+numbers and limited escape diagnostics to the offending text
+(<a href="https://github.com/dajobe/raptor/issues/130">#130</a>
+[<a href="https://librdf.org/2026/mantis/index.html#issue-648">Mantis #648</a>],
+<a href="https://github.com/dajobe/raptor/issues/134">#134</a> and
+<a href="https://github.com/dajobe/raptor/issues/139">#139</a>).</li>
+<li>Wrote backslashes in IRIs as Unicode escapes
+(<a href="https://github.com/dajobe/raptor/issues/131">#131</a>).</li>
+<li>Fixed N-Triples and N-Quads handling of invalid escapes, statement
+terminators after blank node labels, unterminated strings and
+conflicting language tags and datatypes
+(<a href="https://github.com/dajobe/raptor/issues/132">#132</a>,
+<a href="https://github.com/dajobe/raptor/issues/133">#133</a>,
+<a href="https://github.com/dajobe/raptor/issues/135">#135</a> and
+<a href="https://github.com/dajobe/raptor/issues/136">#136</a>).</li>
+<li>Accepted <code>rdf:_0</code> and similar IRIs without spurious errors
+(<a href="https://github.com/dajobe/raptor/issues/137">#137</a>).</li>
+<li>Distinguished allocation failures from duplicate RDF/XML IDs
+(<a href="https://github.com/dajobe/raptor/issues/138">#138</a>).</li>
+<li>Fixed a buffer overrun in <code>raptor_sequence_join()</code> after
+shifting items and avoided quadratic copying on repeated small joins
+(<a href="https://github.com/dajobe/raptor/issues/140">#140</a>).</li>
+<li>Freed DOT serializer resources even when the application did
+not end the document
+(<a href="https://github.com/dajobe/raptor/issues/150">#150</a>).</li>
+<li>Stopped <code>raptor_stringbuffer_append_uri_escaped_counted_string()</code>
+from percent-encoding the ASCII letters G to Z and g to z
+(<a href="https://github.com/dajobe/raptor/issues/155">#155</a>).</li>
+<li>Fixed parallel test runs, libxml2 2.11 builds, CMake library
+versioning, CMake 4 support and calls to obsolete Perl scripts
+(<a href="https://github.com/dajobe/raptor/issues/49">#49</a>,
+<a href="https://github.com/dajobe/raptor/issues/59">#59</a>,
+<a href="https://github.com/dajobe/raptor/issues/71">#71</a>,
+<a href="https://github.com/dajobe/raptor/issues/75">#75</a> and
+<a href="https://github.com/dajobe/raptor/issues/79">#79</a>).</li>
+<li>Documented Debian and Ubuntu packages, parser generation from a Git
+checkout and ICU detection
+(<a href="https://github.com/dajobe/raptor/issues/46">#46</a>,
+<a href="https://github.com/dajobe/raptor/issues/47">#47</a>,
+<a href="https://github.com/dajobe/raptor/issues/67">#67</a> and
+<a href="https://github.com/dajobe/raptor/issues/68">#68</a>).</li>
+<li>Reorganized URI tests by RFC 3986 section
+(<a href="https://github.com/dajobe/raptor/issues/104">#104</a>).</li>
+</ul>
 
 
 <h2 id="rel2_0_16"><a name="rel2_0_16">Raptor2 2.0.16 changes</a></h2>
@@ -872,7 +1358,7 @@ no parser that requires an XML parser, libxml2 will not be required.
 <p>Removed internal Unicode NFC checking code used for checking
 RDF/XML literals conformance which was expensive to check and a large
 of compiled-in static dataset that was rather out of date.  Replaced
-with optional compiled use of <a href=https://icu.unicode.org">ICU</a>.
+with optional compiled use of <a href="https://icu.unicode.org">ICU</a>.
 If ICU is not explicitly configured, no literal checking is done.</p>
 
 <h3>Options changes</h3>
@@ -4878,7 +5364,7 @@ for constructing strings from substrings appended or prepended.</p>
 
 <hr />
 
-<p>Copyright (C) 2003-2023 <a href="https://www.dajobe.org/">Dave Beckett</a><br />Copyright (C) 2003-2005 <a href="https://www.bristol.ac.uk/">University of Bristol</a></p>
+<p>Copyright (C) 2003-2026 <a href="https://www.dajobe.org/">Dave Beckett</a><br />Copyright (C) 2003-2005 <a href="https://www.bristol.ac.uk/">University of Bristol</a></p>
 
 </body>
 </html>
