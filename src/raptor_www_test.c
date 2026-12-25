@@ -228,6 +228,60 @@ send_header(raptor_www* www, char* header)
 }
 
 
+static void
+check_issue162_content_type(raptor_www* www, void* userdata, const char* type)
+{
+  const char** reported_type = (const char**)userdata;
+  (void)www;
+  *reported_type = type;
+}
+
+
+static int
+test_issue162_content_type_whitespace(raptor_world* world)
+{
+  static const struct {
+    const char* header;
+    const char* expected;
+  } cases[] = {
+    { "Content-Type: text/turtle\r\n", "text/turtle" },
+    { "Content-Type:text/turtle\r\n", "text/turtle" },
+    { "Content-Type:\ttext/turtle\r\n", "text/turtle" },
+    { "cOnTeNt-TyPe: \t text/turtle; charset=utf-8 \t \r\n",
+      "text/turtle; charset=utf-8" },
+    { "Content-Type:\t \r\n", "" },
+    { "Content-Type-Options: nosniff\r\n", NULL },
+    { "Content-Type : text/turtle\r\n", NULL }
+  };
+  size_t i;
+  int failed = 0;
+
+  for(i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const char* reported_type = NULL;
+    raptor_www* www = raptor_new_www(world);
+    char header[80];
+    size_t len = strlen(cases[i].header);
+
+    if(!www)
+      return 1;
+    /* The callback receives a byte span without a terminating NUL. */
+    memcpy(header, cases[i].header, len);
+    raptor_www_set_content_type_handler(www, check_issue162_content_type,
+                                       &reported_type);
+    if(raptor_www_curl_header_callback(header, 1, len, www) != len ||
+       reported_type != www->type ||
+       (cases[i].expected ?
+        !reported_type || strcmp(reported_type, cases[i].expected) :
+        reported_type != NULL)) {
+      fprintf(stderr, "Issue #162 Content-Type case %zu failed\n", i + 1);
+      failed = 1;
+    }
+    raptor_free_www(www);
+  }
+  return failed;
+}
+
+
 static int
 test_content_type(raptor_world* world)
 {
@@ -347,6 +401,7 @@ main(int argc, char* argv[])
       failed = test_fetch(world, NULL);
 #ifdef RAPTOR_WWW_LIBCURL
       failed |= test_content_type(world);
+      failed |= test_issue162_content_type_whitespace(world);
       failed |= test_response(world, IMPLICIT_BASE);
       failed |= test_response(world, EXPLICIT_BASE);
       failed |= test_response(world, EMPTY_BODY);

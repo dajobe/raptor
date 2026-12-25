@@ -98,8 +98,13 @@ size_t
 raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
                                 void *userdata)
 {
+  static const char content_type_field[] = "Content-Type:";
+  const size_t field_len = sizeof(content_type_field) - 1;
   raptor_www* www = (raptor_www*)userdata;
+  const unsigned char* start;
+  size_t raw_len;
   size_t bytes;
+  char* type_buffer;
 
   if(size && nmemb > ((size_t)-1) / size)
     return 0;
@@ -110,37 +115,39 @@ raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
    */
   if(www->failed)
     return 0;
-  
-#define CONTENT_TYPE_LEN 14
-  if(bytes >= CONTENT_TYPE_LEN &&
-     !raptor_strncasecmp((char*)ptr, "Content-Type: ", CONTENT_TYPE_LEN)) {
-    if(bytes > CONTENT_TYPE_LEN) {
-      const unsigned char* start = (unsigned char*)ptr + CONTENT_TYPE_LEN;
-      size_t raw_len = bytes - CONTENT_TYPE_LEN;
-      char *type_buffer;
 
-      while(raw_len > 0 &&
-            (start[raw_len - 1] == '\r' || start[raw_len - 1] == '\n'))
-        raw_len--;
+  if(bytes < field_len ||
+     raptor_strncasecmp((const char*)ptr, content_type_field, field_len))
+    return bytes;
 
-      type_buffer = RAPTOR_MALLOC(char*, raw_len + 1);
-      if(type_buffer) {
-        memcpy(type_buffer, start, raw_len);
-        type_buffer[raw_len] = '\0';
-        if(www->type && www->free_type)
-          RAPTOR_FREE(char*, www->type);
-        www->type = type_buffer;
-        www->free_type = 1;
+  /* HTTP optional whitespace consists of spaces and horizontal tabs. */
+  start = (const unsigned char*)ptr + field_len;
+  raw_len = bytes - field_len;
+  while(raw_len && (*start == ' ' || *start == '\t')) {
+    start++;
+    raw_len--;
+  }
+  while(raw_len &&
+        (start[raw_len - 1] == '\r' || start[raw_len - 1] == '\n' ||
+         start[raw_len - 1] == ' ' || start[raw_len - 1] == '\t'))
+    raw_len--;
+
+  type_buffer = RAPTOR_MALLOC(char*, raw_len + 1);
+  if(!type_buffer)
+    return bytes;
+  memcpy(type_buffer, start, raw_len);
+  type_buffer[raw_len] = '\0';
+  if(www->type && www->free_type)
+    RAPTOR_FREE(char*, www->type);
+  www->type = type_buffer;
+  www->free_type = 1;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
-        RAPTOR_DEBUG3("Got content type header '%s' (%zu bytes)\n",
-                      type_buffer, raw_len);
+  RAPTOR_DEBUG3("Got content type header '%s' (%zu bytes)\n",
+                type_buffer, raw_len);
 #endif
-        if(www->content_type)
-          www->content_type(www, www->content_type_userdata, www->type);
-      }
-    }
-  }
+  if(www->content_type)
+    www->content_type(www, www->content_type_userdata, www->type);
 
   return bytes;
 }
