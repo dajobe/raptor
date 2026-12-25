@@ -674,6 +674,10 @@ raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
 
   rc = raptor_sax2_parse_chunk_read(sax2, buffer, len, is_end);
 
+#ifdef RAPTOR_LIBXML_SAX1_WORKAROUND
+  raptor_libxml_end_entity_chunk(sax2);
+#endif
+
 #ifdef RAPTOR_XML_LIBXML
   /* libxml can run out of memory and return as if the input had ended,
    * or as if it had an error.  It has told the error handler, and the

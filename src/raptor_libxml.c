@@ -178,6 +178,59 @@ raptor_libxml_resolveEntity(void* user_data,
 }
 
 
+#ifdef RAPTOR_LIBXML_SAX1_WORKAROUND
+/* libxml parses an entity with another context sharing the SAX handlers
+ * of the document.  Only those two kinds of context belong to this parse.
+ * An application may be using libxml itself in a statement handler. */
+static void
+raptor_libxml_entity_error(void* data, raptor_xmlErrorPtr err)
+{
+  raptor_sax2* sax2 = (raptor_sax2*)data;
+  xmlParserCtxtPtr xc = (xmlParserCtxtPtr)err->ctxt;
+
+  if(xc == sax2->xc ||
+     (xc && (err->domain == XML_FROM_PARSER ||
+             err->domain == XML_FROM_NAMESPACE || err->domain == XML_FROM_DTD) &&
+      xc->sax == sax2->xc->sax))
+    raptor_libxml_xmlStructuredError_handler_parsing(sax2, err);
+  else if(sax2->saved_serror)
+    sax2->saved_serror(sax2->saved_serror_data, err);
+  else if(err->message)
+    xmlGenericError(xmlGenericErrorContext, "%s", err->message);
+}
+
+
+/* An entity context chooses the SAX version again without calling
+ * startDocument.  It must see 1, which also disables serror.  Route the
+ * errors of this parse through the structured handler for the rest of
+ * this chunk, saving the previous handler for nested parses. */
+static void
+raptor_libxml_begin_entity_chunk(raptor_sax2* sax2)
+{
+  if(!sax2->sax2_on_magic || sax2->xc->sax->initialized != XML_SAX2_MAGIC)
+    return;
+
+  sax2->saved_serror = xmlStructuredError;
+  sax2->saved_serror_data = xmlStructuredErrorContext;
+  xmlSetStructuredErrorFunc(sax2, raptor_libxml_entity_error);
+  sax2->xc->sax->initialized = 1;
+}
+
+
+RAPTOR_INTERNAL_API void
+raptor_libxml_end_entity_chunk(raptor_sax2* sax2)
+{
+  if(!sax2->sax2_on_magic || !sax2->xc || sax2->xc->sax->initialized != 1)
+    return;
+
+  sax2->xc->sax->initialized = XML_SAX2_MAGIC;
+  if(xmlStructuredError == raptor_libxml_entity_error &&
+     xmlStructuredErrorContext == sax2)
+    xmlSetStructuredErrorFunc(sax2->saved_serror_data, sax2->saved_serror);
+}
+#endif
+
+
 static xmlEntityPtr
 raptor_libxml_getEntity(void* user_data, const xmlChar *name)
 {
@@ -218,6 +271,13 @@ raptor_libxml_getEntity(void* user_data, const xmlChar *name)
   } else {
     ret = xmlGetDocEntity(xc->myDoc, name);
   }
+
+#ifdef RAPTOR_LIBXML_SAX1_WORKAROUND
+  if(ret && !xc->inSubset &&
+     (ret->etype == XML_INTERNAL_GENERAL_ENTITY ||
+      ret->etype == XML_EXTERNAL_GENERAL_PARSED_ENTITY))
+    raptor_libxml_begin_entity_chunk(sax2);
+#endif
 
   if(ret && !ret->children &&
     (ret->etype == XML_EXTERNAL_GENERAL_PARSED_ENTITY)) {
@@ -334,6 +394,15 @@ raptor_libxml_unparsedEntityDecl(void* user_data, const xmlChar *name,
 static void
 raptor_libxml_startDocument(void* user_data) {
   raptor_sax2* sax2 = (raptor_sax2*)user_data;
+
+#ifdef RAPTOR_LIBXML_SAX1_WORKAROUND
+  /* libxml 2.12.0 and some builds of 2.9.14 (Debian 13) select SAX2
+   * on seeing XML_SAX2_MAGIC alone.  Select our SAX1 element handlers
+   * here, after libxml has made that choice and before the first tag.
+   * XML_PARSE_SAX1 would clear the marker needed for serror. */
+  sax2->sax2_on_magic = sax2->xc->sax2;
+  sax2->xc->sax2 = 0;
+#endif
   libxml2_startDocument(sax2->xc);
 }
 
@@ -645,10 +714,8 @@ raptor_libxml_sax_init(raptor_sax2* sax2)
 #endif
 
 #ifdef RAPTOR_LIBXML_XMLSAXHANDLER_INITIALIZED
-  /* libxml copies and calls serror only when it finds this value.  With
-   * any other, it reports to the handler of the process.  The element
-   * handlers are still the SAX1 ones, as startElementNs and endElementNs
-   * are not set. */
+  /* libxml needs this value for serror even with SAX1 element handlers.
+   * See raptor_libxml_startDocument(). */
   sax->initialized = XML_SAX2_MAGIC;
 #endif
 }

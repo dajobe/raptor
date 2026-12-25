@@ -223,6 +223,14 @@ extern "C++" {
 }
 #endif
 
+/* Some libxml builds select SAX2 on XML_SAX2_MAGIC alone.  Upstream
+ * restored the check for element handlers in 2.12.1.  The separate
+ * structured error context used below is available since 2.7.4. */
+#if LIBXML_VERSION >= 20704 && LIBXML_VERSION < 21201
+#define RAPTOR_LIBXML_SAX1_WORKAROUND 1
+RAPTOR_INTERNAL_API void raptor_libxml_end_entity_chunk(raptor_sax2* sax2);
+#endif
+
 /* libxml-only prototypes */
 
 
@@ -1185,6 +1193,12 @@ struct raptor_sax2_s {
   xmlParserCtxtPtr xc;
   /* pointer to SAX document locator */
   xmlSAXLocatorPtr loc;
+
+#ifdef RAPTOR_LIBXML_SAX1_WORKAROUND
+  int sax2_on_magic;
+  xmlStructuredErrorFunc saved_serror;
+  void* saved_serror_data;
+#endif
 
 #if LIBXML_VERSION < 20425
   /* flag for some libxml eversions*/
