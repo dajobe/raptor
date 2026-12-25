@@ -5,6 +5,10 @@ TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT) \
 	raptor_turtle_streaming_test$(EXEEXT)
 
+if RAPTOR_PARSER_TURTLE
+TESTS += raptor_issue148_test$(EXEEXT)
+endif
+
 if RAPTOR_PARSER_TRIG
 if RAPTOR_PARSER_TURTLE
 TESTS += raptor_issue122_test$(EXEEXT)
@@ -75,6 +79,8 @@ raptor_issue132_test_SOURCES=issue132.c
 raptor_issue132_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue135_test_SOURCES=issue135.c
 raptor_issue135_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue148_test_SOURCES=issue148.c
+raptor_issue148_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c

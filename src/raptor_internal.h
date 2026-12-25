@@ -537,8 +537,14 @@ struct raptor_parser_s {
   int magic;
 #endif
 
-  /* can be filled with error location information */
+  /* can be filled with error location information.  The parser does not
+   * own locator.uri: it is borrowed, usually from locator_uri below. */
   raptor_locator locator;
+
+  /* Document URI given to raptor_parser_parse_start() or NULL.  This is a
+   * reference held for the locator, separate from base_uri, which a
+   * document can replace. */
+  raptor_uri* locator_uri;
 
   /* non-0 if parser had fatal error and cannot continue */
   unsigned int failed : 1;

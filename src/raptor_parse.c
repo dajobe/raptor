@@ -431,6 +431,10 @@ raptor_new_parser_for_content(raptor_world* world,
  *
  * Start a parse of content with base URI.
  * 
+ * The parser takes its own references to @uri, so the caller can free it
+ * after this returns.  Diagnostics continue to name @uri in their locator
+ * when the content changes the base URI.
+ *
  * Parsers that need a base URI can be identified using a syntax
  * description returned by raptor_world_get_parser_description()
  * statically or raptor_parser_get_description() on a constructed
@@ -441,24 +445,35 @@ raptor_new_parser_for_content(raptor_world* world,
 int
 raptor_parser_parse_start(raptor_parser *rdf_parser, raptor_uri *uri) 
 {
+  raptor_uri* locator_uri = NULL;
+
   if((rdf_parser->factory->desc.flags & RAPTOR_SYNTAX_NEED_BASE_URI) && !uri) {
     raptor_parser_error(rdf_parser, "Missing base URI for %s parser.",
                         rdf_parser->factory->desc.names[0]);
     return -1;
   }
 
-  if(uri)
+  /* The base URI and the locator each have a reference, since a document
+   * can replace the base URI while the locator still names the document.
+   */
+  if(uri) {
     uri = raptor_uri_copy(uri);
-  
+    locator_uri = raptor_uri_copy(uri);
+  }
+
   if(rdf_parser->base_uri)
     raptor_free_uri(rdf_parser->base_uri);
   rdf_parser->base_uri = uri;
+
+  if(rdf_parser->locator_uri)
+    raptor_free_uri(rdf_parser->locator_uri);
+  rdf_parser->locator_uri = locator_uri;
 
   rdf_parser->failed = 0;
   rdf_parser->error_count = 0;
   rdf_parser->warning_count = 0;
 
-  rdf_parser->locator.uri    = uri;
+  rdf_parser->locator.uri    = locator_uri;
   rdf_parser->locator.line   = -1;
   rdf_parser->locator.column = -1;
   rdf_parser->locator.byte   = -1;
@@ -521,6 +536,9 @@ raptor_free_parser(raptor_parser* rdf_parser)
 
   if(rdf_parser->base_uri)
     raptor_free_uri(rdf_parser->base_uri);
+
+  if(rdf_parser->locator_uri)
+    raptor_free_uri(rdf_parser->locator_uri);
 
   if(rdf_parser->sb)
     raptor_free_stringbuffer(rdf_parser->sb);
