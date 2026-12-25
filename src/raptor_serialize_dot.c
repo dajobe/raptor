@@ -125,6 +125,11 @@ raptor_dot_serializer_init(raptor_serializer *serializer, const char *name)
   context->bnodes =
     raptor_new_sequence((raptor_data_free_handler)raptor_free_term, NULL);
 
+  /* On failure what was created is freed by raptor_dot_serializer_terminate */
+  if(!context->nstack || !context->namespaces || !context->resources ||
+     !context->literals || !context->bnodes)
+    return 1;
+
   return 0;
 }
 
@@ -395,6 +400,15 @@ raptor_dot_serializer_write_colors(raptor_serializer* serializer,
 }
 
 
+/* Free the terms in a sequence and keep the sequence */
+static void
+raptor_dot_serializer_empty_terms(raptor_sequence* seq)
+{
+  while(raptor_sequence_size(seq) > 0)
+    raptor_free_term((raptor_term*)raptor_sequence_pop(seq));
+}
+
+
 /* end a serialize */
 static int
 raptor_dot_serializer_end(raptor_serializer* serializer)
@@ -421,7 +435,7 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
                                  serializer->iostream);
     
   }
-  raptor_free_sequence(context->resources);
+  raptor_dot_serializer_empty_terms(context->resources);
 
   raptor_iostream_string_write((const unsigned char*)"\n\t// Anonymous nodes\n",
                                serializer->iostream);
@@ -438,7 +452,7 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
     raptor_iostream_string_write((const unsigned char*)" ];\n",
                                  serializer->iostream);
   }
-  raptor_free_sequence(context->bnodes);
+  raptor_dot_serializer_empty_terms(context->bnodes);
 
   raptor_iostream_string_write((const unsigned char*)"\n\t// Literals\n",
                                serializer->iostream);
@@ -456,7 +470,7 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
     raptor_iostream_string_write((const unsigned char*)" ];\n",
                                  serializer->iostream);
   }
-  raptor_free_sequence(context->literals);
+  raptor_dot_serializer_empty_terms(context->literals);
 
   raptor_iostream_string_write((const unsigned char*)"\n\tlabel=\"\\n\\nModel:\\n",
                                serializer->iostream);
@@ -489,7 +503,8 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
                                    serializer->iostream);
     }
 
-    raptor_free_sequence(context->namespaces);
+    while(raptor_sequence_size(context->namespaces) > 0)
+      raptor_free_namespace((raptor_namespace*)raptor_sequence_pop(context->namespaces));
   }
 
   raptor_iostream_string_write((const unsigned char*)"\";\n",
@@ -506,9 +521,35 @@ raptor_dot_serializer_end(raptor_serializer* serializer)
 static void
 raptor_dot_serializer_terminate(raptor_serializer* serializer)
 {
-  /* raptor_dot_context* context = (raptor_dot_context*)serializer->context; */
+  raptor_dot_context* context = (raptor_dot_context*)serializer->context;
 
-  /* Everything should have been freed in raptor_dot_serializer_end */
+  /* Everything that raptor_dot_serializer_init created is freed here,
+   * whether or not a document was started or ended.  Members are NULL
+   * if init failed. */
+  if(context->namespaces) {
+    raptor_free_sequence(context->namespaces);
+    context->namespaces = NULL;
+  }
+
+  if(context->resources) {
+    raptor_free_sequence(context->resources);
+    context->resources = NULL;
+  }
+
+  if(context->literals) {
+    raptor_free_sequence(context->literals);
+    context->literals = NULL;
+  }
+
+  if(context->bnodes) {
+    raptor_free_sequence(context->bnodes);
+    context->bnodes = NULL;
+  }
+
+  if(context->nstack) {
+    raptor_free_namespaces(context->nstack);
+    context->nstack = NULL;
+  }
 }
 
 /* serialize a statement */

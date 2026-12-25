@@ -24,6 +24,10 @@ TESTS += raptor_issue116_test$(EXEEXT)
 TESTS += raptor_issue117_test$(EXEEXT)
 endif
 
+if RAPTOR_SERIALIZER_DOT
+TESTS += raptor_issue150_test$(EXEEXT)
+endif
+
 AM_CPPFLAGS=-I$(top_srcdir)/src
 AM_CFLAGS= -I$(top_builddir)/src @CFLAGS@ $(MEM)
 AM_LDFLAGS=$(MEM_LIBS)
@@ -81,6 +85,8 @@ raptor_issue135_test_SOURCES=issue135.c
 raptor_issue135_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue148_test_SOURCES=issue148.c
 raptor_issue148_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue150_test_SOURCES=issue150.c
+raptor_issue150_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
