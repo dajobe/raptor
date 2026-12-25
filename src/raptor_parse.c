@@ -1856,6 +1856,7 @@ raptor_parser_parse_iostream(raptor_parser* rdf_parser, raptor_iostream *iostr,
                              raptor_uri *base_uri)
 {
   int rc = 0;
+  int is_end = 0;
 
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(rdf_parser, raptor_parser, 1);
   RAPTOR_ASSERT_OBJECT_POINTER_RETURN_VALUE(iostr, raptor_iostr, 1);
@@ -1864,22 +1865,22 @@ raptor_parser_parse_iostream(raptor_parser* rdf_parser, raptor_iostream *iostr,
   if(rc)
     return rc;
   
-  while(!raptor_iostream_read_eof(iostr)) {
+  do {
     int ilen;
     size_t len;
-    int is_end;
 
     ilen = raptor_iostream_read_bytes(rdf_parser->buffer, 1,
                                       RAPTOR_READ_BUFFER_SIZE, iostr);
-    if(ilen < 0)
+    if(ilen < 0) {
+      rc = 1;
       break;
+    }
     len = RAPTOR_GOOD_CAST(size_t, ilen);
+    /* If the content ends with a full buffer, the next read is empty */
     is_end = (len < RAPTOR_READ_BUFFER_SIZE);
 
     rc = raptor_parser_parse_chunk(rdf_parser, rdf_parser->buffer, len, is_end);
-    if(rc || is_end)
-      break;
-  }
+  } while(!rc && !is_end);
   
   return rc;
 }
