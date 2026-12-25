@@ -28,7 +28,7 @@ ENDIF()
 
 # N triples parser enabled
 IF(RAPTOR_PARSER_NTRIPLES OR RAPTOR_PARSER_NQUADS)
-	SET(raptor_parser_ntriples_nquads_sources ntriples_parse.c raptor_ntriples.c)
+	SET(raptor_parser_ntriples_nquads_sources ntriples_parse.c)
 ENDIF(RAPTOR_PARSER_NTRIPLES OR RAPTOR_PARSER_NQUADS)
 
 # Turtle parser enabled
@@ -97,13 +97,14 @@ IF(RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG)
   SET(raptor_parser_turtle_trig_sources
     ${raptor_turtle_lexer_source}
     ${raptor_turtle_parser_source}
+    turtle_common.c
   )
 ENDIF(RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG)
 
 # RSS feed parser enabled
-IF(RAPTOR_PARSER_RSS OR RAPTOR_SERIALIZER_RSS_1_0)
+IF(RAPTOR_PARSER_RSS OR RAPTOR_SERIALIZER_RSS_1_0 OR RAPTOR_SERIALIZER_ATOM)
 	SET(raptor_rss_common_sources raptor_rss_common.c raptor_rss.h)
-ENDIF(RAPTOR_PARSER_RSS OR RAPTOR_SERIALIZER_RSS_1_0)
+ENDIF()
 IF(RAPTOR_PARSER_RSS)
 	SET(raptor_parser_rss_sources raptor_rss.c)
 	SET(raptor_libxml_libs ${LIBXML2_LIBRARIES})
@@ -136,21 +137,20 @@ ENDIF(RAPTOR_PARSER_JSON)
 IF(RAPTOR_SERIALIZER_RDFXML)
 	SET(raptor_serializer_rdfxml_sources raptor_serialize_rdfxml.c)
 ENDIF(RAPTOR_SERIALIZER_RDFXML)
-IF(RAPTOR_SERIALIZER_NTRIPLES OR RAPTOR_SERIALIZER_NQUADS)
-	SET(raptor_serializer_ntriples_nquads_sources raptor_serialize_ntriples.c)
-ENDIF(RAPTOR_SERIALIZER_NTRIPLES OR RAPTOR_SERIALIZER_NQUADS)
-IF(RAPTOR_SERIALIZER_RDFXML_ABBREV OR RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
-	SET(raptor_serializer_abbrev_sources raptor_abbrev.c)
-ENDIF(RAPTOR_SERIALIZER_RDFXML_ABBREV OR RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
-IF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
+# The RSS 1.0 and Atom serializers share a source file and write items with
+# the abbreviated RDF/XML serializer, whether or not that is registered.
+IF(RAPTOR_SERIALIZER_RSS_1_0 OR RAPTOR_SERIALIZER_ATOM)
+	SET(raptor_serializer_rss_sources raptor_serialize_rss.c)
+ENDIF()
+IF(RAPTOR_SERIALIZER_RDFXML_ABBREV OR raptor_serializer_rss_sources)
 	SET(raptor_serializer_rdfxml_abbrev_sources raptor_serialize_rdfxmla.c raptor_xmp.c)
-ENDIF(RAPTOR_SERIALIZER_RDFXML_ABBREV)
+ENDIF()
+IF(raptor_serializer_rdfxml_abbrev_sources OR RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
+	SET(raptor_serializer_abbrev_sources raptor_abbrev.c)
+ENDIF()
 IF(RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
 	SET(raptor_serializer_turtle_sources raptor_serialize_turtle.c)
 ENDIF(RAPTOR_SERIALIZER_TURTLE OR RAPTOR_SERIALIZER_MKR)
-IF(RAPTOR_SERIALIZER_RSS_1_0)
-	SET(raptor_serializer_rss_1_0_sources raptor_serialize_rss.c)
-ENDIF(RAPTOR_SERIALIZER_RSS_1_0)
 IF(RAPTOR_SERIALIZER_DOT)
 	SET(raptor_serializer_dot_sources raptor_serialize_dot.c)
 ENDIF(RAPTOR_SERIALIZER_DOT)
@@ -235,6 +235,7 @@ SET(raptor2_sources
 	raptor_log.c
 	raptor_memstr.c
 	raptor_namespace.c
+	raptor_ntriples.c
 	raptor_option.c
 	raptor_parse.c
 	raptor_qname.c
@@ -242,6 +243,7 @@ SET(raptor2_sources
 	raptor_sax2.c
 	raptor_sequence.c
 	raptor_serialize.c
+	raptor_serialize_ntriples.c
 	raptor_set.c
 	raptor_statement.c
 	raptor_stringbuffer.c
@@ -255,7 +257,6 @@ SET(raptor2_sources
 	raptor_xml_writer.c
 	snprintf.c
 	sort_r.c
-	turtle_common.c
 	${raptor_fsp_sources}
 	${raptor_parser_rdfxml_sources}
 	${raptor_nfc_sources}
@@ -268,11 +269,10 @@ SET(raptor2_sources
 	${raptor_parser_rdfa_sources}
 	${raptor_parser_json_sources}
 	${raptor_serializer_rdfxml_sources}
-	${raptor_serializer_ntriples_nquads_sources}
 	${raptor_serializer_abbrev_sources}
 	${raptor_serializer_rdfxml_abbrev_sources}
 	${raptor_serializer_turtle_sources}
-	${raptor_serializer_rss_1_0_sources}
+	${raptor_serializer_rss_sources}
 	${raptor_serializer_dot_sources}
 	${raptor_serializer_html_sources}
 	${raptor_serializer_json_sources}
@@ -340,10 +340,18 @@ IF(BUILD_SHARED_LIBS)
 	)
 ENDIF(BUILD_SHARED_LIBS)
 
-ADD_EXECUTABLE(turtle_lexer_test ${raptor_turtle_lexer_source})
-TARGET_LINK_LIBRARIES(turtle_lexer_test raptor2_impl)
+IF(RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG)
+	ADD_EXECUTABLE(turtle_lexer_test ${raptor_turtle_lexer_source})
+	TARGET_LINK_LIBRARIES(turtle_lexer_test raptor2_impl)
+	SET_TARGET_PROPERTIES(
+		turtle_lexer_test
+		PROPERTIES
+		COMPILE_DEFINITIONS "RAPTOR_INTERNAL;STANDALONE"
+	)
+ENDIF()
 
-IF(NOT WIN32 OR NOT BUILD_SHARED_LIBS)
+IF((RAPTOR_PARSER_TURTLE OR RAPTOR_PARSER_TRIG) AND
+   (NOT WIN32 OR NOT BUILD_SHARED_LIBS))
 	# This currently cannot be built on Windows with DLL linkage
 	ADD_EXECUTABLE(turtle_parser_test ${raptor_turtle_parser_source})
 	TARGET_LINK_LIBRARIES(turtle_parser_test raptor2_impl)
@@ -352,7 +360,7 @@ IF(NOT WIN32 OR NOT BUILD_SHARED_LIBS)
 		PROPERTIES
 		COMPILE_DEFINITIONS "RAPTOR_INTERNAL;STANDALONE"
 	)
-ENDIF(NOT WIN32 OR NOT BUILD_SHARED_LIBS)
+ENDIF()
 
 ADD_EXECUTABLE(raptor_parse_test raptor_parse.c)
 TARGET_LINK_LIBRARIES(raptor_parse_test raptor2_impl)
@@ -423,8 +431,6 @@ TARGET_LINK_LIBRARIES(raptor_sort_r_test raptor2_impl)
 ADD_TEST(raptor_sort_r_test raptor_sort_r_test)
 
 SET_TARGET_PROPERTIES(
-	turtle_lexer_test
-	#turtle_parser_test
 	raptor_parse_test
 	raptor_rfc2396_test
 	raptor_uri_test

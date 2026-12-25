@@ -496,7 +496,11 @@ build-rapper:
 build-rdfdiff:
 	@(cd $(top_builddir)/utils ; $(MAKE) rdfdiff$(EXEEXT))
 
+if RAPTOR_PARSER_TURTLE
+if RAPTOR_SERIALIZER_NTRIPLES
 check-local: check-good-turtle check-bad-turtle check-eval-turtle
+endif
+endif
 
 if MAINTAINER_MODE
 check_good_turtle_deps = $(TEST_GOOD_FILES)

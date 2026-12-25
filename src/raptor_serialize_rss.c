@@ -1664,6 +1664,7 @@ raptor_rss10_emit_rdfxml_item_triples(raptor_serializer *serializer,
   raptor_rss10_serializer_context *rss_serializer;
   raptor_xml_writer* xml_writer;
   raptor_xml_element* root_element = NULL;
+  raptor_serializer_factory factory;
   raptor_serializer* ser = NULL;
   raptor_uri* base_uri = NULL;
   int t_max_count = raptor_sequence_size(item->triples);
@@ -1724,7 +1725,14 @@ raptor_rss10_emit_rdfxml_item_triples(raptor_serializer *serializer,
       raptor_xml_writer_start_element(xml_writer, root_element);
   }
   
-  ser = raptor_new_serializer(rss_serializer->world, "rdfxml-abbrev");
+  /* Not looked up by name, since rdfxml-abbrev may not be registered.
+   * ser is freed below, before the factory goes out of scope.
+   */
+  memset(&factory, '\0', sizeof(factory));
+  if(raptor_rdfxmla_serializer_register_factory(&factory))
+    goto oom;
+  ser = raptor_new_serializer_from_factory(rss_serializer->world, &factory,
+                                           NULL);
   if(!ser)
     goto oom;
   

@@ -41,6 +41,7 @@
 #include "raptor_internal.h"
 
 
+#if defined(RAPTOR_SERIALIZER_NTRIPLES) || defined(RAPTOR_SERIALIZER_NQUADS)
 /*
  * Raptor N-Triples serializer object
  */
@@ -89,6 +90,7 @@ raptor_ntriples_serialize_start(raptor_serializer* serializer)
 {
   return 0;
 }
+#endif
 #endif
 
 
@@ -222,6 +224,7 @@ raptor_statement_ntriples_write(const raptor_statement *statement,
 }
 
 
+#if defined(RAPTOR_SERIALIZER_NTRIPLES) || defined(RAPTOR_SERIALIZER_NQUADS)
 /* serialize a statement */
 static int
 raptor_ntriples_serialize_statement(raptor_serializer* serializer, 
@@ -253,6 +256,7 @@ raptor_ntriples_serialize_finish_factory(raptor_serializer_factory* factory)
 {
 
 }
+#endif
 
 
 #ifdef RAPTOR_SERIALIZER_NTRIPLES

@@ -1514,7 +1514,8 @@ static const raptor_type_q rdfxmla_types[RDFXMLA_TYPES_COUNT + 1] = {
   { NULL, 0, 0}
 };
 
-static int
+/* Not static: the RSS 1.0 and Atom serializers use it to embed RDF/XML */
+int
 raptor_rdfxmla_serializer_register_factory(raptor_serializer_factory *factory)
 {
   factory->desc.names = rdfxmla_names;

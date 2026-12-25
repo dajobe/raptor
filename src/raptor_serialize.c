@@ -329,7 +329,6 @@ raptor_serializer*
 raptor_new_serializer(raptor_world* world, const char *name)
 {
   raptor_serializer_factory* factory;
-  raptor_serializer* rdf_serializer;
 
   RAPTOR_CHECK_CONSTRUCTOR_WORLD(world);
 
@@ -339,6 +338,27 @@ raptor_new_serializer(raptor_world* world, const char *name)
   factory = raptor_get_serializer_factory(world, name);
   if(!factory)
     return NULL;
+
+  return raptor_new_serializer_from_factory(world, factory, name);
+}
+
+
+/*
+ * raptor_new_serializer_from_factory:
+ * @world: raptor_world object, already open
+ * @factory: serializer factory, which must outlive the serializer
+ * @name: the serializer name or NULL for the first name of the factory
+ *
+ * INTERNAL - Create a serializer from a factory that may not be registered
+ *
+ * Return value: a new #raptor_serializer object or NULL on failure
+ */
+raptor_serializer*
+raptor_new_serializer_from_factory(raptor_world* world,
+                                   raptor_serializer_factory* factory,
+                                   const char *name)
+{
+  raptor_serializer* rdf_serializer;
 
   rdf_serializer = RAPTOR_CALLOC(raptor_serializer*, 1, sizeof(*rdf_serializer));
   if(!rdf_serializer)

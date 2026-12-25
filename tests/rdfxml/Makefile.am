@@ -151,10 +151,24 @@ NFC_TEST = check-bad-nfc-rdf
 endif
 endif
 
-check-local: build-rapper \
-check-rdf check-mayfail-xml-rdf check-assume-rdf check-scan-rdf \
-check-bad-rdf check-warn-rdf \
-check-rdfdiff check-rdfxml check-rdfxmla $(LINE_LENGTH_TEST) $(NFC_TEST)
+RDFXML_TESTS =
+if RAPTOR_PARSER_RDFXML
+if RAPTOR_SERIALIZER_NTRIPLES
+RDFXML_TESTS += check-rdf check-mayfail-xml-rdf check-assume-rdf \
+check-scan-rdf check-bad-rdf check-warn-rdf
+endif
+RDFXML_TESTS += check-rdfdiff
+if RAPTOR_SERIALIZER_RDFXML_ABBREV
+RDFXML_TESTS += check-rdfxmla
+endif
+endif
+if RAPTOR_PARSER_NTRIPLES
+if RAPTOR_SERIALIZER_RDFXML
+RDFXML_TESTS += check-rdfxml
+endif
+endif
+
+check-local: build-rapper $(RDFXML_TESTS) $(LINE_LENGTH_TEST) $(NFC_TEST)
 
 check-line-length: $(LINE_LENGTH_TEST)
 

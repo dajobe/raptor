@@ -608,7 +608,18 @@ build-rapper:
 build-rdfdiff:
 	@(cd $(top_builddir)/utils && $(MAKE) rdfdiff$(EXEEXT))
 
-check-local: check-good-trig check-bad-syntax-trig check-eval-trig check-bad-eval-trig
+TRIG_TESTS =
+if RAPTOR_PARSER_TRIG
+if RAPTOR_SERIALIZER_NQUADS
+TRIG_TESTS += check-good-trig check-bad-syntax-trig check-bad-eval-trig
+# The expected results are N-Quads
+if RAPTOR_PARSER_NQUADS
+TRIG_TESTS += check-eval-trig
+endif
+endif
+endif
+
+check-local: $(TRIG_TESTS)
 
 if MAINTAINER_MODE
 check_good_trig_deps = $(TEST_GOOD_FILES)

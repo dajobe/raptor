@@ -80,7 +80,7 @@ raptor_turtle_writer.c raptor_avltree.c snprintf.c \
 raptor_json_writer.c raptor_memstr.c raptor_concepts.c \
 raptor_syntax_description.c \
 raptor_sax2.c raptor_escaped.c \
-raptor_ntriples.c \
+raptor_ntriples.c raptor_serialize_ntriples.c \
 sort_r.c sort_r.h ssort.h \
 fsp_config.h \
 $(top_srcdir)/libfsp/fsp.c $(top_srcdir)/libfsp/fsp.h
@@ -132,28 +132,10 @@ if RAPTOR_SERIALIZER_RDFXML
 libraptor2_impl_la_SOURCES += raptor_serialize_rdfxml.c
 endif
 
-if RAPTOR_SERIALIZER_NTRIPLES
-libraptor2_impl_la_SOURCES += raptor_serialize_ntriples.c
-else
-if RAPTOR_SERIALIZER_NQUADS
-libraptor2_impl_la_SOURCES += raptor_serialize_ntriples.c
-endif
-endif
-
-#raptor_abbrev.c required by both turtle and xml-abbrev
-if RAPTOR_SERIALIZER_RDFXML_ABBREV
-libraptor2_impl_la_SOURCES += raptor_abbrev.c
-else
-if RAPTOR_SERIALIZER_TURTLE
-libraptor2_impl_la_SOURCES += raptor_abbrev.c
-else
-if RAPTOR_SERIALIZER_MKR
+if RAPTOR_ABBREV
 libraptor2_impl_la_SOURCES += raptor_abbrev.c
 endif
-endif
-endif
-
-if RAPTOR_SERIALIZER_RDFXML_ABBREV
+if RAPTOR_RDFXMLA_COMMON
 libraptor2_impl_la_SOURCES += raptor_serialize_rdfxmla.c raptor_xmp.c
 endif
 if RAPTOR_SERIALIZER_TURTLE
@@ -163,7 +145,7 @@ if RAPTOR_SERIALIZER_MKR
 libraptor2_impl_la_SOURCES += raptor_serialize_turtle.c
 endif
 endif
-if RAPTOR_SERIALIZER_RSS_1_0
+if RAPTOR_SERIALIZER_RSS_COMMON
 libraptor2_impl_la_SOURCES += raptor_serialize_rss.c
 endif
 if RAPTOR_SERIALIZER_DOT

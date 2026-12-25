@@ -56,20 +56,24 @@ build-rapper:
 
 FEED_TESTS=
 
-if RAPTOR_PARSER_RDFXML
-FEED_TESTS += check-rdfxml-to-turtle
-endif
-
+if RAPTOR_SERIALIZER_TURTLE
 if RAPTOR_PARSER_RSS
 FEED_TESTS += check-atom-to-turtle
 endif
 
+if RAPTOR_PARSER_RDFXML
+FEED_TESTS += check-rdfxml-to-turtle
+
+# These read the Turtle that check-rdfxml-to-turtle writes
+if RAPTOR_PARSER_TURTLE
 if RAPTOR_SERIALIZER_ATOM
 FEED_TESTS += check-serialize-atom
-endif
-
 if MAINTAINER_MODE
 FEED_TESTS += check-validate-atom
+endif
+endif
+endif
+endif
 endif
 
 check-local: build-rapper $(FEED_TESTS)
@@ -82,7 +86,7 @@ endif
 check-rdfxml-to-turtle: $(check_rdfxml_to_turtle_deps)
 	@set +e; result=0; \
 	$(RECHO) "Testing RDF/XML to Turtle"; \
-	printf 'IF(RAPTOR_PARSER_RDFXML)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_RDFXML AND RAPTOR_SERIALIZER_TURTLE)\n\n' >>CMakeTests.txt; \
 	base="$@"; \
 	for test in $(TEST_IN_RDF_ATOMS); do \
 	  parser=rdfxml; \
@@ -119,7 +123,7 @@ check-rdfxml-to-turtle: $(check_rdfxml_to_turtle_deps)
 		$$turtle \
 		"\$${CMAKE_CURRENT_SOURCE_DIR}/$$expected" >>CMakeTests.txt; \
 	done; \
-	printf 'ENDIF(RAPTOR_PARSER_RDFXML)\n\n' >>CMakeTests.txt; \
+	printf 'ENDIF(RAPTOR_PARSER_RDFXML AND RAPTOR_SERIALIZER_TURTLE)\n\n' >>CMakeTests.txt; \
 	rm -f $$base.errs ; \
 	set -e; exit $$result
 
@@ -131,7 +135,7 @@ endif
 check-atom-to-turtle: $(check_atom_to_turtle_deps)
 	@set +e; result=0; \
 	$(RECHO) "Testing Atom to Turtle"; \
-	printf 'IF(RAPTOR_PARSER_RSS)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_RSS AND RAPTOR_SERIALIZER_TURTLE)\n\n' >>CMakeTests.txt; \
 	base="$@"; \
 	for test in $(TEST_IN_ATOMS); do \
 	  parser=rss-tag-soup; \
@@ -165,15 +169,15 @@ check-atom-to-turtle: $(check_atom_to_turtle_deps)
 		$$turtle \
 		"\$${CMAKE_CURRENT_SOURCE_DIR}/$$expected" >>CMakeTests.txt; \
 	done; \
-	printf 'ENDIF(RAPTOR_PARSER_RSS)\n\n' >>CMakeTests.txt; \
+	printf 'ENDIF(RAPTOR_PARSER_RSS AND RAPTOR_SERIALIZER_TURTLE)\n\n' >>CMakeTests.txt; \
 	rm -f $$base.errs ; \
 	set -e; exit $$result
 
 # Parser from Turtle and Serialize to Atom
-check-serialize-atom: check-atom-to-turtle
+check-serialize-atom: check-rdfxml-to-turtle
 	@set +e; result=0; \
 	$(RECHO) "Testing Turtle to Atom XML"; \
-	printf 'IF(RAPTOR_SERIALIZER_ATOM)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_RDFXML AND RAPTOR_SERIALIZER_TURTLE AND\n   RAPTOR_PARSER_TURTLE AND RAPTOR_SERIALIZER_ATOM)\n\n' >>CMakeTests.txt; \
 	base="$@"; \
 	for test in $(OUT_RDF_TTLS); do \
 	  name=`basename $$test .ttl` ; \
@@ -210,7 +214,7 @@ check-serialize-atom: check-atom-to-turtle
 		$$atom \
 		"\$${CMAKE_CURRENT_SOURCE_DIR}/$$expected" >>CMakeTests.txt; \
 	done; \
-	printf 'ENDIF(RAPTOR_SERIALIZER_ATOM)\n\n' >>CMakeTests.txt; \
+	printf 'ENDIF()\n\n' >>CMakeTests.txt; \
 	rm -f $$base.errs ; \
 	set -e; exit $$result
 

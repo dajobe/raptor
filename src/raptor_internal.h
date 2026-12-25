@@ -751,6 +751,7 @@ typedef struct
 
 /* raptor_serialize.c */
 raptor_serializer_factory* raptor_serializer_register_factory(raptor_world* world, int (*factory) (raptor_serializer_factory*));
+raptor_serializer* raptor_new_serializer_from_factory(raptor_world* world, raptor_serializer_factory* factory, const char *name);
 
 
 /* raptor_general.c */
@@ -1025,6 +1026,7 @@ int raptor_init_serializer_rdfxml(raptor_world* world);
 
 /* raptor_serialize_rdfxmla.c */  
 int raptor_init_serializer_rdfxmla(raptor_world* world);
+int raptor_rdfxmla_serializer_register_factory(raptor_serializer_factory *factory);
 
 /* raptor_serialize_turtle.c */  
 int raptor_init_serializer_turtle(raptor_world* world);

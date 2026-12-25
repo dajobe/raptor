@@ -43,7 +43,11 @@ CLEANFILES = CMakeTests.txt
 build-rapper:
 	@(cd $(top_builddir)/utils ; $(MAKE) rapper$(EXEEXT))
 
+if RAPTOR_PARSER_TRIG
+if RAPTOR_SERIALIZER_NQUADS
 check-local: check-trig
+endif
+endif
 
 if MAINTAINER_MODE
 check_trig_deps = $(TEST_FILES)

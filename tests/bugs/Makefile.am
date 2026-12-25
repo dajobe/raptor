@@ -1,12 +1,8 @@
-TESTS=raptor_issue70a_test$(EXEEXT) raptor_issue70b_test$(EXEEXT) \
-	raptor_issue88_test$(EXEEXT) raptor_issue89_test$(EXEEXT) \
+TESTS=raptor_issue70a_test$(EXEEXT) \
 	raptor_issue61_test$(EXEEXT) raptor_issue110_test$(EXEEXT) \
-	raptor_issue121_test$(EXEEXT) \
-	raptor_issue132_test$(EXEEXT) raptor_issue135_test$(EXEEXT) \
 	raptor_issue146_test$(EXEEXT) raptor_issue156_test$(EXEEXT) \
 	raptor_issue158_test$(EXEEXT) raptor_issue165_test$(EXEEXT) \
-	raptor_parser_cleanup_test$(EXEEXT) \
-	raptor_turtle_streaming_test$(EXEEXT)
+	raptor_parser_cleanup_test$(EXEEXT)
 
 if RAPTOR_PARSER_RDFXML
 TESTS += raptor_issue143_test$(EXEEXT)
@@ -18,7 +14,13 @@ TESTS += raptor_issue148_test$(EXEEXT)
 endif
 
 if RAPTOR_PARSER_NTRIPLES
+TESTS += raptor_issue70b_test$(EXEEXT)
+TESTS += raptor_issue121_test$(EXEEXT)
 TESTS += raptor_issue157_test$(EXEEXT)
+if RAPTOR_PARSER_NQUADS
+TESTS += raptor_issue132_test$(EXEEXT)
+TESTS += raptor_issue135_test$(EXEEXT)
+endif
 endif
 
 if RAPTOR_PARSER_GUESS
@@ -36,7 +38,10 @@ endif
 
 if RAPTOR_PARSER_TRIG
 if RAPTOR_PARSER_TURTLE
+TESTS += raptor_issue88_test$(EXEEXT)
+TESTS += raptor_issue89_test$(EXEEXT)
 TESTS += raptor_issue122_test$(EXEEXT)
+TESTS += raptor_turtle_streaming_test$(EXEEXT)
 endif
 endif
 

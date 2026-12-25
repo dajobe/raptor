@@ -4,6 +4,8 @@
 # This file is in the public domain.
 #
 
+IF(RAPTOR_PARSER_NTRIPLES)
+
 ADD_TEST(NAME rdfdiff.cycle COMMAND rdfdiff -f ntriples -t ntriples
 	${CMAKE_CURRENT_SOURCE_DIR}/cycle.nt
 	${CMAKE_CURRENT_SOURCE_DIR}/cycle-renamed.nt)
@@ -120,6 +122,10 @@ SET_TESTS_PROPERTIES(
 	rdfdiff.prism-bipartite rdfdiff.backtrack rdfdiff.backtrack-rev
 	PROPERTIES TIMEOUT 10)
 
+ENDIF(RAPTOR_PARSER_NTRIPLES)
+
+IF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
+
 RAPPER_TEST(ntriples.test
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/test.nt http://librdf.org/raptor/tests/test.nt"
 	test.res
@@ -160,6 +166,10 @@ RAPPER_EXPECT_FAIL_TEST(ntriples.bad-11
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-11.nt http://librdf.org/raptor/tests/bad-11.nt"
 )
 
+ENDIF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
+
+IF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)
+
 RAPPER_TEST(ntriples.testnq-1
 	"${RAPPER} -q -i nquads -o nquads file:${CMAKE_CURRENT_SOURCE_DIR}/testnq-1.nq http://librdf.org/raptor/tests/testnq-1.nq"
 	testnq-1.res
@@ -177,6 +187,10 @@ RAPPER_TEST(ntriples.bug-481
 	bug-481.res
 	${CMAKE_CURRENT_SOURCE_DIR}/bug-481.out
 )
+
+ENDIF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)
+
+IF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
 
 RAPPER_TEST(ntriples.issue-77
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/issue77.nt http://librdf.org/raptor/tests/issue77.nt"
@@ -202,10 +216,16 @@ RAPPER_TEST(ntriples.issue-137
 	${CMAKE_CURRENT_SOURCE_DIR}/issue137.out
 )
 
+ENDIF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
+
+IF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)
+
 RAPPER_TEST(ntriples.issue-133-quads
 	"${RAPPER} -q -i nquads -o nquads file:${CMAKE_CURRENT_SOURCE_DIR}/issue133-quads.nq http://librdf.org/raptor/tests/issue133-quads.nq"
 	issue133-quads.res
 	${CMAKE_CURRENT_SOURCE_DIR}/issue133-quads.out
 )
+
+ENDIF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)
 
 # end raptor/tests/ntriples/CMakeLists.txt

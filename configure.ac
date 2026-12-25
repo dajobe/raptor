@@ -906,7 +906,7 @@ turtle_parser=no
 trig_parser=no
 rss_parser=no
 grddl_parser=no
-guess_parser=yes
+guess_parser=no
 rdfa_parser=no
 json_parser=no
 nquads_parser=no
@@ -1124,7 +1124,23 @@ AM_CONDITIONAL(RAPTOR_FAULTS_TEST,
   test "x$raptor_cv_ld_wrap" = xyes && test "x$need_libxml" = x1 &&
   test "x$with_memory_signing" != xyes && test "x$raptor_lto" = xno)
 
-AM_CONDITIONAL(RAPTOR_RSS_COMMON, test $rss_1_0_serializer = yes -o $rss_parser = yes)
+dnl The RSS 1.0 and Atom serializers share a source file and write items with
+dnl the abbreviated RDF/XML serializer, whether or not that is registered.
+need_rss_serializer=no
+if test $rss_1_0_serializer = yes || test $atom_serializer = yes; then
+  need_rss_serializer=yes
+fi
+need_rdfxmla=no
+if test $rdfxml_abbrev_serializer = yes || test $need_rss_serializer = yes; then
+  need_rdfxmla=yes
+fi
+AM_CONDITIONAL(RAPTOR_SERIALIZER_RSS_COMMON, test $need_rss_serializer = yes)
+AM_CONDITIONAL(RAPTOR_RDFXMLA_COMMON, test $need_rdfxmla = yes)
+AM_CONDITIONAL(RAPTOR_ABBREV,
+  test $need_rdfxmla = yes || test $turtle_serializer = yes ||
+  test $mkr_serializer = yes)
+AM_CONDITIONAL(RAPTOR_RSS_COMMON,
+  test $need_rss_serializer = yes || test $rss_parser = yes)
 
 dnl Enable NFC code only if enabled and used (rdfxml)
 m4_define([RAPTOR_ICU_LINK_TEST_PROGRAM], [AC_LANG_PROGRAM([[

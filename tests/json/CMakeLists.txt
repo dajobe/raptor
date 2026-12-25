@@ -4,7 +4,7 @@
 # This file is in the public domain.
 #
 
-IF(RAPTOR_PARSER_JSON)
+IF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)
 
 	RAPPER_TEST(json.example1
 		"${RAPPER} -q -i json -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/example1.json http://example.librdf.org/example1.json"
@@ -64,6 +64,6 @@ IF(RAPTOR_PARSER_JSON)
 		WILL_FAIL TRUE
 	)
 
-ENDIF(RAPTOR_PARSER_JSON)
+ENDIF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)
 
 # end raptor/tests/json/CMakeLists.txt

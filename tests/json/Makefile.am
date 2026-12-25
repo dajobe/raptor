@@ -47,9 +47,9 @@ build-rapper:
 	@(cd $(top_builddir)/utils ; $(MAKE) rapper$(EXEEXT))
 
 if RAPTOR_PARSER_JSON
+if RAPTOR_SERIALIZER_NTRIPLES
 check-local: build-rapper check-json check-bad-json
-else
-check-local:
+endif
 endif
 
 if MAINTAINER_MODE
@@ -59,7 +59,7 @@ endif
 check-json: build-rapper $(check_json_deps)
 	@set +e; result=0; \
 	$(RECHO) "Testing legal JSON"; \
-	printf 'IF(RAPTOR_PARSER_JSON)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
 	base="$@" ; \
 	for test in $(TEST_FILES); do \
 	  name=`basename $$test .json` ; \
@@ -86,7 +86,7 @@ check-json: build-rapper $(check_json_deps)
 		$$base.res \
 		"\$${CMAKE_CURRENT_SOURCE_DIR}/$$name.nt" >>CMakeTests.txt; \
 	done; \
-	printf 'ENDIF(RAPTOR_PARSER_JSON)\n\n' >>CMakeTests.txt; \
+	printf 'ENDIF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
 	rm -f $$base.res $$base.err; \
 	set -e; exit $$result
 
@@ -97,7 +97,7 @@ endif
 check-bad-json: build-rapper $(check_bad_json_deps)
 	@set +e; result=0; \
 	$(RECHO) "Testing that bad JSON fails"; \
-	printf 'IF(RAPTOR_PARSER_JSON)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
 	base="$@" ; \
 	for test in $(JSON_BAD_TEST_FILES); do \
 	  name=`basename $$test .json` ; \
@@ -125,7 +125,7 @@ check-bad-json: build-rapper $(check_bad_json_deps)
 	(printf '\n\tSET_TESTS_PROPERTIES(\n'; \
 	 cat CMakeTmp.txt; \
 	 printf '\t\tPROPERTIES\n\t\tWILL_FAIL TRUE\n\t)\n\n'; \
-	 printf 'ENDIF(RAPTOR_PARSER_JSON)\n\n') >>CMakeTests.txt; \
+	 printf 'ENDIF(RAPTOR_PARSER_JSON AND RAPTOR_SERIALIZER_NTRIPLES)\n\n') >>CMakeTests.txt; \
 	rm -f CMakeTmp.txt; \
 	rm -f $$base.res $$base.err; \
 	set -e; exit $$result

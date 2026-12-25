@@ -4,7 +4,8 @@
 # This file is in the public domain.
 #
 
-IF(RAPTOR_PARSER_RDFA)
+IF(RAPTOR_PARSER_RDFA AND RAPTOR_PARSER_NTRIPLES AND
+   RAPTOR_SERIALIZER_NTRIPLES)
 
 	RAPPER_RDFDIFF_TEST(rdfa.0001
 		"${RAPPER} -f noNet -q -i rdfa10 -I http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/0001.xml -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/0001.xml"
@@ -747,6 +748,6 @@ IF(RAPTOR_PARSER_RDFA)
 		"${RDFDIFF} -f ntriples -u http://rdfa.info/test-suite/test-cases/xhtml1/rdfa1.0/html-literal.xml -t ntriples ${CMAKE_CURRENT_SOURCE_DIR}/html-literal.out html-literal-res.nt"
 	)
 
-ENDIF(RAPTOR_PARSER_RDFA)
+ENDIF()
 
 # end raptor/tests/rdfa/CMakeLists.txt

@@ -116,9 +116,11 @@ build-rdfdiff:
 	@(cd $(top_builddir)/utils ; $(MAKE) rdfdiff$(EXEEXT))
 
 if RAPTOR_PARSER_RDFA
+if RAPTOR_PARSER_NTRIPLES
+if RAPTOR_SERIALIZER_NTRIPLES
 check-local: check-rdfa
-else
-check-local:
+endif
+endif
 endif
 
 if MAINTAINER_MODE
@@ -128,7 +130,7 @@ endif
 check-rdfa: build-rdfdiff build-rapper $(check_rdfa_deps)
 	@set +e; result=0; failures=; failure_count=0; \
 	$(RECHO) "Testing RDFa 1.0"; \
-	printf 'IF(RAPTOR_PARSER_RDFA)\n\n' >>CMakeTests.txt; \
+	printf 'IF(RAPTOR_PARSER_RDFA AND RAPTOR_PARSER_NTRIPLES AND\n   RAPTOR_SERIALIZER_NTRIPLES)\n\n' >>CMakeTests.txt; \
 	base="$@"; \
 	for test in $(TEST_FILES); do \
 	  name=`basename $$test .xml` ; \
@@ -159,7 +161,7 @@ check-rdfa: build-rdfdiff build-rapper $(check_rdfa_deps)
 		"\$${RDFDIFF} -f ntriples -u $$baseuri -t ntriples \$${CMAKE_CURRENT_SOURCE_DIR}/$$name.out $$base-res.nt" \
 		>>CMakeTests.txt; \
 	done; \
-	printf 'ENDIF(RAPTOR_PARSER_RDFA)\n\n' >>CMakeTests.txt; \
+	printf 'ENDIF()\n\n' >>CMakeTests.txt; \
 	if test "X$$failures" != X; then \
 	  if test "$$failures" = $(EXPECTED_FAILURES); then \
 	    echo "Ignoring expected failures"; \

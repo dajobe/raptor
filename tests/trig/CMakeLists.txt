@@ -4,6 +4,8 @@
 # This file is in the public domain.
 #
 
+IF(RAPTOR_PARSER_TRIG AND RAPTOR_SERIALIZER_NQUADS)
+
 RAPPER_TEST(trig.example1
 	"${RAPPER} -q -i trig -o nquads ${CMAKE_CURRENT_SOURCE_DIR}/example1.trig http://example.librdf.org/example1.trig"
 	example1.res
@@ -39,5 +41,7 @@ RAPPER_TEST(trig.empty-graph-iri
 	empty-graph-iri.res
 	${CMAKE_CURRENT_SOURCE_DIR}/empty-graph-iri.out
 )
+
+ENDIF(RAPTOR_PARSER_TRIG AND RAPTOR_SERIALIZER_NQUADS)
 
 # end raptor/tests/trig/CMakeLists.txt

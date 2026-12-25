@@ -58,8 +58,12 @@ build-rapper:
 	@(cd $(top_builddir)/utils ; $(MAKE) rapper$(EXEEXT))
 
 
+if RAPTOR_PARSER_TURTLE
+if RAPTOR_SERIALIZER_MKR
 check-local: \
 check-mkr-serialize-syntax
+endif
+endif
 
 
 if MAINTAINER_MODE

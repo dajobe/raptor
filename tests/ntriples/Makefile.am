@@ -93,8 +93,20 @@ build-rapper:
 build-rdfdiff:
 	@(cd $(top_builddir)/utils && $(MAKE) rdfdiff$(EXEEXT))
 
-check-local: build-rapper \
-check-nt check-bad-nt check-nq check-rdfdiff-cycles check-rdfdiff-regressions
+NT_TESTS =
+if RAPTOR_PARSER_NTRIPLES
+NT_TESTS += check-rdfdiff-cycles check-rdfdiff-regressions
+if RAPTOR_SERIALIZER_NTRIPLES
+NT_TESTS += check-nt check-bad-nt
+endif
+endif
+if RAPTOR_PARSER_NQUADS
+if RAPTOR_SERIALIZER_NQUADS
+NT_TESTS += check-nq
+endif
+endif
+
+check-local: build-rapper $(NT_TESTS)
 
 check-rdfdiff-cycles: build-rdfdiff
 	$(RDFDIFF) -f ntriples -t ntriples \

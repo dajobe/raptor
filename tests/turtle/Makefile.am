@@ -100,9 +100,21 @@ build-rapper:
 build-rdfdiff:
 	@(cd $(top_builddir)/utils ; $(MAKE) rdfdiff$(EXEEXT))
 
-check-local: check-rdf check-bad-rdf check-turtle-serialize \
-check-turtle-serialize-syntax check-turtle-parse-ntriples \
-check-turtle-serialize-rdf check-turtle-line-length
+TURTLE_TESTS =
+if RAPTOR_PARSER_TURTLE
+if RAPTOR_SERIALIZER_NTRIPLES
+TURTLE_TESTS += check-rdf check-bad-rdf check-turtle-parse-ntriples
+endif
+if RAPTOR_SERIALIZER_TURTLE
+TURTLE_TESTS += check-turtle-serialize check-turtle-serialize-syntax \
+check-turtle-line-length
+if RAPTOR_PARSER_RDFXML
+TURTLE_TESTS += check-turtle-serialize-rdf
+endif
+endif
+endif
+
+check-local: $(TURTLE_TESTS)
 
 if MAINTAINER_MODE
 check_rdf_deps = $(TEST_FILES)

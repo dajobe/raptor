@@ -139,7 +139,11 @@ build-rapper:
 build-rdfdiff:
 	@(cd $(top_builddir)/utils ; $(MAKE) rdfdiff$(EXEEXT))
 
+if RAPTOR_PARSER_NQUADS
+if RAPTOR_SERIALIZER_NQUADS
 check-local: check-good-nquads check-bad-nquads
+endif
+endif
 
 if MAINTAINER_MODE
 check_good_ntriples_deps = $(TEST_GOOD_FILES)

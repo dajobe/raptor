@@ -92,7 +92,8 @@ test_open(raptor_world* unused)
   parsers = raptor_world_get_parsers_count(world);
   serializers = raptor_world_get_serializers_count(world);
   raptor_free_world(world);
-  if(parsers <= 0 || serializers <= 0)
+  /* A build can leave out every parser or serializer */
+  if(parsers < 0 || serializers < 0)
     return 1;
 
   for(index = 1; index <= 500; index++) {
