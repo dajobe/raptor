@@ -1301,6 +1301,12 @@ raptor_turtle_serialize_declare_namespace_from_namespace(raptor_serializer* seri
   raptor_turtle_context* context = (raptor_turtle_context*)serializer->context;
   int i;
 
+  /* A namespace with no URI, such as from xmlns="", cannot shorten any
+   * URI.  Storing it would also block a later default namespace.  Ignoring
+   * it is no failure, even after the header is written. */
+  if(!nspace->uri)
+    return 0;
+
   if(context->written_header)
     return 1;
 
