@@ -691,14 +691,19 @@ raptor_parser_parse_file(raptor_parser* rdf_parser, raptor_uri *uri,
 static int
 raptor_parser_parse_uri_start(raptor_www* www, raptor_parse_bytes_context* rpbc)
 {
+  raptor_parser* rdf_parser = rpbc->rdf_parser;
   raptor_uri* base_uri = rpbc->base_uri;
+  int status;
 
   if(!base_uri) {
     rpbc->final_uri = raptor_www_get_final_uri(www);
     base_uri = rpbc->final_uri ? rpbc->final_uri : www->uri;
   }
   rpbc->started = 1;
-  return raptor_parser_parse_start(rpbc->rdf_parser, base_uri);
+  status = raptor_parser_parse_start(rdf_parser, base_uri);
+  if(!status && rdf_parser->factory->content_type_handler)
+    rdf_parser->factory->content_type_handler(rdf_parser, www->type);
+  return status;
 }
 
 
@@ -717,19 +722,6 @@ raptor_parser_parse_uri_write_bytes(raptor_www* www,
 
   if(raptor_parser_parse_chunk(rpbc->rdf_parser, (unsigned char*)ptr, len, 0))
     raptor_www_abort(www, "Parsing failed");
-}
-
-
-static void
-raptor_parser_parse_uri_content_type_handler(raptor_www* www, void* userdata, 
-                                             const char* content_type)
-{
-  raptor_parser* rdf_parser = (raptor_parser*)userdata;
-
-  (void)www;
-
-  if(rdf_parser->factory->content_type_handler)
-    rdf_parser->factory->content_type_handler(rdf_parser, content_type);
 }
 
 
@@ -847,10 +839,6 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
                                      raptor_parser_parse_uri_write_bytes, 
                                      &rpbc);
 
-  raptor_www_set_content_type_handler(rdf_parser->www,
-                                      raptor_parser_parse_uri_content_type_handler,
-                                      rdf_parser);
-
   raptor_www_set_http_cache_control(rdf_parser->www, 
                                     RAPTOR_OPTIONS_GET_STRING(rdf_parser, 
                                                               RAPTOR_OPTION_WWW_HTTP_CACHE_CONTROL));
@@ -887,9 +875,6 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
     raptor_free_uri(rpbc.final_uri);
 
   if(ret) {
-    /* A failed fetch may have delivered headers but no body. */
-    if(rdf_parser->factory->content_type_handler)
-      rdf_parser->factory->content_type_handler(rdf_parser, NULL);
     raptor_free_www(rdf_parser->www);
     rdf_parser->www = NULL;
     return 1;

@@ -60,7 +60,7 @@ raptor_www_curl_receive(raptor_www* www, const char* effective_uri,
 {
   size_t bytes = size * nmemb;
 
-  if(www->failed)
+  if(www->failed || (ptr && !bytes))
     return 0;
 
   /* Content-Location identifies a representation (RFC 9110 section 8.7).
@@ -71,7 +71,16 @@ raptor_www_curl_receive(raptor_www* www, const char* effective_uri,
     if(www->final_uri && www->final_uri_handler)
       www->final_uri_handler(www, www->final_uri_userdata, www->final_uri);
   }
-  if(!ptr || www->failed) /* The final URI handler may have aborted the fetch. */
+  /* libcurl skips the bodies of redirects it follows. At the first body
+   * bytes (or successful completion of an empty response), the collected
+   * header belongs to the response being delivered.
+   */
+  if(!www->failed && !www->curl_content_type_reported) {
+    www->curl_content_type_reported = 1;
+    if(www->type && www->content_type)
+      www->content_type(www, www->content_type_userdata, www->type);
+  }
+  if(!ptr || www->failed) /* Either handler may have aborted the fetch. */
     return 0;
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
@@ -116,6 +125,25 @@ raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
   if(www->failed)
     return 0;
 
+  if(bytes >= 5 && !memcmp(ptr, "HTTP/", 5)) {
+    /* A redirect, interim response or proxy can have its own headers. */
+    if(www->type && www->free_type)
+      RAPTOR_FREE(char*, www->type);
+    www->type = NULL;
+    www->free_type = 1;
+    www->curl_headers_complete = 0;
+    return bytes;
+  }
+
+  /* Trailers do not supply a Content-Type, even for an empty body. */
+  if(www->curl_headers_complete)
+    return bytes;
+  if((bytes == 2 && !memcmp(ptr, "\r\n", 2)) ||
+     (bytes == 1 && !memcmp(ptr, "\n", 1))) {
+    www->curl_headers_complete = 1;
+    return bytes;
+  }
+
   if(bytes < field_len ||
      raptor_strncasecmp((const char*)ptr, content_type_field, field_len))
     return bytes;
@@ -146,9 +174,6 @@ raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
   RAPTOR_DEBUG3("Got content type header '%s' (%zu bytes)\n",
                 type_buffer, raw_len);
 #endif
-  if(www->content_type)
-    www->content_type(www, www->content_type_userdata, www->type);
-
   return bytes;
 }
 
@@ -223,7 +248,10 @@ raptor_www_curl_fetch(raptor_www *www)
 {
   CURLcode res = CURLE_OK;
   struct curl_slist *slist = NULL;
-    
+
+  www->curl_headers_complete = 0;
+  www->curl_content_type_reported = 0;
+
   if(www->proxy) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_PROXY, www->proxy);
     if(res != CURLE_OK) {

@@ -246,9 +246,9 @@ raptor_www_set_write_bytes_handler(raptor_www* www,
  * 
  * Set the handler to receive the HTTP Content-Type header value.
  *
- * This is called if or when the value is discovered during retrieval
- * by the raptor_www implementation.  Not all implementations provide
- * access to this.
+ * For HTTP retrieval with libcurl, the handler is called once if the
+ * final response has a Content-Type header. It runs before any body
+ * bytes are delivered, or at transfer completion for an empty body.
  **/
 void
 raptor_www_set_content_type_handler(raptor_www* www, 

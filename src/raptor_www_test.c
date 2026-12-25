@@ -269,6 +269,8 @@ test_issue162_content_type_whitespace(raptor_world* world)
     raptor_www_set_content_type_handler(www, check_issue162_content_type,
                                        &reported_type);
     if(raptor_www_curl_header_callback(header, 1, len, www) != len ||
+       reported_type ||
+       raptor_www_curl_receive(www, NULL, NULL, 0, 0) ||
        reported_type != www->type ||
        (cases[i].expected ?
         !reported_type || strcmp(reported_type, cases[i].expected) :

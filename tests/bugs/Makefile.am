@@ -17,6 +17,9 @@ endif
 
 if RAPTOR_PARSER_GUESS
 if RAPTOR_PARSER_NTRIPLES
+if RAPTOR_WWW_LIBCURL
+TESTS += raptor_issue163_test$(EXEEXT)
+endif
 TESTS += raptor_issue164_test$(EXEEXT)
 TESTS += raptor_issue168_test$(EXEEXT)
 if RAPTOR_PARSER_RDFXML
@@ -123,6 +126,8 @@ raptor_issue159_test_SOURCES=issue159.c
 raptor_issue159_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue160_test_SOURCES=issue160.c
 raptor_issue160_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue163_test_SOURCES=issue163.c
+raptor_issue163_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue164_test_SOURCES=issue164.c
 raptor_issue164_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue165_test_SOURCES=issue165.c
