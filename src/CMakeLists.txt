@@ -469,6 +469,30 @@ ENDIF(RAPTOR_PARSER_RDFXML)
 
 # Generate pkg-config metadata file
 #
+# Libs.private has the enabled dependencies in link order.  A list from a
+# find module can name both a debug and a release library, or a target.
+SET(raptor_pc_libs ${raptor_libxslt_libs} ${raptor_libxml_libs}
+	${raptor_yajl_libs} ${raptor_www_libs})
+STRING(REGEX REPLACE "(^|;)debug;[^;]*" "" raptor_pc_libs "${raptor_pc_libs}")
+LIST(REMOVE_ITEM raptor_pc_libs optimized general)
+SET(raptor_pc_dirs)
+SET(raptor_pc_flags)
+FOREACH(raptor_pc_lib IN LISTS raptor_pc_libs)
+	IF(TARGET ${raptor_pc_lib})
+		GET_TARGET_PROPERTY(raptor_pc_lib ${raptor_pc_lib} LOCATION)
+	ENDIF()
+	IF(raptor_pc_lib)
+		_raptor_pc_append_lib(raptor_pc_dirs raptor_pc_flags "${raptor_pc_lib}")
+	ELSE()
+		MESSAGE(WARNING "raptor2.pc omits a dependency with no library file")
+	ENDIF()
+ENDFOREACH()
+# A -L for a default directory could hide a library of a later directory.
+FOREACH(raptor_pc_dir IN LISTS CMAKE_C_IMPLICIT_LINK_DIRECTORIES)
+	LIST(REMOVE_ITEM raptor_pc_dirs "-L${raptor_pc_dir}")
+ENDFOREACH()
+STRING(JOIN " " raptor_pc_libs ${raptor_pc_dirs} ${raptor_pc_flags})
+
 SET(raptor_pc_requires_private_line "")
 IF(RAPTOR_ICU_PC_REQUIRES_PRIVATE)
 	SET(raptor_pc_requires_private_line "Requires.private: ${RAPTOR_ICU_PC_REQUIRES_PRIVATE}\n")
@@ -483,7 +507,7 @@ Name: Raptor RDF Parsing Library
 Description: RDF Parser Toolkit Library
 Version: ${VERSION}
 Libs: -L\${libdir} -lraptor2
-Libs.private: ${raptor_libxslt_libs} ${raptor_libxml_libs}${raptor_icu_pc_libs}
+Libs.private: ${raptor_pc_libs}${raptor_icu_pc_libs}
 Cflags: -I\${includedir}
 ${raptor_pc_requires_private_line}")
 
