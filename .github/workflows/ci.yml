@@ -136,6 +136,28 @@ jobs:
       - name: Test sequentially
         run: ctest --test-dir build --output-on-failure
 
+      # Source files are shared between formats, so check that turning off
+      # the format a file is named after does not break the others (issue 154).
+      - name: Build and test with some serializers off
+        run: |
+          cmake -S . -B build-serializers \
+            -DRAPTOR_SERIALIZER_RDFXML_ABBREV=OFF \
+            -DRAPTOR_SERIALIZER_RSS_1_0=OFF \
+            -DRAPTOR_SERIALIZER_NTRIPLES=OFF \
+            -DRAPTOR_SERIALIZER_NQUADS=OFF
+          cmake --build build-serializers --parallel
+          ctest --test-dir build-serializers --output-on-failure --parallel 4
+
+      - name: Build and test with some parsers off
+        run: |
+          cmake -S . -B build-parsers \
+            -DRAPTOR_PARSER_TURTLE=OFF \
+            -DRAPTOR_PARSER_TRIG=OFF \
+            -DRAPTOR_PARSER_NTRIPLES=OFF \
+            -DRAPTOR_PARSER_NQUADS=OFF
+          cmake --build build-parsers --parallel
+          ctest --test-dir build-parsers --output-on-failure --parallel 4
+
   gtk-doc:
     name: Documentation (gtk-doc)
     runs-on: ubuntu-latest
