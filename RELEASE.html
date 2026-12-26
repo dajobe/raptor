@@ -328,6 +328,24 @@ graph.  After an allocation failure or an abort, call
 <code>raptor_parser_parse_start()</code> before reusing the parser
 (<a href="https://github.com/dajobe/raptor/issues/173">#173</a>).</p>
 
+<p>The RDFa parser stops when it cannot allocate a context, a list
+or a statement.  Previously it could crash or silently lose statements.
+This also applies to RDF/XML embedded in SVG metadata
+(<a href="https://github.com/dajobe/raptor/issues/174">#174</a>).</p>
+
+<p>The GRDDL parser now reports allocation failures while fetching
+linked documents, processing profiles and namespaces, and parsing
+transformation results.  Missing or malformed optional documents
+can still be skipped
+(<a href="https://github.com/dajobe/raptor/issues/175">#175</a>).</p>
+
+<p><code>raptor_www_fetch_to_string()</code> now fails if it cannot
+store the entire response.  HTTP retrieval also fails if Raptor
+cannot store a request header, the response content type or the
+final URI.  A failed filename allocation no longer causes a
+misleading <q>Not a file: URI</q> error
+(<a href="https://github.com/dajobe/raptor/issues/177">#177</a>).</p>
+
 <p>The <code>rdfxml</code> serializer skips a statement with invalid
 UTF-8 or a predicate URI that cannot be split into an XML QName.
 It logs an error and writes an XML comment in place of the statement.
