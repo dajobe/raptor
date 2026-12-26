@@ -22,13 +22,14 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macos-latest
+          # Paused while macOS runners have long queues.
+          # - macos-latest
         compiler:
           - gcc
           - clang
-        exclude:
-          - os: macos-latest
-            compiler: gcc
+        # exclude:
+        #   - os: macos-latest
+        #     compiler: gcc
 
     env:
       CC: ${{ matrix.compiler }}
@@ -91,7 +92,8 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macos-latest
+          # Paused while macOS runners have long queues.
+          # - macos-latest
 
     steps:
       - name: Checkout repository
