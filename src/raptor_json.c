@@ -33,6 +33,9 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdarg.h>
+#ifdef HAVE_LIMITS_H
+#include <limits.h>
+#endif
 #ifdef HAVE_ERRNO_H
 #include <errno.h>
 #endif
@@ -93,6 +96,11 @@ struct raptor_json_parser_context_s {
 #endif
   yajl_handle handle;
 
+  /* Non-0 after a callback stopped YAJL.  YAJL reports that as an error
+   * in the content from then on, but the callback has already reported
+   * the reason if there is anything to report. */
+  int stopped;
+
   /* Parser state */
   raptor_json_parse_state state;
   raptor_json_term        term;
@@ -129,9 +137,12 @@ raptor_json_reset_term(raptor_json_parser_context *context)
 }
 
 static unsigned char*
-raptor_json_cstring_from_counted_string(const unsigned char* str, RAPTOR_YAJL_LEN_TYPE len)
+raptor_json_cstring_from_counted_string(const unsigned char* str, size_t len)
 {
-  unsigned char *cstr = RAPTOR_MALLOC(unsigned char*, len + 1);
+  unsigned char *cstr;
+  if(RAPTOR_SIZE_T_ADD_OVERFLOWS(len, 1))
+    return NULL;
+  cstr = RAPTOR_MALLOC(unsigned char*, len + 1);
   if(!cstr)
     return NULL;
 
@@ -140,6 +151,43 @@ raptor_json_cstring_from_counted_string(const unsigned char* str, RAPTOR_YAJL_LE
 
   return cstr;
 }
+
+/*
+ * raptor_json_new_uri:
+ * @rdf_parser: parser
+ * @str: URI string, which does not have to be NUL terminated
+ * @len: length of @str
+ *
+ * INTERNAL - Make a URI from a string in the content.
+ *
+ * A string that cannot be a URI is reported as an error.  An allocation
+ * that failed is not an error in the content, so it only fails the parse.
+ *
+ * Return value: new URI or NULL on failure
+ */
+static raptor_uri*
+raptor_json_new_uri(raptor_parser *rdf_parser, const unsigned char* str,
+                    size_t len)
+{
+  raptor_uri *uri;
+
+  uri = raptor_new_uri_from_counted_string(rdf_parser->world, str, len);
+  if(uri)
+    return uri;
+
+  /* The strings that raptor_new_uri_from_counted_string() refuses */
+  if(!len || len > UINT_MAX || memchr(str, '\0', len)) {
+    unsigned char* cstr = len > UINT_MAX ? NULL :
+      raptor_json_cstring_from_counted_string(str, len);
+    raptor_parser_error(rdf_parser, "Could not create uri from '%s'",
+                        cstr ? (const char*)cstr : "?");
+    RAPTOR_FREE(char*, cstr);
+  } else
+    rdf_parser->failed = 1;
+
+  return NULL;
+}
+
 
 static raptor_term*
 raptor_json_new_term_from_counted_string(raptor_parser *rdf_parser, const unsigned char* str, size_t len)
@@ -151,18 +199,17 @@ raptor_json_new_term_from_counted_string(raptor_parser *rdf_parser, const unsign
     term = raptor_new_term_from_counted_blank(rdf_parser->world, node_id, len - 2);
 
   } else {
-    raptor_uri *uri = raptor_new_uri_from_counted_string(rdf_parser->world, str, len);
-    if(!uri) {
-      unsigned char* cstr = raptor_json_cstring_from_counted_string(str, RAPTOR_BAD_CAST(int, len));
-      raptor_parser_error(rdf_parser, "Could not create uri from '%s'",
-                          cstr ? (const char*)cstr : "?");
-      RAPTOR_FREE(char*, cstr);
+    raptor_uri *uri = raptor_json_new_uri(rdf_parser, str, len);
+    if(!uri)
       return NULL;
-    }
 
     term = raptor_new_term_from_uri(rdf_parser->world, uri);
     raptor_free_uri(uri);
   }
+
+  /* an allocation failed */
+  if(!term)
+    rdf_parser->failed = 1;
 
   return term;
 }
@@ -181,21 +228,40 @@ raptor_json_generate_term(raptor_parser *rdf_parser)
 
   switch(context->term_type) {
     case RAPTOR_TERM_TYPE_URI: {
-      raptor_uri *uri = raptor_new_uri(rdf_parser->world, context->term_value);
-      if(!uri) {
-        raptor_parser_error(rdf_parser, "Could not create uri from '%s'", context->term_value);
+      raptor_uri *uri = raptor_json_new_uri(rdf_parser, context->term_value,
+                                            strlen((const char*)context->term_value));
+      if(!uri)
         return NULL;
-      }
       term = raptor_new_term_from_uri(rdf_parser->world, uri);
       raptor_free_uri(uri);
       break;
     }
     case RAPTOR_TERM_TYPE_LITERAL: {
       raptor_uri *datatype_uri = NULL;
-      if(context->term_datatype) {
-        datatype_uri = raptor_new_uri(rdf_parser->world, context->term_datatype);
+      const unsigned char *lang = context->term_lang;
+
+      /* An empty language or datatype is the same as none */
+      if(lang && !*lang)
+        lang = NULL;
+      if(context->term_datatype && *context->term_datatype) {
+        datatype_uri = raptor_json_new_uri(rdf_parser, context->term_datatype,
+                                           strlen((const char*)context->term_datatype));
+        if(!datatype_uri)
+          return NULL;
       }
-      term = raptor_new_term_from_literal(rdf_parser->world, context->term_value, datatype_uri, context->term_lang);
+
+      /* The literals that raptor_new_term_from_literal() refuses */
+      if(lang && datatype_uri) {
+        raptor_parser_error(rdf_parser, "Literal has both a language and a datatype");
+        raptor_free_uri(datatype_uri);
+        return NULL;
+      }
+      if(lang && strlen((const char*)lang) > 255) {
+        raptor_parser_error(rdf_parser, "Literal language is too long");
+        return NULL;
+      }
+
+      term = raptor_new_term_from_literal(rdf_parser->world, context->term_value, datatype_uri, lang);
       if(datatype_uri)
         raptor_free_uri(datatype_uri);
       break;
@@ -210,8 +276,12 @@ raptor_json_generate_term(raptor_parser *rdf_parser)
     }
     case RAPTOR_TERM_TYPE_UNKNOWN:
       raptor_parser_error(rdf_parser, "No type for term defined");
-      break;
+      return NULL;
   }
+
+  /* an allocation failed */
+  if(!term)
+    rdf_parser->failed = 1;
 
   return term;
 }
@@ -291,7 +361,7 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
           RAPTOR_FREE(char*, context->term_value);
         context->term_value = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_value)
-          return 0;
+          rdf_parser->failed = 1;
       break;
       case RAPTOR_JSON_ATTRIB_LANG:
         /* a repeated key replaces the earlier value */
@@ -299,7 +369,7 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
           RAPTOR_FREE(char*, context->term_lang);
         context->term_lang = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_lang)
-          return 0;
+          rdf_parser->failed = 1;
       break;
       case RAPTOR_JSON_ATTRIB_TYPE:
         if(!strncmp((const char*)str, "uri", len)) {
@@ -322,7 +392,7 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
           RAPTOR_FREE(char*, context->term_datatype);
         context->term_datatype = raptor_json_cstring_from_counted_string(str, len);
         if(!context->term_datatype)
-          return 0;
+          rdf_parser->failed = 1;
       break;
       case RAPTOR_JSON_ATTRIB_UNKNOWN:
       default:
@@ -334,7 +404,8 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
     return 0;
   }
 
-  /* The log handler may have aborted the parse over an error above */
+  /* An allocation failed, or the log handler aborted the parse over an
+   * error above */
   return !rdf_parser->failed;
 }
 
@@ -647,6 +718,47 @@ raptor_json_parse_terminate(raptor_parser* rdf_parser)
 
 
 
+/*
+ * raptor_json_check_status:
+ * @rdf_parser: parser
+ * @status: what YAJL returned for a chunk or for the end of the content
+ * @s: the chunk, or NULL at the end of the content
+ * @len: length of @s
+ *
+ * INTERNAL - Report an error that YAJL found in the content.
+ *
+ * Nothing is reported when a callback stopped YAJL: that was for an error
+ * the callback reported, an abort or an allocation that failed.
+ *
+ * Return value: non-0 if the parse has an error or was stopped
+ */
+static int
+raptor_json_check_status(raptor_parser* rdf_parser, yajl_status status,
+                         const unsigned char *s, size_t len)
+{
+  raptor_json_parser_context *context = (raptor_json_parser_context*)rdf_parser->context;
+  unsigned char *str;
+
+  if(status == yajl_status_ok)
+    return 0;
+
+  if(status == yajl_status_client_canceled) {
+    context->stopped = 1;
+    return 1;
+  }
+
+  str = yajl_get_error(context->handle, s != NULL, s,
+                       RAPTOR_BAD_CAST(RAPTOR_YAJL_LEN_TYPE, len));
+  /* The content is wrong even with no memory to say where */
+  raptor_parser_error(rdf_parser, "YAJL error: %s",
+                      str ? (const char*)str : yajl_status_to_string(status));
+  if(str)
+    yajl_free_error(context->handle, str);
+
+  return 1;
+}
+
+
 static int
 raptor_json_parse_chunk(raptor_parser* rdf_parser,
                         const unsigned char *s, size_t len,
@@ -656,37 +768,26 @@ raptor_json_parse_chunk(raptor_parser* rdf_parser,
   yajl_status status;
   int result = 0;
 
-  /* aborted since the last chunk, or in it */
-  if(rdf_parser->failed)
+  /* A callback stopped the parse in an earlier chunk, or it was aborted
+   * since then */
+  if(rdf_parser->failed || context->stopped)
     return 1;
 
   if(len) {
     /* Parse the chunk passed to us */
-    status = yajl_parse(context->handle, s, RAPTOR_BAD_CAST(int, len));
+    status = yajl_parse(context->handle, s,
+                        RAPTOR_BAD_CAST(RAPTOR_YAJL_LEN_TYPE, len));
 
-    if(status != yajl_status_ok 
-#ifdef HAVE_YAJL2
-#else
-       && status != yajl_status_insufficient_data
+#ifndef HAVE_YAJL2
+    if(status == yajl_status_insufficient_data)
+      status = yajl_status_ok;
 #endif
-    )
-    {
-      unsigned char * str;
 
-      /* YAJL describes an abort as an error, but it is not one in the
-       * content */
-      if(rdf_parser->failed)
-        return 1;
+    result = raptor_json_check_status(rdf_parser, status, s, len);
 
-      str = yajl_get_error(context->handle, 1, s, RAPTOR_BAD_CAST(int, len));
-      raptor_parser_error(rdf_parser, "YAJL error: %s", (const char *) str);
-      result = 1;
-      yajl_free_error(context->handle, str);
-
-      /* The log handler may have aborted the parse over that error */
-      if(rdf_parser->failed)
-        return 1;
-    }
+    /* The log handler may have aborted the parse over an error */
+    if(rdf_parser->failed || context->stopped)
+      return 1;
   }
 
   if(is_end) {
@@ -697,18 +798,8 @@ raptor_json_parse_chunk(raptor_parser* rdf_parser,
 #endif
     status = yajl_complete_parse(context->handle);
 
-    if(status != yajl_status_ok)
-    {
-      unsigned char * str;
-
-      if(rdf_parser->failed)
-        return 1;
-
-      str = yajl_get_error(context->handle, 0, NULL, 0);
-      raptor_parser_error(rdf_parser, "YAJL error: %s", (const char *) str);
+    if(raptor_json_check_status(rdf_parser, status, NULL, 0))
       result = 1;
-      yajl_free_error(context->handle, str);
-    }
 
     raptor_json_reset_term(context);
     raptor_statement_clear(&context->statement);
@@ -739,7 +830,9 @@ raptor_json_parse_start(raptor_parser* rdf_parser)
   );
 
   if(!context->handle) {
-    raptor_parser_fatal_error(rdf_parser, "Failed to initialise YAJL parser");
+    /* An allocation failed.  Being marked as failed also keeps later
+     * chunks from using the handle. */
+    rdf_parser->failed = 1;
     return 1;
   }
 
@@ -750,6 +843,7 @@ raptor_json_parse_start(raptor_parser* rdf_parser)
 #else
 #endif
 
+  context->stopped = 0;
   context->state = RAPTOR_JSON_STATE_ROOT;
   raptor_json_reset_term(context);
   raptor_statement_clear(&context->statement);

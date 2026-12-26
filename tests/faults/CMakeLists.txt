@@ -80,6 +80,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			rss.c
 			rss_serializer.c
 			ntriples.c
+			json.c
 			turtle.c
 			turtle_lexer.c
 			turtle_serializer.c
@@ -99,6 +100,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			-Wl,--wrap=xmlCreatePushParserCtxt,--wrap=raptor_namespace_format_as_xml
 			-Wl,--wrap=xmlNewText,--wrap=xmlParseChunk
 			-Wl,--wrap=xmlParseCtxtExternalEntity
+			-Wl,--wrap=yajl_alloc,--wrap=yajl_get_error
 			-Wl,--wrap=raptor_init_parser_grddl_common
 			-Wl,--wrap=raptor_terminate_parser_grddl_common
 			-Wl,--wrap=xsltNewSecurityPrefs)

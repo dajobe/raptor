@@ -59,6 +59,7 @@ raptor_faults_test_SOURCES+=rdfxml.c
 raptor_faults_test_SOURCES+=rss.c
 raptor_faults_test_SOURCES+=rss_serializer.c
 raptor_faults_test_SOURCES+=ntriples.c
+raptor_faults_test_SOURCES+=json.c
 raptor_faults_test_SOURCES+=turtle.c
 raptor_faults_test_SOURCES+=turtle_lexer.c
 raptor_faults_test_SOURCES+=turtle_serializer.c
@@ -69,6 +70,7 @@ raptor_faults_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=xmlCreatePushParserCtxt,--wrap=raptor_namespace_format_as_xml \
 	-Wl,--wrap=xmlNewText,--wrap=xmlParseChunk \
 	-Wl,--wrap=xmlParseCtxtExternalEntity \
+	-Wl,--wrap=yajl_alloc,--wrap=yajl_get_error \
 	-Wl,--wrap=raptor_init_parser_grddl_common \
 	-Wl,--wrap=raptor_terminate_parser_grddl_common \
 	-Wl,--wrap=xsltNewSecurityPrefs

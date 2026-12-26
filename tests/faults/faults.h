@@ -179,6 +179,7 @@ extern const fault_test tests_rdfxml[];
 extern const fault_test tests_rss[];
 extern const fault_test tests_rss_serializer[];
 extern const fault_test tests_ntriples[];
+extern const fault_test tests_json[];
 extern const fault_test tests_turtle[];
 extern const fault_test tests_turtle_lexer[];
 extern const fault_test tests_turtle_serializer[];
