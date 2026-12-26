@@ -701,6 +701,11 @@ raptor_sax2_parse_chunk(raptor_sax2* sax2, const unsigned char *buffer,
   sax2->world->libxml_memory_errors = outer_memory_errors;
 #endif
 
+  /* An error in the document can have been reported as less than an
+   * error, or to no world */
+  if(rc && !sax2->aborted)
+    sax2->world->input_errors++;
+
   return rc;
 }
 

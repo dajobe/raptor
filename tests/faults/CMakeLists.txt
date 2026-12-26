@@ -86,6 +86,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			turtle_lexer.c
 			turtle_serializer.c
 			rdfa.c
+			grddl.c
 		)
 		# The build directory comes first, as it does for the library:
 		# the source directory can hold a raptor_config.h from an

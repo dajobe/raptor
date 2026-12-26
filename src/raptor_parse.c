@@ -553,9 +553,13 @@ int
 raptor_parser_parse_chunk(raptor_parser* rdf_parser,
                           const unsigned char *buffer, size_t len, int is_end) 
 {
-  if(rdf_parser->sb)
-    raptor_stringbuffer_append_counted_string(rdf_parser->sb, buffer, len, 1);
-    
+  if(rdf_parser->sb &&
+     raptor_stringbuffer_append_counted_string(rdf_parser->sb, buffer, len, 1)) {
+    /* The content being saved would have a gap */
+    rdf_parser->failed = 1;
+    return 1;
+  }
+
   return rdf_parser->factory->chunk(rdf_parser, buffer, len, is_end);
 }
 
@@ -1427,6 +1431,39 @@ raptor_world_guess_parser_name(raptor_world* world,
                                const unsigned char *buffer, size_t len,
                                const unsigned char *identifier)
 {
+  int failed = 0;
+
+  return raptor_world_guess_parser_name_checked(world, uri, mime_type,
+                                                buffer, len, identifier,
+                                                &failed);
+}
+
+
+/*
+ * raptor_world_guess_parser_name_checked:
+ * @world: world object
+ * @uri: URI identifying the syntax (or NULL)
+ * @mime_type: mime type identifying the content (or NULL)
+ * @buffer: buffer of content to guess (or NULL)
+ * @len: length of buffer
+ * @identifier: identifier of content (or NULL)
+ * @failed_p: address of a flag that is set when an allocation failed
+ *
+ * INTERNAL - Guess a parser name for content.
+ *
+ * As raptor_world_guess_parser_name(), and tells content that no parser
+ * recognises, where @failed_p is left alone, from a guess that could not
+ * be made.
+ *
+ * Return value: a parser name or NULL
+ */
+const char*
+raptor_world_guess_parser_name_checked(raptor_world* world,
+                                       raptor_uri *uri, const char *mime_type,
+                                       const unsigned char *buffer, size_t len,
+                                       const unsigned char *identifier,
+                                       int* failed_p)
+{
   unsigned int i;
   raptor_parser_factory *factory;
   unsigned char *suffix = NULL;
@@ -1440,9 +1477,11 @@ raptor_world_guess_parser_name(raptor_world* world,
   scores = RAPTOR_CALLOC(struct syntax_score*,
                          raptor_sequence_size(world->parsers),
                          sizeof(struct syntax_score));
-  if(!scores)
+  if(!scores) {
+    *failed_p = 1;
     return NULL;
-  
+  }
+
   if(identifier) {
     unsigned char *p = (unsigned char*)strrchr((const char*)identifier, '.');
     if(p) {
@@ -1452,6 +1491,7 @@ raptor_world_guess_parser_name(raptor_world* world,
       suffix = RAPTOR_MALLOC(unsigned char*, strlen((const char*)p) + 1);
       if(!suffix) {
         RAPTOR_FREE(syntax_scores, scores);
+        *failed_p = 1;
         return NULL;
       }
 

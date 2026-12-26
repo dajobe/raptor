@@ -48,6 +48,9 @@ struct raptor_guess_parser_context_s {
   /* content type got from URI request */
   char* content_type;
 
+  /* non-0 if there was no memory for that, so the guess would be wrong */
+  int content_type_failed;
+
   /* Selected on the first chunk of each document */
   raptor_parser* parser;
 };
@@ -109,6 +112,7 @@ raptor_guess_parse_content_type_handler(raptor_parser* rdf_parser,
     RAPTOR_FREE(char*, guess_parser->content_type);
     guess_parser->content_type = NULL;
   }
+  guess_parser->content_type_failed = 0;
 
   if(content_type) {
     const char *p;
@@ -121,6 +125,7 @@ raptor_guess_parse_content_type_handler(raptor_parser* rdf_parser,
     
     guess_parser->content_type = RAPTOR_MALLOC(char*, len + 1);
     if(!guess_parser->content_type) {
+      guess_parser->content_type_failed = 1;
       return;
     }
     memcpy(guess_parser->content_type, content_type, len);
@@ -142,7 +147,8 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
     const unsigned char *identifier = NULL;
     const char *name;
     char *content_type = guess_parser->content_type;
-    
+    int failed = guess_parser->content_type_failed;
+
     /* Aborted before there was a parser to abort */
     if(rdf_parser->failed)
       return 1;
@@ -153,10 +159,13 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
     /* Headers can arrive before parse_start(). Consume the type here so
      * a later document without a header cannot inherit it. */
     guess_parser->content_type = NULL;
-    name = raptor_world_guess_parser_name(rdf_parser->world,
-                                          NULL, content_type,
-                                          buffer, len, identifier);
-    if(!name)
+    guess_parser->content_type_failed = 0;
+    name = failed ? NULL :
+      raptor_world_guess_parser_name_checked(rdf_parser->world,
+                                             NULL, content_type,
+                                             buffer, len, identifier, &failed);
+    /* Nothing is wrong with the content when an allocation failed */
+    if(!name && !failed)
       raptor_parser_error(rdf_parser,
                           "Failed to guess parser from content type '%s'",
                           content_type ? content_type : "(none)");

@@ -80,11 +80,16 @@ raptor_log_error_varargs(raptor_world* world, raptor_log_level level,
   if(level == RAPTOR_LOG_LEVEL_NONE)
     return;
 
-  if(world && world->internal_ignore_errors)
+  if(world && world->internal_ignore_errors) {
+    if(level >= RAPTOR_LOG_LEVEL_ERROR)
+      world->input_errors++;
     return;
+  }
 
   length = raptor_vasprintf(&buffer, message, arguments);
   if(!buffer) {
+    if(world && level >= RAPTOR_LOG_LEVEL_ERROR)
+      world->input_errors++;
     if(locator) {
       raptor_locator_print(locator, stderr);
       fputc(' ', stderr);
@@ -130,6 +135,9 @@ raptor_log_error(raptor_world* world, raptor_log_level level,
     return;
 
   if(world) {
+    if(level >= RAPTOR_LOG_LEVEL_ERROR)
+      world->input_errors++;
+
     if(world->internal_ignore_errors)
       return;
 

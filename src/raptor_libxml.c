@@ -1006,8 +1006,10 @@ raptor_libxml_xmlStructuredError_handler_common(raptor_world *world,
     return;
 
   /* Counted for the callers of libxml: see the field */
-  if(world && err->code == XML_ERR_NO_MEMORY)
+  if(world && err->code == XML_ERR_NO_MEMORY) {
     world->libxml_memory_errors++;
+    world->memory_failures++;
+  }
 
   /* Do not warn about things with no location */
   if(err->level == XML_ERR_WARNING && !err->file)

@@ -178,10 +178,87 @@ struct raptor_grddl_parser_context_s {
   void *saved_xsltGenericErrorContext;
 
   xsltSecurityPrefsPtr saved_xsltSecurityPrefs;
+
+  /* non-0 when an allocation that this document needs has failed, here
+   * or in a parser run for it.  The parse then fails until it is started
+   * again, with nothing reported since nothing is wrong with the input. */
+  int memory_failed;
+
+  /* non-0 when that happened to the content type, which can be given
+   * before the parse is started */
+  int content_type_failed;
 };
 
 
 typedef struct raptor_grddl_parser_context_s raptor_grddl_parser_context;
+
+
+/* What the world had counted when some work was started */
+typedef struct
+{
+  unsigned int input_errors;
+  unsigned int memory_failures;
+} raptor_grddl_counts;
+
+
+static void
+raptor_grddl_get_counts(raptor_world* world, raptor_grddl_counts* counts)
+{
+  counts->input_errors = world->input_errors;
+  counts->memory_failures = world->memory_failures;
+}
+
+
+/*
+ * raptor_grddl_memory_failed:
+ * @rdf_parser: GRDDL parser
+ *
+ * INTERNAL - Record that an allocation this document needs has failed.
+ *
+ * It is also counted for the world, where a GRDDL parser that runs this
+ * one for a profile or a namespace finds it.
+ */
+static void
+raptor_grddl_memory_failed(raptor_parser* rdf_parser)
+{
+  raptor_grddl_parser_context* grddl_parser;
+
+  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+  grddl_parser->memory_failed = 1;
+  rdf_parser->world->memory_failures++;
+}
+
+
+/*
+ * raptor_grddl_check_memory:
+ * @rdf_parser: GRDDL parser
+ * @failed: non-0 if the work done failed
+ * @counts: what the world had counted before the work
+ *
+ * INTERNAL - Find if work given to another parser or to libxml failed for
+ * lack of memory.
+ *
+ * Documents, profiles and transformations that are missing or malformed
+ * can be passed over, and always have a diagnostic, even if it is hidden.
+ * Parsers return failure without one when an allocation failed.
+ *
+ * Return value: non-0 if an allocation failed
+ */
+static int
+raptor_grddl_check_memory(raptor_parser* rdf_parser, int failed,
+                          const raptor_grddl_counts* counts)
+{
+  raptor_world* world = rdf_parser->world;
+  raptor_grddl_parser_context* grddl_parser;
+
+  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+
+  if(world->memory_failures != counts->memory_failures ||
+     (failed && world->input_errors == counts->input_errors))
+    raptor_grddl_memory_failed(rdf_parser);
+
+  return grddl_parser->memory_failed;
+}
 
 
 static void
@@ -370,6 +447,8 @@ raptor_grddl_parse_init_common(raptor_parser* rdf_parser, const char *name)
   /* Sequence of grddl_xml_context* URIs of XSLT sheets to transform
    * the document */
   grddl_parser->doc_transform_uris = raptor_new_sequence(grddl_free_xml_context, NULL);
+  if(!grddl_parser->doc_transform_uris)
+    return 1;
 
   grddl_parser->grddl_processing = 1;
   grddl_parser->xinclude_processing = 1;
@@ -397,7 +476,8 @@ raptor_grddl_parse_init(raptor_parser* rdf_parser, const char *name)
 
   grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
 
-  raptor_grddl_parse_init_common(rdf_parser, name);
+  if(raptor_grddl_parse_init_common(rdf_parser, name))
+    return 1;
 
   /* Sequence of URIs from <head profile> */
   grddl_parser->profile_uris = raptor_new_sequence(grddl_free_xml_context, NULL);
@@ -410,7 +490,11 @@ raptor_grddl_parse_init(raptor_parser* rdf_parser, const char *name)
    */
   grddl_parser->visited_uris = raptor_new_sequence(raptor_grddl_free_uri_handler, raptor_grddl_print_uri_handler);
 
-  return 0;
+  /* What was made is freed by raptor_grddl_parse_terminate() */
+  return !grddl_parser->profile_uris ||
+         !grddl_parser->namespace_transformation_uri ||
+         !grddl_parser->profile_transformation_uri ||
+         !grddl_parser->visited_uris;
 }
 
 
@@ -509,6 +593,7 @@ raptor_grddl_parse_start(raptor_parser *rdf_parser)
  
   grddl_parser->content_type_check = 0;
   grddl_parser->process_this_as_rdfxml = 0;
+  grddl_parser->memory_failed = 0;
 
   return 0;
 }
@@ -591,8 +676,9 @@ static const char* const grddl_namespace_uris_ignore_list[] = {
 };
 
 
-/* add URI to XSLT transformation URI list */
-static void
+/* add URI to XSLT transformation URI list, which takes the context, and
+ * return non-0 on failure */
+static int
 raptor_grddl_add_transform_xml_context(raptor_grddl_parser_context* grddl_parser,
                                        grddl_xml_context* xml_context)
 {
@@ -614,7 +700,7 @@ raptor_grddl_add_transform_xml_context(raptor_grddl_parser_context* grddl_parser
       RAPTOR_DEBUG2("Already seen XSLT URI '%s'\n", raptor_uri_as_string(uri));
 #endif
       grddl_free_xml_context(xml_context);
-      return;
+      return 0;
     }
   }
 
@@ -622,7 +708,7 @@ raptor_grddl_add_transform_xml_context(raptor_grddl_parser_context* grddl_parser
                 (uri ? (const char*)raptor_uri_as_string(uri): "(NONE)"),
                 (xml_context->base_uri ? (const char*)raptor_uri_as_string(xml_context->base_uri) : "(NONE)"));
 
-  raptor_sequence_push(grddl_parser->doc_transform_uris, xml_context);
+  return raptor_sequence_push(grddl_parser->doc_transform_uris, xml_context);
 }
 
 
@@ -689,11 +775,13 @@ raptor_grddl_filter_triples(void *user_data, raptor_statement *statement)
       
       new_xml_context = raptor_new_xml_context(rdf_parser->world, uri,
                                                rdf_parser->base_uri);
-      if(!new_xml_context) {
+      if(!new_xml_context ||
+         raptor_grddl_add_transform_xml_context(grddl_parser,
+                                                new_xml_context)) {
+        /* Found by whoever ran the parser that called this handler */
+        raptor_grddl_memory_failed(rdf_parser);
         return;
       }
-
-      raptor_grddl_add_transform_xml_context(grddl_parser, new_xml_context);
     } else {
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
       RAPTOR_DEBUG4("Parser %p: Failed to match profile URI #%d '%s'\n",
@@ -707,6 +795,18 @@ raptor_grddl_filter_triples(void *user_data, raptor_statement *statement)
 }
 
 
+static void
+raptor_grddl_free_internal_parser(raptor_grddl_parser_context* grddl_parser)
+{
+  if(grddl_parser->internal_parser)
+    raptor_free_parser(grddl_parser->internal_parser);
+  grddl_parser->internal_parser = NULL;
+  grddl_parser->internal_parser_name = NULL;
+}
+
+
+/* Return non-0 on failure, which was for lack of memory if that is
+ * recorded in the parser */
 static int
 raptor_grddl_ensure_internal_parser(raptor_parser* rdf_parser,
                                     const char* parser_name, int filter)
@@ -721,23 +821,24 @@ raptor_grddl_ensure_internal_parser(raptor_parser* rdf_parser,
     /* construct a new parser if none in use or not what is required */
     if(grddl_parser->internal_parser) {
       unsigned int our_emit_flags = rdf_parser->emit_graph_marks;
+      unsigned int our_emitted = rdf_parser->emitted_default_graph;
 
       /* copy back bit flags from parser about to be destroyed */
       raptor_parser_copy_flags_state(rdf_parser,
                                      grddl_parser->internal_parser);
 
-      /* restore whatever graph makrs state we had here */
+      /* restore whatever graph marks state we had here, as the graph
+       * that this parser started is still to be ended */
       rdf_parser->emit_graph_marks = our_emit_flags ? 1 : 0;
+      rdf_parser->emitted_default_graph = our_emitted ? 1 : 0;
 
       RAPTOR_DEBUG3("Parser %p: Freeing internal %s parser.\n",
                     RAPTOR_VOIDP(rdf_parser),
                     grddl_parser->internal_parser_name);
       
-      raptor_free_parser(grddl_parser->internal_parser);
-      grddl_parser->internal_parser = NULL;
-      grddl_parser->internal_parser_name = NULL;
+      raptor_grddl_free_internal_parser(grddl_parser);
     }
-    
+
     RAPTOR_DEBUG3("Parser %p: Allocating new internal %s parser.\n",
                   RAPTOR_VOIDP(rdf_parser), parser_name);
     if(!strcmp(parser_name, "guess")) {
@@ -753,15 +854,23 @@ raptor_grddl_ensure_internal_parser(raptor_parser* rdf_parser,
       grddl_parser->internal_parser = raptor_new_parser(rdf_parser->world,
                                                         parser_name);
     if(!grddl_parser->internal_parser) {
-      raptor_parser_error(rdf_parser, "Failed to create %s parser",
-                          parser_name);
+      /* A build can be without a parser, though never without guess */
+      if(!strcmp(parser_name, "guess") ||
+         raptor_world_is_parser_name(rdf_parser->world, parser_name))
+        raptor_grddl_memory_failed(rdf_parser);
+      else
+        raptor_parser_error(rdf_parser, "Failed to create %s parser",
+                            parser_name);
       return 1;
     }
 
     /* initialise the new parser with the outer state */
     grddl_parser->internal_parser_name = parser_name;
-    if(raptor_parser_copy_user_state(grddl_parser->internal_parser, rdf_parser))
-       return 1;
+    if(raptor_parser_copy_user_state(grddl_parser->internal_parser, rdf_parser)) {
+      raptor_grddl_free_internal_parser(grddl_parser);
+      raptor_grddl_memory_failed(rdf_parser);
+      return 1;
+    }
 
     /* Disable graph marks in newly constructed internal parser */
     grddl_parser->internal_parser->emit_graph_marks = 0;
@@ -783,8 +892,20 @@ raptor_grddl_ensure_internal_parser(raptor_parser* rdf_parser,
 }
 
 
+/* Give an XSLT sheet a string that it owns, returning non-0 on failure */
+static int
+raptor_grddl_set_sheet_string(xmlChar** string_p, const char* value)
+{
+  if(*string_p)
+    xmlFree(*string_p);
+  *string_p = xmlStrdup((const xmlChar*)value);
+
+  return !*string_p;
+}
+
+
 /* Run a GRDDL transform using a pre-parsed XSLT stylesheet already
- * formed into a libxml document (with URI)
+ * formed into a libxml document (with URI), which is freed here
  */
 static int
 raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
@@ -807,6 +928,10 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
   raptor_uri* base_uri;
   char *quoted_base_uri = NULL;
   xsltTransformContextPtr userCtxt = NULL;
+  raptor_grddl_counts counts;
+  int guess_failed = 0;
+
+  raptor_grddl_get_counts(world, &counts);
 
   grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
 
@@ -825,14 +950,20 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
   if(xslt_doc)
     sheet = xsltParseStylesheetDoc(xslt_doc);
   if(!sheet) {
-    raptor_parser_error(rdf_parser, "Failed to parse stylesheet in '%s'",
-                        raptor_uri_as_string(xslt_uri));
+    /* It would have been freed with the sheet */
+    if(xslt_doc)
+      xmlFreeDoc(xslt_doc);
+    if(!raptor_grddl_check_memory(rdf_parser, 0, &counts))
+      raptor_parser_error(rdf_parser, "Failed to parse stylesheet in '%s'",
+                          raptor_uri_as_string(xslt_uri));
     ret = 1;
     goto cleanup_xslt;
   }
 
   /* This calls xsltGetDefaultSecurityPrefs() */
   userCtxt = xsltNewTransformContext(sheet, doc);
+  if(!userCtxt)
+    goto memory_failed;
 
   /* set per-transform security preferences */
   if(world->xslt_security_preferences)
@@ -854,10 +985,8 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
    *   http://www.w3.org/2001/sw/grddl-wg/td/RDFa2RDFXML.xsl
    */
   quoted_base_uri = RAPTOR_MALLOC(char*, base_uri_len + 3);
-  if(!quoted_base_uri) {
-    ret = 1;
-    goto cleanup_xslt;
-  }
+  if(!quoted_base_uri)
+    goto memory_failed;
 
   quoted_base_uri[0] = '\'';
   memcpy(quoted_base_uri + 1, (const char*)base_uri_string, base_uri_len);
@@ -875,22 +1004,21 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
   res = xsltApplyStylesheetUser(sheet, doc, params, NULL, NULL, userCtxt);
 
   if(!res) {
-    raptor_parser_error(rdf_parser, "Failed to apply stylesheet in '%s'",
-                        raptor_uri_as_string(xslt_uri));
+    if(!raptor_grddl_check_memory(rdf_parser, 0, &counts))
+      raptor_parser_error(rdf_parser, "Failed to apply stylesheet in '%s'",
+                          raptor_uri_as_string(xslt_uri));
     ret = 1;
     goto cleanup_xslt;
   }
 
-  if(res->type == XML_HTML_DOCUMENT_NODE) {
-    if(sheet->method != NULL)
-      xmlFree(sheet->method);
-    sheet->method = (xmlChar*)xmlMalloc(5);
-    memcpy(sheet->method, "html", 5);
-  }
+  if(res->type == XML_HTML_DOCUMENT_NODE &&
+     raptor_grddl_set_sheet_string(&sheet->method, "html"))
+    goto memory_failed;
 
   /* write the resulting XML to a string */
-  xsltSaveResultToString(&doc_txt, &doc_txt_len, res, sheet);
-  
+  if(xsltSaveResultToString(&doc_txt, &doc_txt_len, res, sheet) < 0)
+    goto memory_failed;
+
   if(!doc_txt || !doc_txt_len) {
     raptor_parser_warning(rdf_parser, "XSLT returned an empty document");
     goto cleanup_xslt;
@@ -903,33 +1031,34 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
 
   /* Set mime types for XSLT <xsl:output method> content */
   if(sheet->mediaType == NULL && sheet->method) {
-    if(!(strcmp((const char*)sheet->method, "text"))) {
-      sheet->mediaType = (xmlChar*)xmlMalloc(11);
-      memcpy(sheet->mediaType, "text/plain",11);
-    } else if(!(strcmp((const char*)sheet->method, "xml"))) {
-      sheet->mediaType = (xmlChar*)xmlMalloc(16);
-      memcpy(sheet->mediaType, "application/xml",16);
-    } else if(!(strcmp((const char*)sheet->method, "html"))) {
-      sheet->mediaType = (xmlChar*)xmlMalloc(10);
-      memcpy(sheet->mediaType, "text/html",10);
-    }
+    const char* media_type = NULL;
+
+    if(!(strcmp((const char*)sheet->method, "text")))
+      media_type = "text/plain";
+    else if(!(strcmp((const char*)sheet->method, "xml")))
+      media_type = "application/xml";
+    else if(!(strcmp((const char*)sheet->method, "html")))
+      media_type = "text/html";
+
+    if(media_type &&
+       raptor_grddl_set_sheet_string(&sheet->mediaType, media_type))
+      goto memory_failed;
   }
 
   /* Assume all that all media XML is RDF/XML and also that
    * with no information at all we have RDF/XML
    */
-  if(!sheet->mediaType ||
-     (sheet->mediaType &&
-      !strcmp((const char*)sheet->mediaType, "application/xml"))) {
-    if(sheet->mediaType)
-      xmlFree(sheet->mediaType);
-    sheet->mediaType = (xmlChar*)xmlMalloc(20);
-    memcpy(sheet->mediaType, "application/rdf+xml",20);
-  }
-  
-  parser_name = raptor_world_guess_parser_name(rdf_parser->world, NULL,
-                                               (const char*)sheet->mediaType,
-                                               doc_txt, doc_txt_len, NULL);
+  if((!sheet->mediaType ||
+      !strcmp((const char*)sheet->mediaType, "application/xml")) &&
+     raptor_grddl_set_sheet_string(&sheet->mediaType, "application/rdf+xml"))
+    goto memory_failed;
+
+  parser_name = raptor_world_guess_parser_name_checked(rdf_parser->world, NULL,
+                                                       (const char*)sheet->mediaType,
+                                                       doc_txt, doc_txt_len,
+                                                       NULL, &guess_failed);
+  if(guess_failed)
+    goto memory_failed;
   if(!parser_name) {
     RAPTOR_DEBUG3("Parser %p: Guessed no parser from mime type '%s' and content - ending",
                   RAPTOR_VOIDP(rdf_parser), sheet->mediaType);
@@ -951,12 +1080,20 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
   
   if(grddl_parser->internal_parser) {
     /* generate the triples */
+    raptor_grddl_get_counts(world, &counts);
     ret = raptor_parser_parse_start(grddl_parser->internal_parser, base_uri);
     if(!ret)
       ret = raptor_parser_parse_chunk(grddl_parser->internal_parser,
                                       doc_txt, doc_txt_len, 1);
+    if(raptor_grddl_check_memory(rdf_parser, ret, &counts))
+      ret = 1;
   }
-  
+  goto cleanup_xslt;
+
+  memory_failed:
+  raptor_grddl_memory_failed(rdf_parser);
+  ret = 1;
+
   cleanup_xslt:
 
   if(userCtxt)
@@ -996,17 +1133,20 @@ raptor_grddl_uri_xml_parse_bytes(raptor_www* www,
   raptor_grddl_xml_parse_bytes_context* xpbc;
   size_t len = size * nmemb;
   int rc = 0;
-  
+  raptor_grddl_counts counts;
+
   xpbc = (raptor_grddl_xml_parse_bytes_context*)userdata;
+
+  raptor_grddl_get_counts(xpbc->rdf_parser->world, &counts);
 
   if(!xpbc->xc) {
     xmlParserCtxtPtr xc;
-    
+
     xc = raptor_grddl_new_libxml_context(xpbc->rdf_parser, 0,
                                          (const char*)ptr, len,
                                          (const char*)raptor_uri_as_string(xpbc->base_uri));
     if(!xc)
-      rc = 1;
+      rc = XML_ERR_NO_MEMORY;
     else {
       int libxml_options = 0;
 
@@ -1045,14 +1185,45 @@ raptor_grddl_uri_xml_parse_bytes(raptor_www* www,
   } else
     rc = xmlParseChunk(xpbc->xc, (const char*)ptr, RAPTOR_BAD_CAST(int, len), 0);
 
-  if(rc)
+  if(rc == XML_ERR_NO_MEMORY)
+    raptor_grddl_memory_failed(xpbc->rdf_parser);
+
+  if(raptor_grddl_check_memory(xpbc->rdf_parser, 0, &counts))
+    raptor_www_no_memory(www);
+  else if(rc)
     raptor_parser_error(xpbc->rdf_parser, "XML Parsing failed");
+}
+
+
+/* A URI filter that remembers if it refused the URI, which it need not
+ * report */
+typedef struct
+{
+  raptor_uri_filter_func filter;
+  void* user_data;
+  int refused;
+} raptor_grddl_uri_filter;
+
+
+static int
+raptor_grddl_check_uri_filter(void* user_data, raptor_uri* uri)
+{
+  raptor_grddl_uri_filter* uri_filter = (raptor_grddl_uri_filter*)user_data;
+  int rc;
+
+  rc = uri_filter->filter(uri_filter->user_data, uri);
+  if(rc)
+    uri_filter->refused = 1;
+
+  return rc;
 }
 
 
 #define FETCH_IGNORE_ERRORS 1
 #define FETCH_ACCEPT_XSLT   2
 
+/* Return non-0 on failure.  If that is for lack of memory it is counted
+ * for the world, since the parser here need not be a GRDDL parser. */
 static int
 raptor_grddl_fetch_uri(raptor_parser* rdf_parser, 
                        raptor_uri* uri,
@@ -1066,16 +1237,22 @@ raptor_grddl_fetch_uri(raptor_parser* rdf_parser,
   const char *accept_h;
   int ret = 0;
   int ignore_errors = (flags & FETCH_IGNORE_ERRORS);
-  
+  raptor_world* world = rdf_parser->world;
+  int saved_ignore_errors = world->internal_ignore_errors;
+  raptor_grddl_uri_filter uri_filter;
+  raptor_grddl_counts counts;
+
   if(RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_NO_NET)) {
     if(!raptor_uri_uri_string_is_file_uri(raptor_uri_as_string(uri)))
       return 1;
   }
   
   www = raptor_new_www(rdf_parser->world);
-  if(!www)
+  if(!www) {
+    world->memory_failures++;
     return 1;
-  
+  }
+
   if(raptor_www_set_user_agent2(www, "grddl/0.1", 0))
     goto cleanup_www;
   
@@ -1084,6 +1261,9 @@ raptor_grddl_fetch_uri(raptor_parser* rdf_parser,
       goto cleanup_www;
   } else {
     accept_h = raptor_parser_get_accept_header(rdf_parser);
+    if(!accept_h && (rdf_parser->factory->accept_header ||
+                     rdf_parser->factory->desc.mime_types))
+      goto cleanup_www;
     if(accept_h) {
       ret = raptor_www_set_http_accept2(www, accept_h, 0);
       RAPTOR_FREE(char*, accept_h);
@@ -1091,9 +1271,11 @@ raptor_grddl_fetch_uri(raptor_parser* rdf_parser,
         goto cleanup_www;
     }
   }
-  if(rdf_parser->uri_filter)
-    raptor_www_set_uri_filter(www, rdf_parser->uri_filter,
-                              rdf_parser->uri_filter_user_data);
+  uri_filter.filter = rdf_parser->uri_filter;
+  uri_filter.user_data = rdf_parser->uri_filter_user_data;
+  uri_filter.refused = 0;
+  if(uri_filter.filter)
+    raptor_www_set_uri_filter(www, raptor_grddl_check_uri_filter, &uri_filter);
   if(ignore_errors)
     raptor_world_internal_set_ignore_errors(rdf_parser->world, 1);
 
@@ -1106,16 +1288,22 @@ raptor_grddl_fetch_uri(raptor_parser* rdf_parser,
     raptor_www_set_connection_timeout(www, 
                                       RAPTOR_OPTIONS_GET_NUMERIC(rdf_parser, RAPTOR_OPTION_WWW_TIMEOUT));
 
+  raptor_grddl_get_counts(world, &counts);
   ret = raptor_www_fetch(www, uri);
-  
+  if(ret && !uri_filter.refused &&
+     (www->no_memory || world->input_errors == counts.input_errors))
+    world->memory_failures++;
+
   raptor_free_www(www);
 
   if(ignore_errors)
-    raptor_world_internal_set_ignore_errors(rdf_parser->world, 0);
+    raptor_world_internal_set_ignore_errors(world, saved_ignore_errors);
 
   return ret;
 
 cleanup_www:
+  /* Only an allocation can fail before the fetch */
+  world->memory_failures++;
   raptor_free_www(www);
 
   return 1;
@@ -1135,6 +1323,9 @@ raptor_grddl_run_grddl_transform_uri(raptor_parser* rdf_parser,
   raptor_uri* base_uri;
   raptor_uri* old_locator_uri;
   raptor_locator *locator = &rdf_parser->locator;
+  raptor_grddl_counts counts;
+
+  raptor_grddl_get_counts(rdf_parser->world, &counts);
 
   xslt_uri = xml_context->uri;
   base_uri = xml_context->base_uri ? xml_context->base_uri : xml_context->uri;
@@ -1158,7 +1349,10 @@ raptor_grddl_run_grddl_transform_uri(raptor_parser* rdf_parser,
                              NULL, NULL,
                              FETCH_ACCEPT_XSLT);
   xslt_ctxt = xpbc.xc;
-  if(ret) {
+  if(raptor_grddl_check_memory(rdf_parser, 0, &counts)) {
+    locator->uri = old_locator_uri;
+    ret = 1;
+  } else if(ret) {
     locator->uri = old_locator_uri;
     raptor_parser_warning(rdf_parser, "Fetching XSLT document URI '%s' failed",
                           raptor_uri_as_string(xslt_uri));
@@ -1167,22 +1361,35 @@ raptor_grddl_run_grddl_transform_uri(raptor_parser* rdf_parser,
     xmlDocPtr xslt_doc = NULL;
 
     /* There is no parser context if the stylesheet had no content */
-    if(xslt_ctxt) {
-      xmlParseChunk(xslt_ctxt, NULL, 0, 1);
-      xslt_doc = xslt_ctxt->myDoc;
-    }
+    if(xslt_ctxt &&
+       xmlParseChunk(xslt_ctxt, NULL, 0, 1) == XML_ERR_NO_MEMORY)
+      raptor_grddl_memory_failed(rdf_parser);
 
-    /* Reports a stylesheet parsing error if there is no document */
-    ret = raptor_grddl_run_grddl_transform_doc(rdf_parser,
-                                               xml_context,
-                                               xslt_doc,
-                                               doc);
+    if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+      ret = 1;
+    else {
+      if(xslt_ctxt) {
+        xslt_doc = xslt_ctxt->myDoc;
+        xslt_ctxt->myDoc = NULL;
+      }
+
+      /* Reports a stylesheet parsing error if there is no document */
+      ret = raptor_grddl_run_grddl_transform_doc(rdf_parser,
+                                                 xml_context,
+                                                 xslt_doc,
+                                                 doc);
+    }
     locator->uri = old_locator_uri;
   }
 
-  if(xslt_ctxt)
-    xmlFreeParserCtxt(xslt_ctxt); 
-  
+  if(xslt_ctxt) {
+    if(xslt_ctxt->myDoc) {
+      xmlFreeDoc(xslt_ctxt->myDoc);
+      xslt_ctxt->myDoc = NULL;
+    }
+    xmlFreeParserCtxt(xslt_ctxt);
+  }
+
   return ret;
 }
 
@@ -1214,20 +1421,26 @@ raptor_grddl_seen_uri(raptor_grddl_parser_context* grddl_parser,
 }
 
 
-static void
+/* Return non-0 on failure */
+static int
 raptor_grddl_done_uri(raptor_grddl_parser_context* grddl_parser,
                       raptor_uri* uri)
 {
   if(!grddl_parser->visited_uris)
-    return;
-  
+    return 0;
+
   if(!raptor_grddl_seen_uri(grddl_parser, uri)) {
     raptor_sequence* seq = grddl_parser->visited_uris;
-    raptor_sequence_push(seq, raptor_uri_copy(uri));
+    return raptor_sequence_push(seq, raptor_uri_copy(uri));
   }
+
+  return 0;
 }
 
 
+/* Return the matches or NULL if there are none.  The result is also NULL
+ * on failure, which was for lack of memory if that is recorded in the
+ * parser. */
 static raptor_sequence*
 raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
                              xmlDocPtr doc,
@@ -1241,14 +1454,20 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
   xmlNodeSetPtr nodes;
   int i;
   int size;
-  
+  raptor_grddl_counts counts;
+
   grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+  raptor_grddl_get_counts(rdf_parser->world, &counts);
 
   seq = raptor_new_sequence(grddl_free_xml_context, NULL);
+  if(!seq)
+    goto memory_failed;
 
   /* Evaluate xpath expression */
   xpathObj = xmlXPathEvalExpression(xpathExpr,
                                     grddl_parser->xpathCtx);
+  if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+    goto memory_failed;
   if(!xpathObj) {
     raptor_parser_error(rdf_parser,
                         "Unable to evaluate XPath expression \"%s\"",
@@ -1308,9 +1527,17 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
     }
     
     
+    if(base_uri_string && !*base_uri_string) {
+      /* Not a URI, so there is no base there */
+      xmlFree(base_uri_string);
+      base_uri_string = NULL;
+    }
+
     if(base_uri_string) {
       base_uri = raptor_new_uri(rdf_parser->world, base_uri_string);
       xmlFree(base_uri_string);
+      if(!base_uri)
+        goto memory_failed;
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
       RAPTOR_DEBUG2("XML base URI of match is '%s'\n",
                     raptor_uri_as_string(base_uri));
@@ -1330,9 +1557,7 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
       if(!buffer) {
         if(base_uri)
           raptor_free_uri(base_uri);
-        raptor_free_sequence(seq);
-        seq = NULL;
-        goto cleanup_xpath_match;
+        goto memory_failed;
       }
 
       memcpy(buffer, uri_string, list_len + 1);
@@ -1353,6 +1578,12 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
         uri = raptor_new_uri_relative_to_base(rdf_parser->world,
                                                base_uri,
                                                (const unsigned char*)start);
+        if(!uri) {
+          RAPTOR_FREE(char*, buffer);
+          if(base_uri)
+            raptor_free_uri(base_uri);
+          goto memory_failed;
+        }
         if(flags & MATCH_IS_PROFILE &&
            !strcmp((const char*)raptor_uri_as_string(uri),
                    "http://www.w3.org/2003/g/data-view")) {
@@ -1361,19 +1592,13 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
         }
 
         xml_context = raptor_new_xml_context(rdf_parser->world, uri, base_uri);
-        if(!xml_context) {
-          if(uri)
-            raptor_free_uri(uri);
+        raptor_free_uri(uri);
+        if(!xml_context || raptor_sequence_push(seq, xml_context)) {
           RAPTOR_FREE(char*, buffer);
           if(base_uri)
             raptor_free_uri(base_uri);
-          raptor_free_sequence(seq);
-          seq = NULL;
-          goto cleanup_xpath_match;
+          goto memory_failed;
         }
-
-        raptor_sequence_push(seq, xml_context);
-        raptor_free_uri(uri);
       }
       RAPTOR_FREE(char*, buffer);
     } else if(flags & MATCH_IS_HARDCODED) {
@@ -1388,23 +1613,30 @@ raptor_grddl_run_xpath_match(raptor_parser* rdf_parser,
 
       uri = raptor_new_uri_relative_to_base(rdf_parser->world, base_uri,
                                             uri_string);
-      xml_context = raptor_new_xml_context(rdf_parser->world, uri, base_uri);
-      if(!xml_context) {
-        if(uri)
-          raptor_free_uri(uri);
+      if(!uri) {
         if(base_uri)
           raptor_free_uri(base_uri);
-        raptor_free_sequence(seq);
-        seq = NULL;
-        goto cleanup_xpath_match;
+        goto memory_failed;
       }
-
-      raptor_sequence_push(seq, xml_context);
+      xml_context = raptor_new_xml_context(rdf_parser->world, uri, base_uri);
       raptor_free_uri(uri);
+      if(!xml_context || raptor_sequence_push(seq, xml_context)) {
+        if(base_uri)
+          raptor_free_uri(base_uri);
+        goto memory_failed;
+      }
     }
     
     if(base_uri)
       raptor_free_uri(base_uri);
+  }
+  goto cleanup_xpath_match;
+
+  memory_failed:
+  raptor_grddl_memory_failed(rdf_parser);
+  if(seq) {
+    raptor_free_sequence(seq);
+    seq = NULL;
   }
 
   cleanup_xpath_match:
@@ -1433,9 +1665,9 @@ raptor_grddl_check_recursive_content_type_handler(raptor_www* www,
   if(grddl_parser->content_type)
     RAPTOR_FREE(char*, grddl_parser->content_type);
   grddl_parser->content_type = RAPTOR_MALLOC(char*, len + 1);
-  if(!grddl_parser->content_type) {
+  grddl_parser->content_type_failed = !grddl_parser->content_type;
+  if(grddl_parser->content_type_failed)
     return;
-  }
 
   memcpy(grddl_parser->content_type, content_type, len);
 
@@ -1445,6 +1677,8 @@ raptor_grddl_check_recursive_content_type_handler(raptor_www* www,
     RAPTOR_DEBUG2("Parser %p: Found RDF/XML content type\n",
                   RAPTOR_VOIDP(rdf_parser));
     raptor_parser_save_content(rdf_parser, 1);
+    if(!rdf_parser->sb)
+      grddl_parser->content_type_failed = 1;
   }
 
   if(!strncmp(content_type, "text/html", 9) ||
@@ -1456,9 +1690,38 @@ raptor_grddl_check_recursive_content_type_handler(raptor_www* www,
 
 }
 
+/* A fetch of a document for the internal parser */
+typedef struct
+{
+  raptor_parse_bytes_context rpbc;
+  /* the GRDDL parser that the document is for */
+  raptor_parser* rdf_parser;
+} raptor_grddl_parse_bytes_context;
+
+
+/* Judge each chunk on its own, since a parser can diagnose an error in
+ * one, carry on, and have an allocation fail in a later one */
+static void
+raptor_grddl_parse_uri_write_bytes(raptor_www* www, void* userdata,
+                                   const void* ptr, size_t size, size_t nmemb)
+{
+  raptor_grddl_parse_bytes_context* pbc;
+  raptor_grddl_counts counts;
+
+  pbc = (raptor_grddl_parse_bytes_context*)userdata;
+
+  raptor_grddl_get_counts(pbc->rdf_parser->world, &counts);
+  raptor_parser_parse_uri_write_bytes(www, &pbc->rpbc, ptr, size, nmemb);
+  if(raptor_grddl_check_memory(pbc->rdf_parser, www->failed, &counts))
+    raptor_www_no_memory(www);
+}
+
+
 #define RECURSIVE_FLAGS_IGNORE_ERRORS 1
 #define RECURSIVE_FLAGS_FILTER        2
 
+/* Return non-0 on failure.  Errors in the document are ignored if @flags
+ * say so, but not a lack of memory, which is recorded in the parser. */
 static int
 raptor_grddl_run_recursive(raptor_parser* rdf_parser, raptor_uri* uri,
                            const char *parser_name, int flags)
@@ -1468,8 +1731,11 @@ raptor_grddl_run_recursive(raptor_parser* rdf_parser, raptor_uri* uri,
   int ret = 0;
   const unsigned char* ibuffer = NULL;
   size_t ibuffer_len = 0;
-  raptor_parse_bytes_context rpbc;
+  raptor_grddl_parse_bytes_context pbc;
+  raptor_grddl_counts counts;
+  int rc;
   int ignore_errors = (flags & RECURSIVE_FLAGS_IGNORE_ERRORS) > 0;
+  int saved_ignore_errors = rdf_parser->world->internal_ignore_errors;
   int filter = (flags & RECURSIVE_FLAGS_FILTER) > 0;
   int fetch_uri_flags = 0;
   int is_grddl=!strcmp(parser_name, "grddl");
@@ -1483,27 +1749,34 @@ raptor_grddl_run_recursive(raptor_parser* rdf_parser, raptor_uri* uri,
     content_type_handler = raptor_grddl_check_recursive_content_type_handler;
   
   if(raptor_grddl_ensure_internal_parser(rdf_parser, parser_name, filter))
-    return !ignore_errors;
-  
+    return grddl_parser->memory_failed || !ignore_errors;
+
   RAPTOR_DEBUG3("Running recursive %s operation on URI '%s'\n",
                 parser_name, raptor_uri_as_string(uri));
   
   if(is_grddl)
     raptor_grddl_parser_add_parent(grddl_parser->internal_parser, grddl_parser);
   
-  rpbc.rdf_parser = grddl_parser->internal_parser;
-  rpbc.base_uri = NULL;
-  rpbc.final_uri = NULL;
-  rpbc.started = 0;
-  
+  pbc.rdf_parser = rdf_parser;
+  pbc.rpbc.rdf_parser = grddl_parser->internal_parser;
+  pbc.rpbc.base_uri = NULL;
+  pbc.rpbc.final_uri = NULL;
+  pbc.rpbc.started = 0;
+
   if(ignore_errors)
     fetch_uri_flags |=FETCH_IGNORE_ERRORS;
   
-  if(raptor_grddl_fetch_uri(grddl_parser->internal_parser,
-                            uri,
-                            raptor_parser_parse_uri_write_bytes, &rpbc,
-                            content_type_handler, grddl_parser->internal_parser,
-                            fetch_uri_flags)) {
+  raptor_grddl_get_counts(rdf_parser->world, &counts);
+  rc = raptor_grddl_fetch_uri(grddl_parser->internal_parser,
+                              uri,
+                              raptor_grddl_parse_uri_write_bytes, &pbc,
+                              content_type_handler, grddl_parser->internal_parser,
+                              fetch_uri_flags);
+  if(raptor_grddl_check_memory(rdf_parser, 0, &counts)) {
+    ret = 1;
+    goto tidy;
+  }
+  if(rc) {
     if(!ignore_errors)
       raptor_parser_warning(rdf_parser,
                             "Fetching GRDDL document URI '%s' failed\n",
@@ -1515,11 +1788,18 @@ raptor_grddl_run_recursive(raptor_parser* rdf_parser, raptor_uri* uri,
   if(ignore_errors)
     raptor_world_internal_set_ignore_errors(rdf_parser->world, 1);
   
-  raptor_parser_parse_chunk(grddl_parser->internal_parser, NULL, 0, 1);
+  raptor_grddl_get_counts(rdf_parser->world, &counts);
+  rc = raptor_parser_parse_chunk(grddl_parser->internal_parser, NULL, 0, 1);
+  if(raptor_grddl_check_memory(rdf_parser, rc, &counts))
+    goto done;
 
   /* If content was saved, process it as RDF/XML */
   ibuffer = raptor_parser_get_content(grddl_parser->internal_parser,
                                       &ibuffer_len);
+  if(!ibuffer && grddl_parser->internal_parser->sb) {
+    raptor_grddl_memory_failed(rdf_parser);
+    goto done;
+  }
   if(ibuffer && strcmp(parser_name, "rdfxml")) {
     RAPTOR_DEBUG2("Running additional RDF/XML parse on URI '%s' content\n",
                   raptor_uri_as_string(uri));
@@ -1527,29 +1807,34 @@ raptor_grddl_run_recursive(raptor_parser* rdf_parser, raptor_uri* uri,
     if(raptor_grddl_ensure_internal_parser(rdf_parser, "rdfxml", 1))
       ret = 1;
     else {
+      raptor_grddl_get_counts(rdf_parser->world, &counts);
       if(raptor_parser_parse_start(grddl_parser->internal_parser, uri))
         ret = 1;
       else {
         ret = raptor_parser_parse_chunk(grddl_parser->internal_parser, ibuffer, 
                                         ibuffer_len, 1);
-      }      
+      }
+      raptor_grddl_check_memory(rdf_parser, ret, &counts);
+
+      raptor_parser_save_content(grddl_parser->internal_parser, 0);
     }
-    
-    raptor_parser_save_content(grddl_parser->internal_parser, 0);
   }
 
+ done:
   if(ibuffer)
     RAPTOR_FREE(char*, ibuffer);
 
-  if(rpbc.final_uri)
-    raptor_free_uri(rpbc.final_uri);
-
   if(ignore_errors) {
-    raptor_world_internal_set_ignore_errors(rdf_parser->world, 0);
+    raptor_world_internal_set_ignore_errors(rdf_parser->world,
+                                             saved_ignore_errors);
     ret = 0;
   }
+  if(grddl_parser->memory_failed)
+    ret = 1;
 
  tidy:
+  if(pbc.rpbc.final_uri)
+    raptor_free_uri(pbc.rpbc.final_uri);
 
   return ret;
 }
@@ -1559,6 +1844,44 @@ static void
 raptor_grddl_libxml_discard_error(void* user_data, const char *msg, ...)
 {
   return;
+}
+
+
+/*
+ * raptor_grddl_discard_document:
+ * @rdf_parser: GRDDL parser
+ *
+ * INTERNAL - Forget what was found in a document that is abandoned.
+ *
+ * The URIs that were visited for it have not all been read to the end.
+ * The parser can be started again, and must then read them and not run
+ * the transformations that were left over.
+ */
+static void
+raptor_grddl_discard_document(raptor_parser* rdf_parser)
+{
+  raptor_grddl_parser_context* grddl_parser;
+  void* item;
+
+  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+
+  raptor_grddl_free_internal_parser(grddl_parser);
+
+  if(grddl_parser->root_ns_uri) {
+    raptor_free_uri(grddl_parser->root_ns_uri);
+    grddl_parser->root_ns_uri = NULL;
+  }
+
+  while((item = raptor_sequence_pop(grddl_parser->doc_transform_uris)))
+    grddl_free_xml_context(item);
+
+  while((item = raptor_sequence_pop(grddl_parser->profile_uris)))
+    grddl_free_xml_context(item);
+
+  if(!grddl_parser->grddl_depth) {
+    while((item = raptor_sequence_pop(grddl_parser->visited_uris)))
+      raptor_free_uri((raptor_uri*)item);
+  }
 }
 
 
@@ -1578,7 +1901,16 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
   unsigned char* buffer = NULL;
   size_t buffer_len = 0;
   int buffer_is_libxml = 0;
+  int saved_ignore_errors = rdf_parser->world->internal_ignore_errors;
   int loop;
+  raptor_grddl_counts counts;
+
+  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+
+  if(grddl_parser->memory_failed)
+    return 1;
+
+  raptor_grddl_get_counts(rdf_parser->world, &counts);
 
   if(!is_end && !rdf_parser->emitted_default_graph) {
     /* Cannot tell if we have a statement yet but must ensure that
@@ -1589,7 +1921,10 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     rdf_parser->emitted_default_graph++;
   }
 
-  grddl_parser = (raptor_grddl_parser_context*)rdf_parser->context;
+  if(grddl_parser->content_type_failed) {
+    grddl_parser->content_type_failed = 0;
+    goto memory_failed;
+  }
 
   if(grddl_parser->content_type && !grddl_parser->content_type_check) {
     grddl_parser->content_type_check++;
@@ -1609,16 +1944,17 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
   if(!grddl_parser->sb)
     grddl_parser->sb = raptor_new_stringbuffer();
 
-  raptor_stringbuffer_append_counted_string(grddl_parser->sb, s, len, 1);
-    
+  if(!grddl_parser->sb ||
+     raptor_stringbuffer_append_counted_string(grddl_parser->sb, s, len, 1))
+    goto memory_failed;
+
   if(!is_end)
     return 0;
 
   buffer_len = raptor_stringbuffer_length(grddl_parser->sb);
   buffer = RAPTOR_MALLOC(unsigned char*, buffer_len + 1);
-  if(!buffer) {
-    return 1;
-  }
+  if(!buffer)
+    goto memory_failed;
 
   raptor_stringbuffer_copy_to_buffer(grddl_parser->sb,
                                      buffer, buffer_len + 1);
@@ -1649,7 +1985,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
       if(!grddl_parser->xml_ctxt) {
         RAPTOR_DEBUG2("Parser %p: Creating an XML parser failed\n",
                       RAPTOR_VOIDP(rdf_parser));
-        continue;
+        raptor_grddl_memory_failed(rdf_parser);
+        break;
       }
 
 #ifdef RAPTOR_LIBXML_XML_PARSE_NONET
@@ -1701,7 +2038,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
         if(!grddl_parser->html_ctxt) {
           RAPTOR_DEBUG2("Parser %p: Creating an HTML parser failed\n",
                         RAPTOR_VOIDP(rdf_parser));
-          continue;
+          raptor_grddl_memory_failed(rdf_parser);
+          break;
         }
   
         /* HTML parser */
@@ -1778,10 +2116,19 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     if(!rc)
       break;
 
+    if(rc == XML_ERR_NO_MEMORY)
+      raptor_grddl_memory_failed(rdf_parser);
+    if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+      break;
   }
   
   /* Restore error handling */
-  raptor_world_internal_set_ignore_errors(rdf_parser->world, 0);
+  raptor_world_internal_set_ignore_errors(rdf_parser->world,
+                                           saved_ignore_errors);
+
+  /* What libxml could make of the document without it is not complete */
+  if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+    goto memory_failed;
 
   if(!grddl_parser->html_ctxt && !grddl_parser->xml_ctxt) {
     raptor_parser_error(rdf_parser, "Failed to create HTML or XML parsers");
@@ -1789,7 +2136,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     goto tidy;
   }
   
-  raptor_grddl_done_uri(grddl_parser, rdf_parser->base_uri);
+  if(raptor_grddl_done_uri(grddl_parser, rdf_parser->base_uri))
+    goto memory_failed;
 
   if(grddl_parser->html_ctxt)
     doc = grddl_parser->html_ctxt->myDoc;
@@ -1811,6 +2159,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                   RAPTOR_VOIDP(rdf_parser),
                   raptor_uri_as_string(rdf_parser->base_uri));
     if(xmlXIncludeProcess(doc) < 0) {
+      if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+        goto memory_failed;
       raptor_parser_error(rdf_parser, 
                           "XInclude processing failed for GRDDL document");
       ret = 1;
@@ -1824,7 +2174,9 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                              1 /* indent the result */);
       buffer_len = blen;
       buffer_is_libxml = 1;
-      
+      if(raptor_grddl_check_memory(rdf_parser, 0, &counts))
+        goto memory_failed;
+
       RAPTOR_DEBUG3("Parser %p: XML Include processing returned %d bytes document\n",
                     RAPTOR_VOIDP(rdf_parser), (int)buffer_len);
     }
@@ -1876,18 +2228,20 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
       if(ns_uri_string) {
         grddl_xml_context* xml_context;
 
+        /* There is one from the last document if this was used before */
+        if(grddl_parser->root_ns_uri)
+          raptor_free_uri(grddl_parser->root_ns_uri);
         grddl_parser->root_ns_uri = raptor_new_uri_relative_to_base(rdf_parser->world,
                                                                      rdf_parser->base_uri, 
                                                                      ns_uri_string);
+        if(!grddl_parser->root_ns_uri)
+          goto memory_failed;
         xml_context = raptor_new_xml_context(rdf_parser->world,
                                            grddl_parser->root_ns_uri,
                                            rdf_parser->base_uri);
-        if(!xml_context) {
-          ret = 1;
-          goto tidy;
-        }
-
-        raptor_sequence_push(grddl_parser->profile_uris, xml_context);
+        if(!xml_context ||
+           raptor_sequence_push(grddl_parser->profile_uris, xml_context))
+          goto memory_failed;
 
         RAPTOR_DEBUG3("Parser %p: Processing GRDDL namespace URI '%s'\n",
                       RAPTOR_VOIDP(rdf_parser),
@@ -1896,6 +2250,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                                    "grddl",
                                    RECURSIVE_FLAGS_IGNORE_ERRORS |
                                    RECURSIVE_FLAGS_FILTER);
+        if(grddl_parser->memory_failed)
+          goto memory_failed;
       }
       
     }
@@ -1907,31 +2263,25 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
   if(!grddl_parser->root_ns_uri) {
     grddl_xml_context* xml_context;
     xml_context = raptor_new_xml_context(rdf_parser->world, NULL, NULL);
-    if(!xml_context) {
-      ret = 1;
-      goto tidy;
-    }
-
-    raptor_sequence_push(grddl_parser->profile_uris, xml_context);
+    if(!xml_context ||
+       raptor_sequence_push(grddl_parser->profile_uris, xml_context))
+      goto memory_failed;
   }
 
 
   /* Create the XPath evaluation context */
   if(!grddl_parser->xpathCtx) {
     grddl_parser->xpathCtx = xmlXPathNewContext(doc);
-    if(!grddl_parser->xpathCtx) {
-      raptor_parser_error(rdf_parser,
-                          "Failed to create XPath context for GRDDL document");
-      ret = 1;
-      goto tidy;
-    }
-    
-    xmlXPathRegisterNs(grddl_parser->xpathCtx,
-                       (const xmlChar*)"html",
-                       (const xmlChar*)"http://www.w3.org/1999/xhtml");
-    xmlXPathRegisterNs(grddl_parser->xpathCtx,
-                       (const xmlChar*)"dataview",
-                       (const xmlChar*)"http://www.w3.org/2003/g/data-view#");
+    if(!grddl_parser->xpathCtx)
+      goto memory_failed;
+
+    if(xmlXPathRegisterNs(grddl_parser->xpathCtx,
+                          (const xmlChar*)"html",
+                          (const xmlChar*)"http://www.w3.org/1999/xhtml") ||
+       xmlXPathRegisterNs(grddl_parser->xpathCtx,
+                          (const xmlChar*)"dataview",
+                          (const xmlChar*)"http://www.w3.org/2003/g/data-view#"))
+      goto memory_failed;
   }
   
   /* Try <head profile> URIs */
@@ -1940,6 +2290,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     result = raptor_grddl_run_xpath_match(rdf_parser, doc, 
                                         (const xmlChar*)"/html:html/html:head/@profile",
                                         MATCH_IS_VALUE_LIST | MATCH_IS_PROFILE);
+    if(grddl_parser->memory_failed)
+      goto memory_failed;
     if(result) {
       int size;
       
@@ -1964,7 +2316,10 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
           grddl_free_xml_context(xml_context);
           continue;
         }
-        raptor_sequence_push(grddl_parser->profile_uris, xml_context);
+        if(raptor_sequence_push(grddl_parser->profile_uris, xml_context)) {
+          raptor_free_sequence(result);
+          goto memory_failed;
+        }
       }
       raptor_free_sequence(result);
 
@@ -1986,6 +2341,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                                        "grddl",
                                        RECURSIVE_FLAGS_IGNORE_ERRORS|
                                        RECURSIVE_FLAGS_FILTER);
+        if(grddl_parser->memory_failed)
+          goto memory_failed;
       }
     }
 
@@ -2002,6 +2359,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     result = raptor_grddl_run_xpath_match(rdf_parser, doc, 
                                           (const xmlChar*)"/html:html/html:head/html:link[@type=\"application/rdf+xml\"]/@href",
                                           0);
+    if(grddl_parser->memory_failed)
+      goto memory_failed;
     if(result) {
       RAPTOR_DEBUG4("Parser %p: Found %d <link> URIs in URI '%s'\n",
                     RAPTOR_VOIDP(rdf_parser), raptor_sequence_size(result),
@@ -2026,6 +2385,10 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
                                            RECURSIVE_FLAGS_IGNORE_ERRORS);
         }
         grddl_free_xml_context(xml_context);
+        if(grddl_parser->memory_failed) {
+          raptor_free_sequence(result);
+          goto memory_failed;
+        }
       }
 
       raptor_free_sequence(result);
@@ -2044,6 +2407,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     
     result = raptor_grddl_run_xpath_match(rdf_parser, doc, 
                                         match_table[expri].xpath, flags);
+    if(grddl_parser->memory_failed)
+      goto memory_failed;
     if(result) {
       if(match_table[expri].xslt_sheet_uri) {
         grddl_xml_context* xml_context;
@@ -2055,22 +2420,23 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
 
         raptor_free_sequence(result);
         result = raptor_new_sequence(grddl_free_xml_context, NULL);
-        
+        if(!result)
+          goto memory_failed;
+
         uri = raptor_new_uri_relative_to_base(rdf_parser->world,
                                               rdf_parser->base_uri, uri_string);
+        if(!uri) {
+          raptor_free_sequence(result);
+          goto memory_failed;
+        }
 
         xml_context = raptor_new_xml_context(rdf_parser->world, uri,
                                              rdf_parser->base_uri);
-        if(!xml_context) {
-          raptor_free_uri(uri);
-          raptor_free_sequence(result);
-          ret = 1;
-          goto tidy;
-        }
-
-        raptor_sequence_push(result, xml_context);
-
         raptor_free_uri(uri);
+        if(!xml_context || raptor_sequence_push(result, xml_context)) {
+          raptor_free_sequence(result);
+          goto memory_failed;
+        }
       }
       
       while(raptor_sequence_size(result)) {
@@ -2080,7 +2446,10 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
         if(!xml_context)
           break;
 
-        raptor_grddl_add_transform_xml_context(grddl_parser, xml_context);
+        if(raptor_grddl_add_transform_xml_context(grddl_parser, xml_context)) {
+          raptor_free_sequence(result);
+          goto memory_failed;
+        }
       }
       raptor_free_sequence(result);
 
@@ -2109,15 +2478,18 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     if(raptor_grddl_ensure_internal_parser(rdf_parser, "rdfxml", 0))
       ret = 1;
     else {
+      raptor_grddl_get_counts(rdf_parser->world, &counts);
       if(raptor_parser_parse_start(grddl_parser->internal_parser, 
                                    rdf_parser->base_uri))
         ret = 1;
       else {
-        ret = raptor_parser_parse_chunk(grddl_parser->internal_parser, buffer, 
+        ret = raptor_parser_parse_chunk(grddl_parser->internal_parser, buffer,
                                         buffer_len, 1);
       }
+      raptor_grddl_check_memory(rdf_parser, ret, &counts);
     }
-    
+    if(grddl_parser->memory_failed)
+      goto memory_failed;
   }
 
   
@@ -2132,6 +2504,8 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     if(ret)
       break;
   }
+  if(grddl_parser->memory_failed)
+    goto memory_failed;
 
   if(rdf_parser->emitted_default_graph) {
     /* May or may not have generated statements but we must close the
@@ -2140,6 +2514,20 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     raptor_parser_end_graph(rdf_parser, NULL, 0);
     rdf_parser->emitted_default_graph--;
   }
+  goto tidy;
+
+
+ memory_failed:
+  if(!grddl_parser->memory_failed)
+    raptor_grddl_memory_failed(rdf_parser);
+  ret = 1;
+
+  /* Nothing more is read, so the graph ends here if it was started */
+  if(rdf_parser->emitted_default_graph) {
+    raptor_parser_end_graph(rdf_parser, NULL, 0);
+    rdf_parser->emitted_default_graph--;
+  }
+  raptor_grddl_discard_document(rdf_parser);
 
 
  tidy:
@@ -2218,9 +2606,9 @@ raptor_grddl_parse_content_type_handler(raptor_parser* rdf_parser,
       RAPTOR_FREE(char*, grddl_parser->content_type);
     
     grddl_parser->content_type = RAPTOR_MALLOC(char*, len + 1);
-    if(!grddl_parser->content_type) {
+    grddl_parser->content_type_failed = !grddl_parser->content_type;
+    if(grddl_parser->content_type_failed)
       return;
-    }
 
     memcpy(grddl_parser->content_type, content_type, len);
   }

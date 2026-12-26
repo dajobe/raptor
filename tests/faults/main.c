@@ -108,6 +108,7 @@ static const struct {
   { "term", tests_term, 0 },
   { "www", tests_www, 0 },
   { "rdfa", tests_rdfa, 0 },
+  { "grddl", tests_grddl, 0 },
   { NULL, NULL, 0 }
 };
 

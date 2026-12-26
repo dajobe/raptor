@@ -934,6 +934,9 @@ int raptor_init_parser_grddl_common(raptor_world* world);
 int raptor_init_parser_grddl(raptor_world* world);
 int raptor_init_parser_guess(raptor_world* world);
 int raptor_guess_parser_register_factory(raptor_parser_factory *factory);
+
+/* raptor_parse.c */
+RAPTOR_INTERNAL_API const char* raptor_world_guess_parser_name_checked(raptor_world* world, raptor_uri *uri, const char *mime_type, const unsigned char *buffer, size_t len, const unsigned char *identifier, int* failed_p);
 int raptor_init_parser_rss(raptor_world* world);
 int raptor_init_parser_rdfa(raptor_world* world);
 int raptor_init_parser_json(raptor_world* world);
@@ -1562,7 +1565,17 @@ struct raptor_world_s {
 
   /* internal flag used to ignore errors for e.g. child GRDDL parsers */
   int internal_ignore_errors;
-  
+
+  /* How often an error in some input has been diagnosed, counting those
+   * that the flag above hides, and how often memory could not be had
+   * where that was reported or worked out.  They only go up.
+   *
+   * A parser that runs another compares them from before and after: the
+   * other fails without a diagnostic when an allocation failed, and with
+   * one when its input is wrong.  See raptor_grddl.c */
+  unsigned int input_errors;
+  unsigned int memory_failures;
+
   void* message_handler_user_data;
   raptor_log_handler message_handler;
 
