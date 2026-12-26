@@ -53,6 +53,16 @@ endif
 
 DISTCHECK_CONFIGURE_FLAGS=--enable-gtk-doc
 
+# Cached HTML can be up to date even when man page generation failed.
+# Check the copies staged for the archive after all subdirectories ran.
+dist-hook:
+	@for page in utils/rapper.html docs/libraptor2.html; do \
+	  if ! grep '<h2 id="DESCRIPTION">' "$(distdir)/$$page" >/dev/null; then \
+	    echo "$(distdir)/$$page: missing DESCRIPTION section" >&2; \
+	    exit 1; \
+	  fi; \
+	done
+
 if MAINTAINER_MODE
 
 # Create text and Markdown files from HTML sources

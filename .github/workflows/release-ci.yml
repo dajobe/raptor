@@ -108,6 +108,18 @@ jobs:
       - name: Build
         run: make
 
+      - name: Check that make dist rejects cached man page stubs
+        run: |
+          for page in utils/rapper.html docs/libraptor2.html; do
+            echo '<html><body><p>Copyright only</p></body></html>' > "$page"
+            if make dist >dist.log 2>&1; then
+              echo "make dist accepted a stub in $page" >&2
+              exit 1
+            fi
+            grep -F "$page: missing DESCRIPTION section" dist.log || { cat dist.log; exit 1; }
+            rm -f "$page"
+          done
+
       - name: Distribution check
         run: make distcheck
 
