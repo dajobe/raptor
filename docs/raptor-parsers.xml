@@ -138,6 +138,13 @@ resource-centric RDF/JSON syntax as defined by Talis at
 and the triples-centric format based on the SPARQL results in JSON format.
 </para>
 
+<para>Check the return value of <function>raptor_parser_parse_chunk</function>
+even when the parser logs no error. If Raptor cannot allocate a term
+or its datatype, the parse fails without reporting a syntax error.
+Call <function>raptor_parser_parse_start</function> before reusing the
+parser. The underlying YAJL library does not check every allocation
+and can crash if it runs out of memory internally.</para>
+
 </section>
 
 

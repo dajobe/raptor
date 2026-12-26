@@ -206,6 +206,16 @@ without processing the rest of the input chunk.
 <code>raptor_parser_parse_chunk()</code> returns failure
 (part of <a href="https://github.com/dajobe/raptor/issues/151">#151</a>).</p>
 
+<p>Fixed a crash in the RDF/JSON parser when the application had
+no statement handler.  The parser no longer reports a YAJL error
+when the application aborts the parse.</p>
+
+<p>The RDF/JSON parser now returns failure if Raptor cannot allocate
+a term or its datatype.  Previously it could report a syntax error
+or deliver a literal without its datatype.  YAJL can still crash if
+one of its own allocations fails
+(<a href="https://github.com/dajobe/raptor/issues/176">#176</a>).</p>
+
 <p>With ICU enabled, the RDF/XML parser now checks property attributes,
 plain literals and XML literals for Unicode Normalization Form C (NFC).
 By default it warns and preserves the original text and statement.
