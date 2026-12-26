@@ -51,6 +51,23 @@ main(void)
     fprintf(stderr, "Reused Content-Type after an aborted fetch\n");
     goto tidy;
   }
+
+  /* An application can abort before the first chunk selects a parser. */
+  parser->factory->content_type_handler(parser, "application/n-triples");
+  if(raptor_parser_parse_start(parser, base))
+    goto tidy;
+  raptor_parser_parse_abort(parser);
+  if(!raptor_parser_parse_chunk(parser, document, sizeof(document) - 1, 1) ||
+     strcmp(raptor_parser_get_name(parser), "guess")) {
+    fprintf(stderr, "Selected a parser after an early abort\n");
+    goto tidy;
+  }
+  if(raptor_parser_parse_start(parser, base) ||
+     !raptor_parser_parse_chunk(parser, document, sizeof(document) - 1, 1) ||
+     strcmp(raptor_parser_get_name(parser), "guess")) {
+    fprintf(stderr, "Reused Content-Type after an early abort\n");
+    goto tidy;
+  }
   failed = 0;
 
   tidy:

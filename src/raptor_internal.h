@@ -676,6 +676,9 @@ struct raptor_parser_factory_s {
 
   /* get the locator (OPTIONAL) */
   raptor_locator* (*get_locator)(raptor_parser* rdf_parser);
+
+  /* pass on an abort to a parser that is doing the work (OPTIONAL) */
+  void (*abort)(raptor_parser* rdf_parser);
 };
 
 

@@ -1303,7 +1303,24 @@ raptor_rss_insert_identifiers(raptor_parser* rdf_parser)
 
 /* The functions that generate triples return 0, a positive result for
  * an error in the feed, which has been reported and ends the triples of
- * the feed without failing the parse, or a negative result for a failure. */
+ * the feed without failing the parse, or a negative result for a failure
+ * or an abort by a handler. */
+
+/* Pass the current statement to the statement handler, unless the parse
+ * was aborted by an earlier handler */
+static int
+raptor_rss_generate_statement(raptor_parser* rdf_parser)
+{
+  raptor_rss_parser* rss_parser = (raptor_rss_parser*)rdf_parser->context;
+
+  if(!rdf_parser->failed && rdf_parser->statement_handler)
+    (*rdf_parser->statement_handler)(rdf_parser->user_data,
+                                     &rss_parser->statement);
+
+  return rdf_parser->failed ? -1 : 0;
+}
+
+
 static int
 raptor_rss_emit_type_triple(raptor_parser* rdf_parser, 
                             raptor_term *resource,
@@ -1312,6 +1329,7 @@ raptor_rss_emit_type_triple(raptor_parser* rdf_parser,
   raptor_rss_parser* rss_parser = (raptor_rss_parser*)rdf_parser->context;
   raptor_term *predicate_term;
   raptor_term *object_term;
+  int rc;
 
   if(!resource) {
     raptor_parser_error(rdf_parser, "RSS node has no identifier");
@@ -1334,13 +1352,12 @@ raptor_rss_emit_type_triple(raptor_parser* rdf_parser,
   rss_parser->statement.object = object_term;
   
   /* Generate the statement */
-  if(rdf_parser->statement_handler)
-    (*rdf_parser->statement_handler)(rdf_parser->user_data, &rss_parser->statement);
+  rc = raptor_rss_generate_statement(rdf_parser);
 
   raptor_free_term(predicate_term);
   raptor_free_term(object_term);
   
-  return 0;
+  return rc;
 }
 
 
@@ -1372,11 +1389,11 @@ raptor_rss_emit_block(raptor_parser* rdf_parser,
     return -1;
   rss_parser->statement.predicate = predicate_term;
   rss_parser->statement.object = block->identifier;
-  if(rdf_parser->statement_handler)
-    (*rdf_parser->statement_handler)(rdf_parser->user_data,
-                                     &rss_parser->statement);
+  rc = raptor_rss_generate_statement(rdf_parser);
 
   raptor_free_term(predicate_term); predicate_term = NULL;
+  if(rc)
+    return rc;
 
   rc = raptor_rss_emit_type_triple(rdf_parser, block->identifier,
                                    block->node_type);
@@ -1414,9 +1431,7 @@ raptor_rss_emit_block(raptor_parser* rdf_parser,
           return -1;
         }
         rss_parser->statement.object = object_term;
-        if(rdf_parser->statement_handler)
-          (*rdf_parser->statement_handler)(rdf_parser->user_data,
-                                           &rss_parser->statement);
+        rc = raptor_rss_generate_statement(rdf_parser);
         raptor_free_term(object_term);
       }
     } else if(attribute_type == RSS_BLOCK_FIELD_TYPE_STRING) {
@@ -1432,9 +1447,7 @@ raptor_rss_emit_block(raptor_parser* rdf_parser,
           return -1;
         }
         rss_parser->statement.object = object_term;
-        if(rdf_parser->statement_handler)
-          (*rdf_parser->statement_handler)(rdf_parser->user_data,
-                                           &rss_parser->statement);
+        rc = raptor_rss_generate_statement(rdf_parser);
         raptor_free_term(object_term);
       }
     } else {
@@ -1444,6 +1457,8 @@ raptor_rss_emit_block(raptor_parser* rdf_parser,
     }
 
     raptor_free_term(predicate_term); predicate_term = NULL;
+    if(rc)
+      return rc;
   }
 
   return 0;
@@ -1511,19 +1526,23 @@ raptor_rss_emit_item(raptor_parser* rdf_parser, raptor_rss_item *item)
       rss_parser->statement.object = object_term;
       
       /* Generate the statement */
-      if(rdf_parser->statement_handler)
-        (*rdf_parser->statement_handler)(rdf_parser->user_data,
-                                         &rss_parser->statement);
+      rc = raptor_rss_generate_statement(rdf_parser);
 
       raptor_free_term(object_term);
+      if(rc) {
+        raptor_free_term(predicate_term);
+        return rc;
+      }
     }
 
     raptor_free_term(predicate_term);
   }
 
   for(block = item->blocks; block; block = block->next) {
-    /* A block with no identifier has been reported and is left out */
-    if(raptor_rss_emit_block(rdf_parser, item->term, block) < 0)
+    /* A block with no identifier has been reported and is left out,
+     * unless the log handler aborted the parse over it */
+    if(raptor_rss_emit_block(rdf_parser, item->term, block) < 0 ||
+       rdf_parser->failed)
       return -1;
   }
 
@@ -1540,6 +1559,7 @@ raptor_rss_emit_connection(raptor_parser* rdf_parser,
   raptor_rss_parser* rss_parser = (raptor_rss_parser*)rdf_parser->context;
   raptor_uri *puri = NULL;
   raptor_term *predicate_term = NULL;
+  int rc;
   
   if(!subject_identifier) {
     raptor_parser_error(rdf_parser, "Connection subject has no identifier");
@@ -1564,16 +1584,14 @@ raptor_rss_emit_connection(raptor_parser* rdf_parser,
   rss_parser->statement.object = object_identifier;
   
   /* Generate the statement */
-  if(rdf_parser->statement_handler)
-    (*rdf_parser->statement_handler)(rdf_parser->user_data,
-                                     &rss_parser->statement);
+  rc = raptor_rss_generate_statement(rdf_parser);
 
   raptor_free_term(predicate_term);
   
   if(puri)
     raptor_free_uri(puri);
     
-  return 0;
+  return rc;
 }
 
 
@@ -1822,8 +1840,8 @@ raptor_rss_start_namespaces(raptor_parser* rdf_parser)
     }
   }
 
-  /* start the namespaces */
-  for(n = 0; n < RAPTOR_RSS_NAMESPACES_SIZE; n++) {
+  /* start the namespaces, until a handler aborts the parse */
+  for(n = 0; n < RAPTOR_RSS_NAMESPACES_SIZE && !rdf_parser->failed; n++) {
     if(rss_parser->nspaces[n] && rss_parser->nspaces_seen[n] == 'Y')
       raptor_parser_start_namespace(rdf_parser, rss_parser->nspaces[n]);
   }
@@ -1860,9 +1878,12 @@ raptor_rss_parse_chunk(raptor_parser* rdf_parser,
 
   /* find out what namespaces to declare and start them */
   raptor_rss_start_namespaces(rdf_parser);
-  
-  /* generate the triples */
-  if(raptor_rss_emit(rdf_parser) < 0)
+  if(rdf_parser->failed)
+    goto fail;
+
+  /* generate the triples.  The log handler or the handler of the graph
+   * end mark may have aborted the parse without a negative result. */
+  if(raptor_rss_emit(rdf_parser) < 0 || rdf_parser->failed)
     goto fail;
 
   return 0;

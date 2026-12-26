@@ -1,0 +1,3 @@
+<http://example.org/s> <http://example.org/p> "1" .
+<http://example.org/s> <http://example.org/p> "\q" .
+<http://example.org/s> <http://example.org/p> "2" .

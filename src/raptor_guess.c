@@ -143,6 +143,10 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
     const char *name;
     char *content_type = guess_parser->content_type;
     
+    /* Aborted before there was a parser to abort */
+    if(rdf_parser->failed)
+      return 1;
+
     if(rdf_parser->base_uri)
       identifier = raptor_uri_as_string(rdf_parser->base_uri);
     
@@ -177,10 +181,31 @@ raptor_guess_parse_chunk(raptor_parser* rdf_parser,
       guess_parser->parser = NULL;
       return 1;
     }
+
+    /* Starting it discarded any abort from a handler called since the
+     * check above */
+    if(rdf_parser->failed)
+      raptor_parser_parse_abort(guess_parser->parser);
   }
 
   /* now we can pass on calls to internal guess_parser */
   return raptor_parser_parse_chunk(guess_parser->parser, buffer, len, is_end);
+}
+
+
+static void
+raptor_guess_parse_abort(raptor_parser* rdf_parser)
+{
+  raptor_guess_parser_context *guess_parser;
+  guess_parser = (raptor_guess_parser_context*)rdf_parser->context;
+
+  /* The handlers have only the guess parser to abort, but it is the
+   * selected parser that calls them and has to stop. */
+  if(guess_parser->parser)
+    raptor_parser_parse_abort(guess_parser->parser);
+  else
+    /* Discard a pending Content-Type before the next document. */
+    raptor_guess_parse_content_type_handler(rdf_parser, NULL);
 }
 
 
@@ -256,6 +281,7 @@ raptor_guess_parser_register_factory(raptor_parser_factory *factory)
   factory->get_name = raptor_guess_guess_get_name;
   factory->get_description = raptor_guess_guess_get_description;
   factory->get_locator = raptor_guess_guess_get_locator;
+  factory->abort = raptor_guess_parse_abort;
 
   return 0;
 }

@@ -1,6 +1,7 @@
 TESTS=raptor_issue70a_test$(EXEEXT) \
 	raptor_issue61_test$(EXEEXT) raptor_issue110_test$(EXEEXT) \
-	raptor_issue146_test$(EXEEXT) raptor_issue156_test$(EXEEXT) \
+	raptor_issue146_test$(EXEEXT) raptor_issue151_test$(EXEEXT) \
+	raptor_issue156_test$(EXEEXT) \
 	raptor_issue158_test$(EXEEXT) raptor_issue165_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT)
 
@@ -21,7 +22,6 @@ TESTS += raptor_issue157_test$(EXEEXT)
 if RAPTOR_PARSER_NQUADS
 TESTS += raptor_issue132_test$(EXEEXT)
 TESTS += raptor_issue135_test$(EXEEXT)
-TESTS += raptor_issue151_test$(EXEEXT)
 endif
 endif
 
@@ -88,12 +88,33 @@ EXTRA_PROGRAMS=$(TESTS)
 
 CLEANFILES=$(TESTS)
 
-EXTRA_DIST=CMakeLists.txt issue117.nt issue169.c issue169.cmake
+EXTRA_DIST=CMakeLists.txt issue117.nt issue151.cmake issue151.nt \
+	issue169.c issue169.cmake
+
+RAPPER_CHECKS=
 
 if RAPTOR_SERIALIZER_RDFXML_ABBREV
 if RAPTOR_PARSER_NTRIPLES
-check-local:
+RAPPER_CHECKS += check-rapper-issue117
+endif
+endif
+
+if RAPTOR_PARSER_GUESS
+if RAPTOR_PARSER_NTRIPLES
+if RAPTOR_SERIALIZER_NTRIPLES
+RAPPER_CHECKS += check-rapper-issue151
+endif
+endif
+endif
+
+check-local: $(RAPPER_CHECKS)
+
+.PHONY: check-rapper check-rapper-issue117 check-rapper-issue151
+
+check-rapper:
 	@$(MAKE) -C $(top_builddir)/utils rapper$(EXEEXT)
+
+check-rapper-issue117: check-rapper
 	@for flags in "-q" "-q -e"; do \
 	  status=0; \
 	  $(top_builddir)/utils/rapper$(EXEEXT) $$flags -i ntriples -o rdfxml-xmp \
@@ -102,8 +123,25 @@ check-local:
 	    echo "Expected rapper $$flags to exit 1, got $$status"; exit 1; \
 	  fi; \
 	done
-endif
-endif
+
+# rapper stops at the first error, also when it guesses the syntax, unless
+# it is given -e.  Each case is the flags, exit status and triples.
+check-rapper-issue151: check-rapper
+	@for case in "-i ntriples:1:1" "-g:1:1" \
+	             "-e -i ntriples:0:2" "-e -g:0:2"; do \
+	  flags=`echo "$$case" | sed "s/:.*//"`; \
+	  expected=`echo "$$case" | sed "s/^[^:]*://"`; \
+	  status=0; \
+	  $(top_builddir)/utils/rapper$(EXEEXT) -q $$flags -o ntriples \
+	    "$(srcdir)/issue151.nt" http://example.org/issue151.nt \
+	    >issue151.res 2>/dev/null || status=$$?; \
+	  got="$$status:"`grep -c example issue151.res`; \
+	  rm -f issue151.res; \
+	  if test "$$got" != "$$expected"; then \
+	    echo "Expected rapper $$flags to give $$expected, got $$got"; \
+	    exit 1; \
+	  fi; \
+	done
 
 raptor_issue61_test_SOURCES=issue61.c
 raptor_issue61_test_LDADD=$(RAPTOR_IMPL_LIBS)

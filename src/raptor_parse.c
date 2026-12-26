@@ -1301,6 +1301,8 @@ void
 raptor_parser_parse_abort(raptor_parser *rdf_parser)
 {
   rdf_parser->failed = 1;
+  if(rdf_parser->factory->abort)
+    rdf_parser->factory->abort(rdf_parser);
 }
 
 

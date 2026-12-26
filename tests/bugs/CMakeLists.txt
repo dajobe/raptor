@@ -102,14 +102,6 @@ IF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_PARSER_NQUADS)
 	)
 	TARGET_LINK_LIBRARIES(raptor_issue135_test raptor2)
 	ADD_TEST(bugs.issue135 raptor_issue135_test)
-
-	ADD_EXECUTABLE(raptor_issue151_test issue151.c)
-	TARGET_INCLUDE_DIRECTORIES(raptor_issue151_test PRIVATE
-		${CMAKE_SOURCE_DIR}/src
-		${CMAKE_BINARY_DIR}/src
-	)
-	TARGET_LINK_LIBRARIES(raptor_issue151_test raptor2)
-	ADD_TEST(bugs.issue151 raptor_issue151_test)
 ENDIF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_PARSER_NQUADS)
 
 IF(RAPTOR_PARSER_TURTLE)
@@ -311,6 +303,35 @@ TARGET_INCLUDE_DIRECTORIES(raptor_issue165_test PRIVATE
 TARGET_COMPILE_DEFINITIONS(raptor_issue165_test PRIVATE RAPTOR_INTERNAL=1)
 TARGET_LINK_LIBRARIES(raptor_issue165_test raptor2_impl)
 ADD_TEST(bugs.issue165 raptor_issue165_test)
+
+# Skips the parsers that are not built
+ADD_EXECUTABLE(raptor_issue151_test issue151.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_issue151_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_LINK_LIBRARIES(raptor_issue151_test raptor2)
+ADD_TEST(bugs.issue151 raptor_issue151_test)
+
+IF(RAPTOR_PARSER_GUESS AND RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
+	# rapper stops at the first error, also when it guesses the syntax,
+	# unless it is given -e
+	MACRO(ISSUE151_RAPPER_TEST NAME FLAGS STATUS TRIPLES)
+		ADD_TEST(NAME ${NAME}
+			COMMAND ${CMAKE_COMMAND}
+				-DRAPPER=$<TARGET_FILE:rapper>
+				"-DFLAGS=${FLAGS}"
+				-DEXPECTED_STATUS=${STATUS}
+				-DEXPECTED_TRIPLES=${TRIPLES}
+				-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/issue151.nt
+				-P ${CMAKE_CURRENT_SOURCE_DIR}/issue151.cmake
+		)
+	ENDMACRO()
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper "-i ntriples" 1 1)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-guess "-g" 1 1)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore "-e -i ntriples" 0 2)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore-guess "-e -g" 0 2)
+ENDIF()
 
 # Uses the error handlers of libxml
 IF(RAPTOR_XML STREQUAL "libxml")

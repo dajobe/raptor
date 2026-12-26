@@ -217,6 +217,28 @@ raptor_json_generate_term(raptor_parser *rdf_parser)
 }
 
 
+/*
+ * raptor_json_generate_statement:
+ * @rdf_parser: parser
+ *
+ * INTERNAL - Pass the current statement to the statement handler, unless
+ * the parse was aborted by an earlier handler.
+ *
+ * Return value: 0 if the parse was aborted, which is the value with which
+ * a YAJL callback stops YAJL.
+ */
+static int
+raptor_json_generate_statement(raptor_parser *rdf_parser)
+{
+  raptor_json_parser_context *context = (raptor_json_parser_context*)rdf_parser->context;
+
+  if(!rdf_parser->failed && rdf_parser->statement_handler)
+    (*rdf_parser->statement_handler)(rdf_parser->user_data, &context->statement);
+
+  return !rdf_parser->failed;
+}
+
+
 static int raptor_json_yajl_null(void * ctx)
 {
   raptor_parser* rdf_parser = (raptor_parser*)ctx;
@@ -311,7 +333,9 @@ static int raptor_json_yajl_string(void * ctx, const unsigned char * str,
     raptor_parser_error(rdf_parser, "Unexpected JSON string");
     return 0;
   }
-  return 1;
+
+  /* The log handler may have aborted the parse over an error above */
+  return !rdf_parser->failed;
 }
 
 static int raptor_json_yajl_map_key(void * ctx, const unsigned char * str,
@@ -415,6 +439,8 @@ static int raptor_json_yajl_end_map(void * ctx)
 {
   raptor_parser* rdf_parser = (raptor_parser*)ctx;
   raptor_json_parser_context *context;
+  int rc;
+
   context = (raptor_json_parser_context*)rdf_parser->context;
 
   if(context->state == RAPTOR_JSON_STATE_RESOURCES_OBJECT) {
@@ -423,14 +449,14 @@ static int raptor_json_yajl_end_map(void * ctx)
       return 0;
 
     /* Generate the statement */
-    (*rdf_parser->statement_handler)(rdf_parser->user_data, &context->statement);
+    rc = raptor_json_generate_statement(rdf_parser);
 
     raptor_free_term(context->statement.object);
     context->statement.object = NULL;
     raptor_json_reset_term(context);
 
     context->state = RAPTOR_JSON_STATE_RESOURCES_OBJECT_ARRAY;
-    return 1;
+    return rc;
   } else if(context->state == RAPTOR_JSON_STATE_RESOURCES_PREDICATE) {
     context->state = RAPTOR_JSON_STATE_MAP_ROOT;
     return 1;
@@ -464,7 +490,8 @@ static int raptor_json_yajl_end_map(void * ctx)
 
     context->state = RAPTOR_JSON_STATE_TRIPLES_TRIPLE;
     raptor_json_reset_term(context);
-    return 1;
+    /* The log handler may have aborted the parse over the error above */
+    return !rdf_parser->failed;
   } else if(context->state == RAPTOR_JSON_STATE_TRIPLES_TRIPLE) {
     if(!context->statement.subject) {
       raptor_parser_error(rdf_parser, "Triple is missing a subject term");
@@ -477,11 +504,11 @@ static int raptor_json_yajl_end_map(void * ctx)
       return 0;
     } else {
       /* Generate the statement */
-      (*rdf_parser->statement_handler)(rdf_parser->user_data, &context->statement);
+      rc = raptor_json_generate_statement(rdf_parser);
     }
     raptor_statement_clear(&context->statement);
     context->state = RAPTOR_JSON_STATE_TRIPLES_ARRAY;
-    return 1;
+    return rc;
   } else if(context->state == RAPTOR_JSON_STATE_TRIPLES_KEY) {
     context->state = RAPTOR_JSON_STATE_MAP_ROOT;
     return 1;
@@ -629,6 +656,10 @@ raptor_json_parse_chunk(raptor_parser* rdf_parser,
   yajl_status status;
   int result = 0;
 
+  /* aborted since the last chunk, or in it */
+  if(rdf_parser->failed)
+    return 1;
+
   if(len) {
     /* Parse the chunk passed to us */
     status = yajl_parse(context->handle, s, RAPTOR_BAD_CAST(int, len));
@@ -640,10 +671,21 @@ raptor_json_parse_chunk(raptor_parser* rdf_parser,
 #endif
     )
     {
-      unsigned char * str = yajl_get_error(context->handle, 1, s, RAPTOR_BAD_CAST(int, len));
+      unsigned char * str;
+
+      /* YAJL describes an abort as an error, but it is not one in the
+       * content */
+      if(rdf_parser->failed)
+        return 1;
+
+      str = yajl_get_error(context->handle, 1, s, RAPTOR_BAD_CAST(int, len));
       raptor_parser_error(rdf_parser, "YAJL error: %s", (const char *) str);
       result = 1;
       yajl_free_error(context->handle, str);
+
+      /* The log handler may have aborted the parse over that error */
+      if(rdf_parser->failed)
+        return 1;
     }
   }
 
@@ -657,7 +699,12 @@ raptor_json_parse_chunk(raptor_parser* rdf_parser,
 
     if(status != yajl_status_ok)
     {
-      unsigned char * str = yajl_get_error(context->handle, 0, NULL, 0);
+      unsigned char * str;
+
+      if(rdf_parser->failed)
+        return 1;
+
+      str = yajl_get_error(context->handle, 0, NULL, 0);
       raptor_parser_error(rdf_parser, "YAJL error: %s", (const char *) str);
       result = 1;
       yajl_free_error(context->handle, str);
