@@ -41,6 +41,8 @@ for Turtle and XML output.<br />
 The N-Triples and N-Quads parsers now return failure if memory runs
 out.  Other parsers and serializers report more allocation failures
 through their return values.<br />
+Added <code>raptor_stringbuffer_copy_to_buffer()</code> for copying
+strings with a size limit that includes the terminating NUL.<br />
 Serializers report failed writes even at the end of a document and
 discard incomplete string output.<br />
 <code>rdfdiff</code> compares graphs with shared or cyclic blank nodes.

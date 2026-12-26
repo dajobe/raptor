@@ -1696,6 +1696,8 @@ RAPTOR_API
 size_t raptor_stringbuffer_length(raptor_stringbuffer* stringbuffer);
 RAPTOR_API
 int raptor_stringbuffer_copy_to_string(raptor_stringbuffer* stringbuffer, unsigned char *string, size_t length);
+RAPTOR_API
+int raptor_stringbuffer_copy_to_buffer(raptor_stringbuffer* stringbuffer, unsigned char *buffer, size_t capacity);
 
 /**
  * raptor_iostream_init_func:

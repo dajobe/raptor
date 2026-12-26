@@ -1620,7 +1620,7 @@ raptor_grddl_parse_chunk(raptor_parser* rdf_parser,
     return 1;
   }
 
-  raptor_stringbuffer_copy_to_string(grddl_parser->sb,
+  raptor_stringbuffer_copy_to_buffer(grddl_parser->sb,
                                      buffer, buffer_len + 1);
   
 

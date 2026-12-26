@@ -476,10 +476,7 @@ raptor_write_string_iostream_end(void *user_data)
   
   str = (void*)con->malloc_handler(len+1);
   if(str) {
-    if(len)
-      raptor_stringbuffer_copy_to_string(con->sb, (unsigned char*)str, len+1);
-    else
-      *(char*)str='\0';
+    raptor_stringbuffer_copy_to_buffer(con->sb, (unsigned char*)str, len + 1);
     *con->string_p = str;
   }
 

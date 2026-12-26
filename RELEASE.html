@@ -35,6 +35,13 @@ Fixed a heap buffer overflow when copying long language tags in
 
 <h3>API changes</h3>
 
+<p>Added <code>raptor_stringbuffer_copy_to_buffer()</code>. Pass the
+full destination size, including space for the terminating NUL.
+The existing <code>raptor_stringbuffer_copy_to_string()</code> still
+accepts the content length returned by
+<code>raptor_stringbuffer_length()</code>. When passing that length,
+allocate one extra byte for the NUL.</p>
+
 <p>Added <code>raptor_parser_get_error_count()</code> and
 <code>raptor_parser_get_warning_count()</code> to count messages from
 the most recent parse.  A parse can return zero after a recoverable

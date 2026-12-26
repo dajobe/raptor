@@ -279,7 +279,7 @@ EXPONENT [eE][+-]?[0-9]+
                   yylval->literal.string = RAPTOR_MALLOC(unsigned char*, len + 1);
                   if(!yylval->literal.string)
                     TURTLE_LEXER_FAIL();
-                  raptor_stringbuffer_copy_to_string(turtle_parser->sb, yylval->literal.string, len + 1);
+                  raptor_stringbuffer_copy_to_buffer(turtle_parser->sb, yylval->literal.string, len + 1);
                   yylval->literal.string[len]='\0';
                   yylval->literal.length = len;
 
@@ -341,7 +341,7 @@ EXPONENT [eE][+-]?[0-9]+
                   yylval->literal.string = RAPTOR_MALLOC(unsigned char*, len + 1);
                   if(!yylval->literal.string)
                     TURTLE_LEXER_FAIL();
-                  raptor_stringbuffer_copy_to_string(turtle_parser->sb, yylval->literal.string, len + 1);
+                  raptor_stringbuffer_copy_to_buffer(turtle_parser->sb, yylval->literal.string, len + 1);
                   yylval->literal.string[len]='\0';
                   yylval->literal.length = len;
 
@@ -538,7 +538,7 @@ turtle_copy_string_token(raptor_parser* rdf_parser,
   string = RAPTOR_MALLOC(unsigned char*, len + 1);
   if(string) {
     if(sb) 
-      raptor_stringbuffer_copy_to_string(sb, string, len+1);
+      raptor_stringbuffer_copy_to_buffer(sb, string, len + 1);
     string[len]='\0';
   }
 

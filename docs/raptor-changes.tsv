@@ -440,6 +440,7 @@
 2.0.16	raptor_term*	raptor_new_term_from_counted_string	(raptor_world* world, unsigned char* string, size_t length)	2.0.17	raptor_term*	raptor_new_term_from_counted_string	(raptor_world* world, const unsigned char* string, size_t length)	The input string is read-only.
 2.0.16	-	-	-	2.0.17	int	raptor_parser_get_error_count	(raptor_parser* rdf_parser)	-
 2.0.16	-	-	-	2.0.17	int	raptor_parser_get_warning_count	(raptor_parser* rdf_parser)	-
+2.0.16	-	-	-	2.0.17	int	raptor_stringbuffer_copy_to_buffer	(raptor_stringbuffer* stringbuffer, unsigned char *buffer, size_t capacity)	The capacity includes space for the terminating NUL.
 #
 # Types
 #

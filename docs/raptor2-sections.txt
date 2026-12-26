@@ -285,6 +285,7 @@ raptor_stringbuffer_prepend_string
 raptor_stringbuffer_as_string
 raptor_stringbuffer_length
 raptor_stringbuffer_copy_to_string
+raptor_stringbuffer_copy_to_buffer
 raptor_stringbuffer_write
 </SECTION>
 

@@ -543,32 +543,16 @@ raptor_stringbuffer_as_string(raptor_stringbuffer* stringbuffer)
 }
 
 
-/**
- * raptor_stringbuffer_copy_to_string:
- * @stringbuffer: raptor stringbuffer
- * @string: output string
- * @length: full size of output string buffer, including the NUL terminator
- *
- * Copy the stringbuffer into a string.
- * 
- * Copies the underlying string to a pre-allocated buffer.  @length
- * includes space for the terminating '\0', and the output string is
- * always '\0' terminated on success.
- *
- * Return value: non-0 on failure such as a NULL or too-small buffer; an
- * empty stringbuffer copies as the empty string
- **/
-int
-raptor_stringbuffer_copy_to_string(raptor_stringbuffer* stringbuffer,
-                                   unsigned char *string, size_t length)
+/* The caller has reserved one more byte for the terminator. */
+static int
+raptor_stringbuffer_copy(raptor_stringbuffer* stringbuffer,
+                         unsigned char *string, size_t max_length)
 {
   raptor_stringbuffer_node *node;
   unsigned char *p;
-  
-  if(!string || length < 1)
-    return 1;
 
-  if(stringbuffer->length >= length) {
+  if(stringbuffer->length > max_length ||
+     RAPTOR_SIZE_T_ADD_OVERFLOWS(stringbuffer->length, 1)) {
     *string = '\0';
     return 1;
   }
@@ -580,6 +564,52 @@ raptor_stringbuffer_copy_to_string(raptor_stringbuffer* stringbuffer,
   }
   *p='\0';
   return 0;
+}
+
+
+/**
+ * raptor_stringbuffer_copy_to_string:
+ * @stringbuffer: raptor stringbuffer
+ * @string: output string
+ * @length: maximum number of bytes to copy, excluding the terminating NUL
+ *
+ * Copy the contents and append a NUL.  If @length is the value returned
+ * by raptor_stringbuffer_length(), allocate at least @length + 1 bytes.
+ * For a buffer of known capacity use raptor_stringbuffer_copy_to_buffer().
+ *
+ * Return value: non-zero for a NULL destination, zero length or content
+ * longer than @length
+ **/
+int
+raptor_stringbuffer_copy_to_string(raptor_stringbuffer* stringbuffer,
+                                   unsigned char *string, size_t length)
+{
+  if(!string || !length)
+    return 1;
+
+  return raptor_stringbuffer_copy(stringbuffer, string, length);
+}
+
+
+/**
+ * raptor_stringbuffer_copy_to_buffer:
+ * @stringbuffer: raptor stringbuffer
+ * @buffer: destination buffer
+ * @capacity: total buffer size in bytes, including space for the NUL
+ *
+ * Copy the contents and append a NUL.  If the contents will not fit,
+ * write an empty string when @capacity is non-zero.
+ *
+ * Return value: non-zero for a NULL or too-small buffer
+ **/
+int
+raptor_stringbuffer_copy_to_buffer(raptor_stringbuffer* stringbuffer,
+                                   unsigned char *buffer, size_t capacity)
+{
+  if(!buffer || !capacity)
+    return 1;
+
+  return raptor_stringbuffer_copy(stringbuffer, buffer, capacity - 1);
 }
 
 
@@ -844,8 +874,9 @@ main(int argc, char *argv[])
             program);
     exit(1);
   }
-  if(raptor_stringbuffer_as_string(sb)) {
-    fprintf(stderr, "%s: as-string SIZE_MAX boundary did not fail cleanly\n",
+  if(raptor_stringbuffer_as_string(sb) ||
+     !raptor_stringbuffer_copy_to_string(sb, copy_string, ~(size_t)0)) {
+    fprintf(stderr, "%s: SIZE_MAX boundary did not fail cleanly\n",
             program);
     exit(1);
   }
@@ -890,6 +921,16 @@ main(int argc, char *argv[])
     exit(1);
   }
 
+  {
+    unsigned char empty = '!';
+    if(!raptor_stringbuffer_copy_to_buffer(sb, &empty, 0) || empty != '!' ||
+       !raptor_stringbuffer_copy_to_buffer(sb, NULL, 1) ||
+       raptor_stringbuffer_copy_to_buffer(sb, &empty, 1) || empty) {
+      fprintf(stderr, "%s: empty string copy failed\n", program);
+      exit(1);
+    }
+  }
+
   for(i = 0; i < TEST_ITEMS_COUNT; i++) {
     int rc;
     len = strlen(items[i]);
@@ -919,7 +960,9 @@ main(int argc, char *argv[])
             program);
     exit(1);
   }
-  if(!raptor_stringbuffer_copy_to_string(sb, copy_string, len)) {
+  if(!raptor_stringbuffer_copy_to_buffer(sb, copy_string, len) ||
+     copy_string[0] ||
+     !raptor_stringbuffer_copy_to_string(sb, copy_string, len - 1)) {
     fprintf(stderr, "%s: exact-size copy buffer did not fail\n", program);
     exit(1);
   }
@@ -931,7 +974,14 @@ main(int argc, char *argv[])
             program);
     exit(1);
   }
-  if(raptor_stringbuffer_copy_to_string(sb, copy_string, len + 1) ||
+  /* Released Redland and Rasqal allocate len + 1 but pass len. */
+  copy_string[len] = '!';
+  if(raptor_stringbuffer_copy_to_string(sb, copy_string, len) ||
+     copy_string[len] || memcmp(copy_string, items_string, len)) {
+    fprintf(stderr, "%s: copy with payload length failed\n", program);
+    exit(1);
+  }
+  if(raptor_stringbuffer_copy_to_buffer(sb, copy_string, len + 1) ||
      strcmp((const char*)copy_string, items_string)) {
     fprintf(stderr, "%s: size-plus-one copy buffer failed\n", program);
     exit(1);
@@ -1110,7 +1160,7 @@ main(int argc, char *argv[])
 #endif
 
   copy_string = (unsigned char*)malloc(COPY_STRING_BUFFER_SIZE);
-  if(raptor_stringbuffer_copy_to_string(sb1, copy_string, COPY_STRING_BUFFER_SIZE)) {
+  if(raptor_stringbuffer_copy_to_buffer(sb1, copy_string, COPY_STRING_BUFFER_SIZE)) {
     fprintf(stderr, "%s: copying string buffer to string failed\n",
             program);
     exit(1);

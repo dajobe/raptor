@@ -888,10 +888,7 @@ raptor_www_fetch_to_string(raptor_www *www, raptor_uri *uri,
     size_t len = raptor_stringbuffer_length(sb);
     str = (void*)effective_malloc_handler(len+1);
     if(str) {
-      if(len)
-        raptor_stringbuffer_copy_to_string(sb, (unsigned char*)str, len+1);
-      else
-        *(char*)str = '\0';
+      raptor_stringbuffer_copy_to_buffer(sb, (unsigned char*)str, len + 1);
       *string_p = str;
       if(length_p)
         *length_p = len;
