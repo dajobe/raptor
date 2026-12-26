@@ -43,12 +43,20 @@ void rdfa_set_failed(rdfacontext* context)
    }
 
    root = context->root ? context->root : context;
+   if(root->failed)
+   {
+      return;
+   }
    root->failed = 1;
 
    /* The XML parser is not stopped here.  The handler that is running
     * can still be reading names and values that the XML parser owns,
     * and stopping it can free them. */
 #ifdef LIBRDFA_IN_RAPTOR
+   if(root->world != NULL)
+   {
+      root->world->memory_failures++;
+   }
    if(root->callback_data != NULL)
    {
       raptor_parser_parse_abort((raptor_parser*)root->callback_data);

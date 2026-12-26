@@ -1025,6 +1025,7 @@ raptor_sax2_start_element(void* user_data, const unsigned char *name,
   return;
 
   fail:
+  sax2->world->memory_failures++;
   raptor_sax2_parse_abort(sax2);
   if(xml_atts_copy) {
     memcpy((void*)atts, xml_atts_copy, xml_atts_size);

@@ -526,8 +526,13 @@ raptor_ntriples_parse_lines(raptor_parser* rdf_parser,
     fputs("<<<\n", stderr);
 #endif
     *ptr = '\0';
-    if(raptor_ntriples_parse_line(rdf_parser, line_start, len) ||
-       rdf_parser->failed)
+    if(raptor_ntriples_parse_line(rdf_parser, line_start, len)) {
+      /* A previous line in this chunk may have logged a syntax error.
+       * Let a parent GRDDL parser distinguish this allocation failure. */
+      rdf_parser->world->memory_failures++;
+      return 1;
+    }
+    if(rdf_parser->failed)
       return 1;
     
     rdf_parser->locator.line++;
@@ -558,8 +563,10 @@ raptor_ntriples_parse_lines(raptor_parser* rdf_parser,
     RAPTOR_DEBUG3("collapsing buffer from %ld to %ld bytes\n", ntriples_parser->line_length, len);
 #endif
     buffer = RAPTOR_MALLOC(unsigned char*, len + 1);
-    if(!buffer)
+    if(!buffer) {
+      rdf_parser->world->memory_failures++;
       return 1;
+    }
 
     memcpy(buffer, 
            ntriples_parser->line + ntriples_parser->line_length - len,

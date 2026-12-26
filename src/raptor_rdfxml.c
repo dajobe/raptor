@@ -542,6 +542,16 @@ raptor_rdfxml_fail(raptor_parser* rdf_parser)
 }
 
 
+/* Keep an allocation failure distinct from a recoverable input error
+ * earlier in the same chunk when GRDDL runs this parser. */
+static void
+raptor_rdfxml_no_memory(raptor_parser* rdf_parser)
+{
+  rdf_parser->world->memory_failures++;
+  raptor_rdfxml_fail(rdf_parser);
+}
+
+
 typedef enum {
   RAPTOR_RDFXML_NFC_PROPERTY_ATTRIBUTE,
   RAPTOR_RDFXML_NFC_PROPERTY_ELEMENT,
@@ -573,7 +583,7 @@ raptor_rdfxml_check_nfc(raptor_parser *rdf_parser,
 
   nfc = raptor_unicode_check_utf8_nfc_string(value, len);
   if(nfc < 0) {
-    raptor_rdfxml_fail(rdf_parser);
+    raptor_rdfxml_no_memory(rdf_parser);
     return 1;
   }
   if(nfc)
@@ -672,7 +682,7 @@ raptor_rdfxml_start_element_handler(void *user_data,
   /* Create new element structure */
   element = RAPTOR_CALLOC(raptor_rdfxml_element*, 1, sizeof(*element));
   if(!element) {
-    raptor_rdfxml_fail(rdf_parser);
+    raptor_rdfxml_no_memory(rdf_parser);
     return;
   }
   element->world = rdf_parser->world;
@@ -697,7 +707,7 @@ raptor_rdfxml_start_element_handler(void *user_data,
     new_named_attrs = RAPTOR_CALLOC(raptor_qname**, ns_attributes_count, 
                                     sizeof(raptor_qname*));
     if(!new_named_attrs) {
-      raptor_rdfxml_fail(rdf_parser);
+      raptor_rdfxml_no_memory(rdf_parser);
       return;
     }
 
@@ -1029,7 +1039,7 @@ raptor_rdfxml_comment_handler(void *user_data, raptor_xml_element* xml_element,
     if(element->child_content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_XML_LITERAL) {
       raptor_xml_writer_comment(rdf_xml_parser->xml_writer, s);
       if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer))
-        raptor_rdfxml_fail(rdf_parser);
+        raptor_rdfxml_no_memory(rdf_parser);
     }
   }
   
@@ -1356,13 +1366,13 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
     return;
 
   if(!subject_term || !predicate_uri || !object_term) {
-    raptor_rdfxml_fail(rdf_parser);
+    raptor_rdfxml_no_memory(rdf_parser);
     return;
   }
 
   predicate_term = raptor_new_term_from_uri(rdf_parser->world, predicate_uri);
   if(!predicate_term) {
-    raptor_rdfxml_fail(rdf_parser);
+    raptor_rdfxml_no_memory(rdf_parser);
     return;
   }
 
@@ -1465,7 +1475,7 @@ raptor_rdfxml_generate_statement(raptor_parser *rdf_parser,
   goto generate_tidy;
 
  generate_fail:
-  raptor_rdfxml_fail(rdf_parser);
+  raptor_rdfxml_no_memory(rdf_parser);
 
  generate_tidy:
   /* Tidy up things allocated here */
@@ -2502,7 +2512,7 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
   return;
 
   oom:
-  raptor_rdfxml_fail(rdf_parser);
+  raptor_rdfxml_no_memory(rdf_parser);
   element->state = RAPTOR_STATE_SKIPPING;
 }
 
@@ -3058,7 +3068,7 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
   return;
 
   oom:
-  raptor_rdfxml_fail(rdf_parser);
+  raptor_rdfxml_no_memory(rdf_parser);
   element->state = RAPTOR_STATE_SKIPPING;
 }
 
@@ -3184,13 +3194,13 @@ raptor_rdfxml_cdata_grammar(raptor_parser *rdf_parser,
      * success, or like bad XML if the input is cut short. */
     raptor_xml_writer_cdata_counted(rdf_xml_parser->xml_writer, s, len);
     if(raptor_xml_writer_failed(rdf_xml_parser->xml_writer)) {
-      raptor_rdfxml_fail(rdf_parser);
+      raptor_rdfxml_no_memory(rdf_parser);
       return;
     }
   } else {
     if(raptor_stringbuffer_append_counted_string(xml_element->content_cdata_sb,
                                                  s, len, 1)) {
-      raptor_rdfxml_fail(rdf_parser);
+      raptor_rdfxml_no_memory(rdf_parser);
       return;
     }
     element->content_cdata_all_whitespace &= all_whitespace;
@@ -3271,11 +3281,13 @@ raptor_rdfxml_record_ID(raptor_parser *rdf_parser,
     /* The set takes no empty ID, which is in the document and is
      * reported.  Anything else it could not record is a failed
      * allocation, which is not an error in the input. */
-    if(!id_len)
+    if(!id_len) {
       raptor_parser_fatal_error(rdf_parser,
                                 "Failed to record rdf:%s value '%s'",
                                 name, id);
-    raptor_rdfxml_fail(rdf_parser);
+      raptor_rdfxml_fail(rdf_parser);
+    } else
+      raptor_rdfxml_no_memory(rdf_parser);
   } else if(rc > 0)
     raptor_parser_error(rdf_parser, "Duplicated rdf:%s value '%s'", name, id);
 

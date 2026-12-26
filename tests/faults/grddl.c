@@ -70,7 +70,12 @@ static const struct {
   { FILE_NAME("one.rdf"), RDF_START RDF_ONE("one") "</rdf:RDF>" },
   { FILE_NAME("two.nt"),
     "<http://example.org/two> <http://example.org/p> \"two\" .\n" },
+  { FILE_NAME("mixed.nt"),
+    "bad line\n<http://example.org/ok> <http://example.org/p> \"ok\" .\n" },
   { FILE_NAME("bad.rdf"), RDF_START RDF_ONE("bad") "</wrong>" },
+  { FILE_NAME("mixed.rdf"), RDF_START
+    "<rdf:Description rdf:about='http://example.org/s'><bad/>"
+    "</rdf:Description>" RDF_ONE("ok") "</rdf:RDF>" },
   { FILE_NAME("unknown"), "nothing that a parser recognises" },
   /* Transformations that give RDF/XML, RDFa and N-Triples. */
 #ifdef RAPTOR_PARSER_RDFA
@@ -350,6 +355,14 @@ test_bad_links(raptor_world* world)
                      HTML_START "><head><title>T</title>"
                      LINK("missing.rdf") LINK("one.rdf") LINK("bad.rdf")
                      "</head><body/></html>", 2, 1) ||
+         sweep_grddl(world, "recoverable error before a statement",
+                     HTML_START "><head><title>T</title>"
+                     LINK("mixed.nt")
+                     "</head><body/></html>", 1, 1) ||
+         sweep_grddl(world, "recoverable RDF/XML error before a statement",
+                     HTML_START "><head><title>T</title>"
+                     LINK("mixed.rdf")
+                     "</head><body/></html>", 1, 1) ||
          sweep_grddl(world, "unknown link",
                      HTML_START "><head><title>T</title>"
                      LINK("one.rdf") LINK("unknown")

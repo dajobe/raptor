@@ -556,6 +556,7 @@ raptor_parser_parse_chunk(raptor_parser* rdf_parser,
   if(rdf_parser->sb &&
      raptor_stringbuffer_append_counted_string(rdf_parser->sb, buffer, len, 1)) {
     /* The content being saved would have a gap */
+    rdf_parser->world->memory_failures++;
     rdf_parser->failed = 1;
     return 1;
   }
