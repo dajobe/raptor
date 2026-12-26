@@ -333,6 +333,64 @@ count_string(const text *t, const char *find)
   return count;
 }
 
+static void
+count_errors(void *data, raptor_log_message *message)
+{
+  if(message->level >= RAPTOR_LOG_LEVEL_ERROR)
+    (*(int*)data)++;
+}
+
+/* Redland serializes to a caller-owned string stream and stops on the
+ * first failed statement.  Unrepresentable triples must not prevent
+ * later ones from being written, or leave an open element behind. */
+static int
+test_rdfxml_recovery(test_state *state)
+{
+  static const triple mixed[] = {
+    { EX_NS "s", EX_NS "p", "'before" },
+    { EX_NS "bad\xfc", EX_NS "p", "'omitted" },
+    { EX_NS "s", "http://bad.example.org/", "'omitted" },
+    { EX_NS "s", EX_NS "p", "'omitted\xfc" },
+    { EX_NS "s", EX_NS "p", EX_NS "bad\xc2x" },
+    { EX_NS "s", EX_NS "p", "'after" },
+    { NULL, NULL, NULL }
+  };
+  raptor_world *world = state->world;
+  raptor_serializer *serializer = raptor_new_serializer(world, state->name);
+  text result = { NULL, 0 };
+  raptor_iostream *io = raptor_new_iostream_to_string(world, &result.string,
+                                                       &result.length, NULL);
+  int errors = 0;
+  int failed;
+
+  raptor_world_set_log_handler(world, &errors, count_errors);
+  failed = !serializer || !io ||
+           raptor_serializer_start_to_iostream(serializer, state->base_uri, io) ||
+           write_triples(world, serializer, mixed) ||
+           raptor_serializer_serialize_end(serializer);
+  raptor_world_set_log_handler(world, NULL, NULL);
+  if(io)
+    raptor_free_iostream(io);
+  if(failed || !result.string || errors != 4 ||
+     count_string(&result, "<rdf:Description") != 2 ||
+     count_string(&result, "</rdf:Description>") != 2 ||
+     count_string(&result, "<!-- Skipped RDF statement") != 4 ||
+     count_string(&result, "omitted") || count_string(&result, "bad") ||
+     !count_string(&result, ">before<") || !count_string(&result, ">after<") ||
+     !count_string(&result, "</rdf:RDF>")) {
+    fprintf(stderr, "rdfxml: recovery failed with %d errors\n%s\n", errors,
+            result.string ? (const char*)result.string : "(missing)");
+    failed = 1;
+  } else {
+    failed = check_document(state, serializer, second_triples,
+                            &state->second, "after skipped statements");
+  }
+  if(serializer)
+    raptor_free_serializer(serializer);
+  free_text(&result);
+  return failed;
+}
+
 /* The documents that the others are compared with hold their own
  * statements, so that two documents with none are not taken as equal */
 static int
@@ -401,6 +459,8 @@ test_serializer(raptor_world *world, raptor_uri *base_uri, const char *name)
     }
     if(!strcmp(name, "dot"))
       failures += check_dot_nodes(&state);
+    if(!strcmp(name, "rdfxml"))
+      failures += test_rdfxml_recovery(&state);
   }
 
   free_text(&state.first);

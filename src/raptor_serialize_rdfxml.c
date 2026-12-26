@@ -349,6 +349,88 @@ raptor_rdfxml_ensure_writen_header(raptor_serializer* serializer,
 }
 
 
+/* Check before emitting rdf:Description.  Once an attribute has reached
+ * the XML writer an encoding error can no longer be recovered locally. */
+static int
+raptor_rdfxml_valid_utf8(const unsigned char *s, size_t len)
+{
+  while(len) {
+    if(*s < 0x80) {
+      s++;
+      len--;
+    } else {
+      raptor_unichar c;
+      int i;
+      int n = raptor_unicode_utf8_string_get_char(s, len, &c);
+      if(n < 1 || n > 4 || (c >= 0xd800 && c <= 0xdfff))
+        return 0;
+      /* The decoder masks the high bits of continuation bytes. */
+      for(i = 1; i < n; i++)
+        if((s[i] & 0xc0) != 0x80)
+          return 0;
+      s += n;
+      len -= RAPTOR_GOOD_CAST(size_t, n);
+    }
+  }
+  return 1;
+}
+
+
+static int
+raptor_rdfxml_term_valid_utf8(const raptor_term *term)
+{
+  raptor_uri *uri;
+  const unsigned char *s;
+  size_t len;
+
+  switch(term->type) {
+    case RAPTOR_TERM_TYPE_URI:
+      uri = term->value.uri;
+      break;
+    case RAPTOR_TERM_TYPE_BLANK:
+      return raptor_rdfxml_valid_utf8(term->value.blank.string,
+                                      term->value.blank.string_len);
+    case RAPTOR_TERM_TYPE_LITERAL:
+      if(!raptor_rdfxml_valid_utf8(term->value.literal.string,
+                                   term->value.literal.string_len) ||
+         !raptor_rdfxml_valid_utf8(term->value.literal.language,
+                                   term->value.literal.language_len))
+        return 0;
+      uri = term->value.literal.datatype;
+      if(!uri)
+        return 1;
+      break;
+    case RAPTOR_TERM_TYPE_UNKNOWN:
+    default:
+      return 1; /* The serializer diagnoses unsupported term types. */
+  }
+
+  s = raptor_uri_as_counted_string(uri, &len);
+  return s && raptor_rdfxml_valid_utf8(s, len);
+}
+
+
+/* Make omissions visible even to a reader without the application log.
+ * Only fixed messages go into the XML, never the offending input. */
+static int
+raptor_rdfxml_skip_statement(raptor_serializer *serializer, const char *message,
+                             const unsigned char *predicate_uri)
+{
+  raptor_rdfxml_serializer_context *context = (raptor_rdfxml_serializer_context*)serializer->context;
+  raptor_xml_writer *writer = context->xml_writer;
+
+  if(predicate_uri)
+    raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
+                               "Cannot split predicate URI %s into an XML qname - skipping statement", predicate_uri);
+  else
+    raptor_log_error(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL, message);
+  raptor_xml_writer_raw_counted(writer, (const unsigned char*)"  ", 2);
+  raptor_xml_writer_comment(writer, (const unsigned char*)message);
+  raptor_xml_writer_raw_counted(writer, (const unsigned char*)"\n", 1);
+  return raptor_xml_writer_failed(writer);
+}
+
+
 /* serialize a statement */
 static int
 raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
@@ -379,6 +461,16 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
   if(raptor_rdfxml_ensure_writen_header(serializer, context))
     return 1;
 
+  if(!raptor_rdfxml_term_valid_utf8(statement->subject))
+    return raptor_rdfxml_skip_statement(serializer,
+        "Skipped RDF statement because the subject contains invalid UTF-8.", NULL);
+  if(!raptor_rdfxml_term_valid_utf8(statement->predicate))
+    return raptor_rdfxml_skip_statement(serializer,
+        "Skipped RDF statement because the predicate contains invalid UTF-8.", NULL);
+  if(!raptor_rdfxml_term_valid_utf8(statement->object))
+    return raptor_rdfxml_skip_statement(serializer,
+        "Skipped RDF statement because the object contains invalid UTF-8.", NULL);
+
   if(statement->predicate->type == RAPTOR_TERM_TYPE_URI) {
     unsigned char *p;
     size_t uri_len;
@@ -403,9 +495,9 @@ raptor_rdfxml_serialize_statement(raptor_serializer* serializer,
     }
 
     if(!name || (name == uri_string)) {
-      raptor_log_error_formatted(serializer->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                                 "Cannot split predicate URI %s into an XML qname - skipping statement", uri_string);
-      rc = 0; /* skip but do not return an error */
+      rc = raptor_rdfxml_skip_statement(serializer,
+          "Skipped RDF statement because the predicate has no XML QName.",
+          uri_string);
       goto tidy;
     }
 

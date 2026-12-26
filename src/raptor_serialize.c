@@ -700,6 +700,9 @@ raptor_serializer_set_namespace_from_namespace(raptor_serializer* rdf_serializer
  *
  * Serialize a statement.
  *
+ * The rdfxml serializer can skip a statement that it cannot represent.
+ * It logs an error and returns zero so the caller can continue.
+ *
  * A statement that fails is missing from the document, in whole or in
  * part, so the document has failed too: raptor_serializer_serialize_end()
  * will report that, including to a caller that did not check here.

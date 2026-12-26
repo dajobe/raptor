@@ -309,6 +309,12 @@ graph.  After an allocation failure or an abort, call
 <code>raptor_parser_parse_start()</code> before reusing the parser
 (<a href="https://github.com/dajobe/raptor/issues/173">#173</a>).</p>
 
+<p>The <code>rdfxml</code> serializer skips a statement with invalid
+UTF-8 or a predicate URI that cannot be split into an XML QName.
+It logs an error and writes an XML comment in place of the statement.
+This keeps the remaining statements readable even when an invalid URI
+would previously have left an unterminated XML attribute.</p>
+
 <p>A serializer fails to start if it cannot write its header.
 After a write fails, the stream refuses further writes and
 <code>raptor_serializer_serialize_statement()</code>,

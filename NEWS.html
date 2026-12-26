@@ -43,6 +43,8 @@ out.  Other parsers and serializers report more allocation failures
 through their return values.<br />
 Added <code>raptor_stringbuffer_copy_to_buffer()</code> for copying
 strings with a size limit that includes the terminating NUL.<br />
+The <code>rdfxml</code> serializer marks skipped statements with XML
+comments and continues writing the rest of the document.<br />
 Serializers report failed writes even at the end of a document and
 discard incomplete string output.<br />
 <code>rdfdiff</code> compares graphs with shared or cyclic blank nodes.

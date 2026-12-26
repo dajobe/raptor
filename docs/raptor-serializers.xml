@@ -107,6 +107,13 @@ as revised by the
 This writes a plain triple-based RDF/XML serialization with no
 optimisation or pretty-printing.
 </para>
+<para>
+If a term contains invalid UTF-8 or a predicate URI cannot be split
+into an XML QName, the serializer logs an error, writes an XML comment
+in place of the statement and continues with the next statement.
+Check the log if your application requires every statement to be
+represented. Allocation and output errors still fail the document.
+</para>
 
 </section>
 
