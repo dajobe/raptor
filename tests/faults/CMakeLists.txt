@@ -72,6 +72,7 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			serializer_sweeps.c
 			world.c
 			term.c
+			www.c
 			iostream.c
 			serializer.c
 			rdfxml_serializer.c
@@ -103,7 +104,8 @@ IF(RAPTOR_XML STREQUAL "libxml")
 			-Wl,--wrap=yajl_alloc,--wrap=yajl_get_error
 			-Wl,--wrap=raptor_init_parser_grddl_common
 			-Wl,--wrap=raptor_terminate_parser_grddl_common
-			-Wl,--wrap=xsltNewSecurityPrefs)
+			-Wl,--wrap=xsltNewSecurityPrefs
+			-Wl,--wrap=curl_slist_append,--wrap=curl_easy_setopt)
 		ADD_TEST(faults raptor_faults_test)
 		# The program does not run its tests with a libxml2 that is linked
 		# statically, whose own allocations the linker wraps as well.

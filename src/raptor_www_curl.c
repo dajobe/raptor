@@ -68,7 +68,12 @@ raptor_www_curl_receive(raptor_www* www, const char* effective_uri,
    */
   if(!www->final_uri && effective_uri && *effective_uri) {
     www->final_uri = raptor_new_uri(www->world, (const unsigned char*)effective_uri);
-    if(www->final_uri && www->final_uri_handler)
+    if(!www->final_uri) {
+      /* The caller would resolve the content against the wrong base URI */
+      raptor_www_no_memory(www);
+      return 0;
+    }
+    if(www->final_uri_handler)
       www->final_uri_handler(www, www->final_uri_userdata, www->final_uri);
   }
   /* libcurl skips the bodies of redirects it follows. At the first body
@@ -161,8 +166,10 @@ raptor_www_curl_header_callback(void* ptr, size_t size, size_t nmemb,
     raw_len--;
 
   type_buffer = RAPTOR_MALLOC(char*, raw_len + 1);
-  if(!type_buffer)
-    return bytes;
+  if(!type_buffer) {
+    raptor_www_no_memory(www);
+    return 0;
+  }
   memcpy(type_buffer, start, raw_len);
   type_buffer[raw_len] = '\0';
   if(www->type && www->free_type)
@@ -192,6 +199,8 @@ raptor_www_curl_init(raptor_www *www)
 
   if(!www->curl_handle) {
     www->curl_handle = curl_easy_init();
+    if(!www->curl_handle)
+      return 1;
     www->curl_init_here = 1;
   }
 
@@ -217,7 +226,7 @@ raptor_www_curl_init(raptor_www *www)
   curl_init_setopt_or_fail(www->curl_handle, CURLOPT_FOLLOWLOCATION, 1L);
 
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 2
-  curl_init_setopt_or_fail(www->curl_handle, CURLOPT_VERBOSE, (void*)1);
+  curl_init_setopt_or_fail(www->curl_handle, CURLOPT_VERBOSE, 1L);
 #endif
 
   curl_init_setopt_or_fail(www->curl_handle, CURLOPT_ERRORBUFFER,
@@ -243,6 +252,35 @@ raptor_www_curl_free(raptor_www *www)
 }
 
 
+/* Append a header to the list.  If that fails the list is as it was, for
+ * the caller to free.  Return non-0 on failure. */
+static int
+raptor_www_curl_add_header(raptor_www* www, struct curl_slist** slist_p,
+                           const char* header)
+{
+  struct curl_slist* slist = curl_slist_append(*slist_p, header);
+
+  if(!slist) {
+    raptor_www_no_memory(www);
+    return 1;
+  }
+  *slist_p = slist;
+  return 0;
+}
+
+
+/* Record a result that is not CURLE_OK.  Return non-0 if the caller has an
+ * error to report, or 0 if the operation failed for lack of memory. */
+static int
+raptor_www_curl_failed(raptor_www* www, CURLcode res)
+{
+  if(res == CURLE_OUT_OF_MEMORY)
+    raptor_www_no_memory(www);
+  www->failed = 1;
+  return !www->no_memory;
+}
+
+
 int
 raptor_www_curl_fetch(raptor_www *www) 
 {
@@ -255,8 +293,8 @@ raptor_www_curl_fetch(raptor_www *www)
   if(www->proxy) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_PROXY, www->proxy);
     if(res != CURLE_OK) {
-      www->failed = 1;
-      raptor_www_error(www, "Setting proxy to %s failed", www->proxy);
+      if(raptor_www_curl_failed(www, res))
+        raptor_www_error(www, "Setting proxy to %s failed", www->proxy);
       return 1;
     }
   }
@@ -264,8 +302,8 @@ raptor_www_curl_fetch(raptor_www *www)
   if(www->user_agent) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_USERAGENT, www->user_agent);
     if(res != CURLE_OK) {
-      www->failed = 1;
-      raptor_www_error(www, "Setting user agent to %s failed", www->user_agent);
+      if(raptor_www_curl_failed(www, res))
+        raptor_www_error(www, "Setting user agent to %s failed", www->user_agent);
       return 1;
     }
   }
@@ -294,41 +332,43 @@ raptor_www_curl_fetch(raptor_www *www)
   res = curl_easy_setopt(www->curl_handle, CURLOPT_FOLLOWLOCATION,
                          www->uri_filter ? 0L : 1L);
   if(res != CURLE_OK) {
-    www->failed = 1;
-    raptor_www_error(www, "Setting redirect handling failed");
+    if(raptor_www_curl_failed(www, res))
+      raptor_www_error(www, "Setting redirect handling failed");
     return 1;
   }
 
-  if(www->http_accept)
-    slist = curl_slist_append(slist, (const char*)www->http_accept);
+  if(www->http_accept &&
+     raptor_www_curl_add_header(www, &slist, www->http_accept))
+    goto cleanup;
 
   /* ALWAYS disable curl default "Pragma: no-cache" */
-  slist = curl_slist_append(slist, "Pragma:");
-  if(www->cache_control)
-    slist = curl_slist_append(slist, (const char*)www->cache_control);
+  if(raptor_www_curl_add_header(www, &slist, "Pragma:"))
+    goto cleanup;
+  if(www->cache_control &&
+     raptor_www_curl_add_header(www, &slist, www->cache_control))
+    goto cleanup;
 
-  if(slist) {
-    res = curl_easy_setopt(www->curl_handle, CURLOPT_HTTPHEADER, slist);
-    if(res != CURLE_OK) {
-      www->failed = 1;
+  res = curl_easy_setopt(www->curl_handle, CURLOPT_HTTPHEADER, slist);
+  if(res != CURLE_OK) {
+    if(raptor_www_curl_failed(www, res))
       raptor_www_error(www, "Setting request http headers failed");
-      return 1;
-    }
+    goto cleanup;
   }
 
   /* specify URL to get */
   res = curl_easy_setopt(www->curl_handle, CURLOPT_URL,
                          raptor_uri_as_string(www->uri));
   if(res != CURLE_OK) {
-    www->failed = 1;
-    raptor_www_error(www, "Setting request URL failed");
-    return 1;
+    if(raptor_www_curl_failed(www, res))
+      raptor_www_error(www, "Setting request URL failed");
+    goto cleanup;
   }
 
-  if(curl_easy_perform(www->curl_handle)) {
-    /* failed */
-    www->failed = 1;
-    raptor_www_error(www, "Resolving URI failed: %s", www->error_buffer);
+  res = curl_easy_perform(www->curl_handle);
+  if(res != CURLE_OK) {
+    /* A callback that ran out of memory made curl stop with its own error */
+    if(raptor_www_curl_failed(www, res))
+      raptor_www_error(www, "Resolving URI failed: %s", www->error_buffer);
   } else {
     long lstatus;
 
@@ -345,9 +385,13 @@ raptor_www_curl_fetch(raptor_www *www)
     raptor_www_curl_receive(www, raptor_www_curl_effective_uri(www), NULL, 0, 0);
   }
 
-  if(slist)
+cleanup:
+  if(slist) {
+    /* A connection given by the caller outlives the list */
+    (void)curl_easy_setopt(www->curl_handle, CURLOPT_HTTPHEADER, NULL);
     curl_slist_free_all(slist);
-  
+  }
+
   return www->failed;
 }
 
@@ -364,9 +408,10 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_filename) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_SSLCERT, cert_filename);
     if(res != CURLE_OK) {
-      www->failed = www->ssl_config_failed = 1;
-      raptor_www_error(www, "Setting request SSL cert filename to %s failed",
-                       cert_filename);
+      www->ssl_config_failed = 1;
+      if(raptor_www_curl_failed(www, res))
+        raptor_www_error(www, "Setting request SSL cert filename to %s failed",
+                         cert_filename);
       return 1;
     }
   }
@@ -375,9 +420,10 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_type) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_SSLCERTTYPE, cert_type);
     if(res != CURLE_OK) {
-      www->failed = www->ssl_config_failed = 1;
-      raptor_www_error(www, "Setting request SSL cert type to %s failed",
-                       cert_type);
+      www->ssl_config_failed = 1;
+      if(raptor_www_curl_failed(www, res))
+        raptor_www_error(www, "Setting request SSL cert type to %s failed",
+                         cert_type);
       return 1;
     }
   }
@@ -390,8 +436,9 @@ raptor_www_curl_set_ssl_cert_options(raptor_www* www,
   if(cert_passphrase) {
     res = curl_easy_setopt(www->curl_handle, CURLOPT_KEYPASSWD, cert_passphrase);
     if(res != CURLE_OK) {
-      www->failed = www->ssl_config_failed = 1;
-      raptor_www_error(www, "Setting request SSL cert pass phrase failed");
+      www->ssl_config_failed = 1;
+      if(raptor_www_curl_failed(www, res))
+        raptor_www_error(www, "Setting request SSL cert pass phrase failed");
       return 1;
     }
   }
@@ -410,9 +457,10 @@ raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer,
     verify_peer = 1;
   res = curl_easy_setopt(www->curl_handle, CURLOPT_SSL_VERIFYPEER, (long)verify_peer);
   if(res != CURLE_OK) {
-    www->failed = www->ssl_config_failed = 1;
-    raptor_www_error(www, "Setting request SSL verify peer flag %d failed",
-                     verify_peer);
+    www->ssl_config_failed = 1;
+    if(raptor_www_curl_failed(www, res))
+      raptor_www_error(www, "Setting request SSL verify peer flag %d failed",
+                       verify_peer);
     return 1;
   }
 
@@ -430,9 +478,10 @@ raptor_www_curl_set_ssl_verify_options(raptor_www* www, int verify_peer,
     verify_host = 2;
   res = curl_easy_setopt(www->curl_handle, CURLOPT_SSL_VERIFYHOST, (long)verify_host);
   if(res != CURLE_OK) {
-    www->failed = www->ssl_config_failed = 1;
-    raptor_www_error(www, "Setting request SSL verify host flag %d failed",
-                     verify_host);
+    www->ssl_config_failed = 1;
+    if(raptor_www_curl_failed(www, res))
+      raptor_www_error(www, "Setting request SSL verify host flag %d failed",
+                       verify_host);
     return 1;
   }
 

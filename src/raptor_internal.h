@@ -918,6 +918,7 @@ void raptor_qname_print(FILE *stream, raptor_qname* name);
 int raptor_uri_init(raptor_world* world);
 void raptor_uri_finish(raptor_world* world);
 raptor_uri* raptor_new_uri_from_rdf_ordinal(raptor_world* world, int ordinal);
+RAPTOR_INTERNAL_API char* raptor_uri_uri_string_to_filename_checked(const unsigned char *uri_string, size_t* len_p, unsigned char **fragment_p, size_t* fragment_len_p, int* failed_p);
 size_t raptor_uri_normalize_path(unsigned char* path_buffer, size_t path_len);
 RAPTOR_INTERNAL_API size_t raptor_uri_remove_dot_segments(unsigned char* path_buffer, size_t path_len);
 
@@ -1084,6 +1085,9 @@ struct  raptor_www_s {
   int free_type;
   size_t total_bytes;
   int failed;
+  /* An allocation failed during the fetch.  The fetch then fails without
+   * an error message, since nothing is wrong with the URI or response. */
+  int no_memory;
   int status_code;
 
   raptor_uri *uri;
@@ -1134,6 +1138,7 @@ struct  raptor_www_s {
 
 /* internal */
 void raptor_www_error(raptor_www *www, const char *message, ...) RAPTOR_PRINTF_FORMAT(2, 3);
+RAPTOR_INTERNAL_API void raptor_www_no_memory(raptor_www *www);
 
 int raptor_www_curl_init(raptor_www *www);
 void raptor_www_curl_free(raptor_www *www);

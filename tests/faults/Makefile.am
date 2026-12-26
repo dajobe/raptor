@@ -51,6 +51,7 @@ raptor_faults_test_SOURCES+=inject.c support.c
 raptor_faults_test_SOURCES+=parser_sweeps.c serializer_sweeps.c
 raptor_faults_test_SOURCES+=world.c
 raptor_faults_test_SOURCES+=term.c
+raptor_faults_test_SOURCES+=www.c
 raptor_faults_test_SOURCES+=iostream.c
 raptor_faults_test_SOURCES+=serializer.c
 raptor_faults_test_SOURCES+=rdfxml_serializer.c
@@ -73,4 +74,5 @@ raptor_faults_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=yajl_alloc,--wrap=yajl_get_error \
 	-Wl,--wrap=raptor_init_parser_grddl_common \
 	-Wl,--wrap=raptor_terminate_parser_grddl_common \
-	-Wl,--wrap=xsltNewSecurityPrefs
+	-Wl,--wrap=xsltNewSecurityPrefs \
+	-Wl,--wrap=curl_slist_append,--wrap=curl_easy_setopt

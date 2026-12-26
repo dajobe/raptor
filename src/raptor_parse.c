@@ -866,7 +866,10 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
       RAPTOR_FREE(char*, accept_h);
       if(ret)
         return 1;
-    }
+    } else if(rdf_parser->factory->accept_header ||
+              rdf_parser->factory->desc.mime_types)
+      /* The parser has types to ask for, so this is an allocation failure */
+      return 1;
   }
 
   rpbc.rdf_parser = rdf_parser;
@@ -885,9 +888,10 @@ raptor_parser_parse_uri_with_connection(raptor_parser* rdf_parser,
                                      raptor_parser_parse_uri_write_bytes, 
                                      &rpbc);
 
-  raptor_www_set_http_cache_control(rdf_parser->www, 
-                                    RAPTOR_OPTIONS_GET_STRING(rdf_parser, 
-                                                              RAPTOR_OPTION_WWW_HTTP_CACHE_CONTROL));
+  if(raptor_www_set_http_cache_control(rdf_parser->www,
+                                       RAPTOR_OPTIONS_GET_STRING(rdf_parser,
+                                                                 RAPTOR_OPTION_WWW_HTTP_CACHE_CONTROL)))
+    return 1;
 
   ua = RAPTOR_OPTIONS_GET_STRING(rdf_parser, RAPTOR_OPTION_WWW_HTTP_USER_AGENT);
   if(ua) {

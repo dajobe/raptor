@@ -75,6 +75,10 @@ struct fault_triggers {
                          * the call is made, and the first node that
                          * libxml allocates in it fails */
   int prefs;            /* xsltNewSecurityPrefs(), in a GRDDL build */
+  int curl_header;      /* curl_slist_append(), the Nth call from here */
+  int curl_option;      /* curl_easy_setopt() of this CURLOPT_ value,
+                         * which then returns curl_result */
+  int curl_result;
   size_t xml_least;     /* What libxml allocates for itself: see */
   size_t xml_exact;     /* hook_xml_allocator() */
 };
@@ -171,6 +175,7 @@ int check_serializer_reuse(raptor_world* world, const char* name,
  * gives a table with no tests in it: the condition is at its top. */
 extern const fault_test tests_world[];
 extern const fault_test tests_term[];
+extern const fault_test tests_www[];
 extern const fault_test tests_iostream[];
 extern const fault_test tests_serializer[];
 extern const fault_test tests_rdfxml_serializer[];

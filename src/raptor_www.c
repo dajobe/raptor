@@ -511,12 +511,9 @@ raptor_www_set_http_cache_control(raptor_www* www, const char* cache_control)
 
   RAPTOR_ASSERT_RETURN((strlen(header) != header_len), "Cache-Control header length is wrong", 1);
 
-  if(www->cache_control) {
-    RAPTOR_FREE(char*, www->cache_control);
-    www->cache_control = NULL;
-  }
-
   if(!cache_control) {
+    if(www->cache_control)
+      RAPTOR_FREE(char*, www->cache_control);
     www->cache_control = NULL;
     return 0;
   }
@@ -527,7 +524,10 @@ raptor_www_set_http_cache_control(raptor_www* www, const char* cache_control)
   cache_control_copy = RAPTOR_MALLOC(char*, len);
   if(!cache_control_copy)
     return 1;
-  
+
+  /* As for the other settings, a failure keeps the previous value */
+  if(www->cache_control)
+    RAPTOR_FREE(char*, www->cache_control);
   www->cache_control = cache_control_copy;
 
   /* copy header name */
@@ -664,6 +664,22 @@ raptor_www_abort(raptor_www* www, const char *reason)
 }
 
 
+/*
+ * raptor_www_no_memory:
+ * @www: WWW object
+ *
+ * INTERNAL - Fail an ongoing WWW operation because an allocation failed.
+ *
+ * As raptor_www_abort(), and the fetch reports no error message.
+ */
+void
+raptor_www_no_memory(raptor_www* www)
+{
+  www->failed = 1;
+  www->no_memory = 1;
+}
+
+
 void
 raptor_www_error(raptor_www* www, const char *message, ...) 
 {
@@ -709,6 +725,7 @@ raptor_www_file_fetch(raptor_www* www)
 {
   char *filename;
   FILE *fh;
+  int no_memory = 0;
   unsigned char *uri_string = raptor_uri_as_string(www->uri);
 #if defined(HAVE_UNISTD_H) && defined(HAVE_SYS_STAT_H)
   struct stat buf;
@@ -716,9 +733,13 @@ raptor_www_file_fetch(raptor_www* www)
   
   www->status_code = 200;
 
-  filename = raptor_uri_uri_string_to_filename(uri_string);
+  filename = raptor_uri_uri_string_to_filename_checked(uri_string, NULL,
+                                                       NULL, NULL, &no_memory);
   if(!filename) {
-    raptor_www_error(www, "Not a file: URI");
+    if(no_memory)
+      raptor_www_no_memory(www);
+    else
+      raptor_www_error(www, "Not a file: URI");
     return 1;
   }
 
@@ -785,6 +806,7 @@ raptor_www_fetch(raptor_www *www, raptor_uri *uri)
 
   /* Keep request settings and handlers, but discard the previous response. */
   www->failed = 0;
+  www->no_memory = 0;
   www->status_code = 0;
   www->total_bytes = 0;
   if(www->type && www->free_type)
@@ -829,7 +851,10 @@ raptor_www_fetch_to_string_write_bytes(raptor_www* www, void *userdata,
   raptor_stringbuffer* sb = (raptor_stringbuffer*)userdata;
   size_t len = size * nmemb;
 
-  raptor_stringbuffer_append_counted_string(sb, (unsigned char*)ptr, len, 1);
+  /* Losing a block must not return the rest as if it were the content */
+  if(!www->failed &&
+     raptor_stringbuffer_append_counted_string(sb, (unsigned char*)ptr, len, 1))
+    raptor_www_no_memory(www);
 }
 
 

@@ -101,8 +101,6 @@ struct raptor_uri_s {
 
 #define RAPTOR_URI_GETCWD_MAX 65536
 
-static char* raptor_uri_uri_string_to_filename_checked(const unsigned char *uri_string, size_t* len_p, unsigned char **fragment_p, size_t* fragment_len_p, int* failed_p);
-
 static int
 raptor_uri_hex_digit(unsigned char c)
 {
@@ -1164,7 +1162,7 @@ raptor_uri_uri_string_to_counted_filename_fragment(const unsigned char *uri_stri
  *
  * Return value: A newly allocated string with the filename or NULL
  */
-static char *
+char *
 raptor_uri_uri_string_to_filename_checked(const unsigned char *uri_string,
                                           size_t* len_p,
                                           unsigned char **fragment_p,

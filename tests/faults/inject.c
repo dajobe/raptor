@@ -22,7 +22,12 @@
 
 #include "faults.h"
 
+#include <stdarg.h>
+
 #include <libxml/parser.h>
+#ifdef RAPTOR_WWW_LIBCURL
+#include <curl/curl.h>
+#endif
 
 
 /*
@@ -165,6 +170,58 @@ __wrap_xsltNewSecurityPrefs(void)
   if(take(&armed.prefs))
     return NULL;
   return __real_xsltNewSecurityPrefs();
+}
+#endif
+
+#ifdef RAPTOR_WWW_LIBCURL
+/* What libcurl allocates is out of reach of the malloc() wrapper too */
+struct curl_slist* __real_curl_slist_append(struct curl_slist*, const char*);
+struct curl_slist* __wrap_curl_slist_append(struct curl_slist*, const char*);
+CURLcode __real_curl_easy_setopt(CURL*, CURLoption, ...);
+CURLcode __wrap_curl_easy_setopt(CURL*, CURLoption, ...);
+
+struct curl_slist*
+__wrap_curl_slist_append(struct curl_slist* list, const char* value)
+{
+  if(armed.curl_header && !--armed.curl_header) {
+    injected = 1;
+    return NULL;
+  }
+  return __real_curl_slist_append(list, value);
+}
+
+/* Read callback arguments with their function pointer types. */
+CURLcode
+__wrap_curl_easy_setopt(CURL* handle, CURLoption option, ...)
+{
+  typedef size_t (*write_callback)(void*, size_t, size_t, void*);
+  va_list arguments;
+  CURLcode rc;
+
+  if(armed.curl_option == (int)option && take(&armed.curl_option))
+    return (CURLcode)armed.curl_result;
+
+  va_start(arguments, option);
+  if(option == CURLOPT_WRITEFUNCTION || option == CURLOPT_HEADERFUNCTION)
+    rc = __real_curl_easy_setopt(handle, option, va_arg(arguments, write_callback));
+#if LIBCURL_VERSION_NUM >= 0x071505
+  else if(option == CURLOPT_OPENSOCKETFUNCTION)
+    rc = __real_curl_easy_setopt(handle, option,
+                                 va_arg(arguments, curl_opensocket_callback));
+  else if(option == CURLOPT_SOCKOPTFUNCTION)
+    rc = __real_curl_easy_setopt(handle, option,
+                                 va_arg(arguments, curl_sockopt_callback));
+#endif
+  else if((int)option < CURLOPTTYPE_OBJECTPOINT)
+    rc = __real_curl_easy_setopt(handle, option, va_arg(arguments, long));
+  else if((int)option >= CURLOPTTYPE_OFF_T &&
+          (int)option < CURLOPTTYPE_OFF_T + 10000)
+    rc = __real_curl_easy_setopt(handle, option,
+                                 va_arg(arguments, curl_off_t));
+  else
+    rc = __real_curl_easy_setopt(handle, option, va_arg(arguments, void*));
+  va_end(arguments);
+  return rc;
 }
 #endif
 
