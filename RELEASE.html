@@ -89,6 +89,16 @@ restores the application's structured error handler with its original
 context
 (<a href="https://github.com/dajobe/raptor/issues/152">#152</a>).</p>
 
+<p>Freeing a world now avoids restoring libxml2 error handlers that
+refer to a world already freed.  Using multiple Raptor worlds
+remains unsupported
+(<a href="https://github.com/dajobe/raptor/issues/181">#181</a>).</p>
+
+<p>Fixed a regression in the XML error handling changes that caused
+the RDF/XML parser to return success without delivering statements
+on Debian 13.  The test suite now runs on Debian 13 in CI
+(<a href="https://github.com/dajobe/raptor/issues/182">#182</a>).</p>
+
 <p>Removed the unused <code>RAPTOR_NORETURN</code>
 macro and hid internal functions from the shared library.</p>
 
@@ -216,6 +226,11 @@ stylesheet URI and line number
 the <code>guess</code> parser.  GRDDL detects the syntax internally
 without making <code>guess</code> available to applications
 (<a href="https://github.com/dajobe/raptor/issues/179">#179</a>).</p>
+
+<p>The GRDDL parser now reports a parse error for an empty XSLT
+stylesheet.  Previously this could crash an application processing
+untrusted documents and cause a denial of service
+(<a href="https://github.com/dajobe/raptor/issues/183">#183</a>).</p>
 
 <p>SAX2 ignores empty chunks before the end of the document.
 RDF/XML and TriG close an open graph in the chunk that fails.  If

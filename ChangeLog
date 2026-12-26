@@ -1,5 +1,27 @@
 2026-12-25  Dave Beckett <dave@dajobe.org>
 
+	* src/raptor_grddl.c, tests/grddl/CMakeLists.txt,
+	tests/grddl/Makefile.am, tests/grddl/bad-01.html,
+	tests/grddl/bad-02.html, tests/grddl/transform-blank.xsl,
+	tests/grddl/transform-empty.xsl: Fixed a GRDDL parser crash with an
+	empty XSLT stylesheet
+
+	* .github/workflows/ci.yml: Added a CI build on Debian 13
+
+	* src/raptor_internal.h, src/raptor_libxml.c, src/raptor_sax2.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/issue182.c: Fixed lost XML element callbacks with
+	Debian's libxml2
+
+	* docs/raptor-tutorial-api-conventions.xml, src/raptor2.h.in,
+	src/raptor_internal.h, src/raptor_libxml.c,
+	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/libxml_handler_restore.c: Fixed libxml2 error handlers
+	left pointing to a freed Raptor world
+
+	* ChangeLog, NEWS.html, RELEASE.html, docs/raptor-changes.tsv:
+	Updated the draft release notes and ChangeLog for Raptor 2.0.17
+
 	* src/raptor_grddl.c, src/raptor_internal.h, src/raptor_libxml.c,
 	tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
 	tests/bugs/issue178.c: Fixed the world and location of GRDDL parser

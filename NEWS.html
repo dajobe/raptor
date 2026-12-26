@@ -27,8 +27,9 @@ and uses the final HTTP response's media type after redirects.<br />
 The <code>guess</code> parser selects a syntax for each new document.
 With ICU enabled, the RDF/XML parser checks Unicode normalization (NFC).<br />
 XML parse errors now include the document location and reach the
-log handler of the parser's world.  GRDDL reports XSLT stylesheet
-parse errors with the stylesheet URI and line number.<br />
+log handler of the parser's world.<br />
+GRDDL no longer crashes on an empty XSLT stylesheet.  Stylesheet
+parse errors now include the URI and line number.<br />
 RDFa reads embedded RDF/XML in SVG metadata and preserves HTML literals.<br />
 Turtle and mKR now sort literal values of a property by language
 tag first, then by lexical form.<br />
