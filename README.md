@@ -38,8 +38,7 @@ document](https://librdf.org/raptor/UPGRADING.html).
 - Standalone [rapper](https://librdf.org/raptor/rapper.html) RDF parser utility
   program
 
-Known bugs and issues are recorded in the [Redland issue
-tracker](https://bugs.librdf.org/) or at [GitHub issues for
+Known bugs and issues are recorded at [GitHub issues for
 Raptor](https://github.com/dajobe/raptor/issues).
 
 ## Parsers

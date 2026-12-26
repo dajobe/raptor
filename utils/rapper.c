@@ -734,7 +734,7 @@ main(int argc, char *argv[])
     puts(HELP_TEXT("t", "trace           ", "Trace URIs retrieved during parsing"));
     puts(HELP_TEXT("w", "ignore-warnings ", "Ignore warning messages"));
     puts(HELP_TEXT("v", "version         ", "Print the Raptor version"));
-    puts("\nReport bugs to http://bugs.librdf.org/");
+    puts("\nReport bugs to https://github.com/dajobe/raptor/issues");
 
     raptor_free_world(world);
     exit(0);
