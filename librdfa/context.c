@@ -49,10 +49,21 @@ rdfacontext* rdfa_create_context(const char* base)
 
       memset(rval, 0, sizeof(rdfacontext));
 
+      /* a context records failed allocations in itself until it is made
+       * part of another parse */
+      rval->root = rval;
+
       /* clean and initialize base */
       cleaned_base = rdfa_iri_get_base(base);
-      rval->base = rdfa_replace_string(rval->base, cleaned_base);
+      rval->base = rdfa_replace_string(rval, rval->base, cleaned_base);
       free(cleaned_base);
+
+      /* nothing can be resolved without the base */
+      if(rval->base == NULL)
+      {
+         free(rval);
+         rval = NULL;
+      }
    }
    else
    {
@@ -79,8 +90,12 @@ void rdfa_init_context(rdfacontext* context)
    if(context->base != NULL)
    {
       char* cleaned_base = rdfa_iri_get_base(context->base);
+      if(cleaned_base == NULL)
+      {
+         rdfa_set_failed(context);
+      }
       context->parent_subject =
-         rdfa_replace_string(context->parent_subject, cleaned_base);
+         rdfa_replace_string(context, context->parent_subject, cleaned_base);
       free(cleaned_base);
    }
 
@@ -90,11 +105,11 @@ void rdfa_init_context(rdfacontext* context)
 #ifdef LIBRDFA_IN_RAPTOR
 #else
    /* the [list of URI mappings] is cleared; */
-   context->uri_mappings = rdfa_create_mapping(MAX_URI_MAPPINGS);
+   context->uri_mappings = rdfa_create_mapping(context, MAX_URI_MAPPINGS);
 #endif
 
    /* the [list of incomplete triples] is cleared; */
-   context->incomplete_triples = rdfa_create_list(3);
+   context->incomplete_triples = rdfa_create_list(context, 3);
 
    /* the [language] is set to null. */
    context->language = NULL;
@@ -104,14 +119,14 @@ void rdfa_init_context(rdfacontext* context)
 
    /* the list of term mappings is set to null
     * (or a list defined in the initial context of the Host Language). */
-   context->term_mappings = rdfa_create_mapping(MAX_TERM_MAPPINGS);
+   context->term_mappings = rdfa_create_mapping(context, MAX_TERM_MAPPINGS);
 
    /* the maximum number of list mappings */
-   context->list_mappings = rdfa_create_mapping(MAX_LIST_MAPPINGS);
+   context->list_mappings = rdfa_create_mapping(context, MAX_LIST_MAPPINGS);
 
    /* the maximum number of local list mappings */
    context->local_list_mappings =
-      rdfa_create_mapping(MAX_LOCAL_LIST_MAPPINGS);
+      rdfa_create_mapping(context, MAX_LOCAL_LIST_MAPPINGS);
 
    /* the default vocabulary is set to null
     * (or a IRI defined in the initial context of the Host Language). */
@@ -147,7 +162,7 @@ void rdfa_init_context(rdfacontext* context)
    /* FIXME: Initialize the term mappings and URI mappings based on Host Language */
 
    /* * the [local list of incomplete triples] is set to null; */
-   context->local_incomplete_triples = rdfa_create_list(3);
+   context->local_incomplete_triples = rdfa_create_list(context, 3);
 
    /* * the [current language] value is set to the [language] value
     *   from the [evaluation context].
@@ -156,17 +171,17 @@ void rdfa_init_context(rdfacontext* context)
 
 static void* rdfa_update_mapping_string(const void* old_val, const void* new_val)
 {
-   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+   return rdfa_replace_string(NULL, (char*)old_val, (const char*)new_val);
 }
 
 static void* rdfa_copy_mapping_string(void* old_val, void* new_val)
 {
-   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+   return rdfa_replace_string(NULL, (char*)old_val, (const char*)new_val);
 }
 
 static void* rdfa_copy_mapping_list(void* old_val, void* new_val)
 {
-   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+   return rdfa_replace_list(NULL, (rdfalist*)old_val, (rdfalist*)new_val);
 }
 
 static void rdfa_free_mapping_string(void* value)
@@ -184,7 +199,7 @@ static void rdfa_free_mapping_list(void* value)
   rdfa_update_uri_mappings(context, prefix, value)
 #else
 #define DECLARE_URI_MAPPING(context, prefix, value)                     \
-  rdfa_update_mapping(context->uri_mappings, prefix, value,             \
+  rdfa_update_mapping(context, context->uri_mappings, prefix, value,    \
                       rdfa_update_mapping_string)
 #endif
 
@@ -259,13 +274,13 @@ void rdfa_setup_initial_context(rdfacontext* context)
          "schema", "http://schema.org/");
 
       /* Setup the base RDFa 1.1 term mappings */
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "describedby", "http://www.w3.org/2007/05/powder-s#describedby",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "license", "http://www.w3.org/1999/xhtml/vocab#license",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "role", "http://www.w3.org/1999/xhtml/vocab#role",
          rdfa_update_mapping_string);
    }
@@ -273,84 +288,84 @@ void rdfa_setup_initial_context(rdfacontext* context)
    /* Setup the term mappings for XHTML1 */
    if(context->host_language == HOST_LANGUAGE_XHTML1)
    {
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "alternate", "http://www.w3.org/1999/xhtml/vocab#alternate",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "appendix", "http://www.w3.org/1999/xhtml/vocab#appendix",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "cite", "http://www.w3.org/1999/xhtml/vocab#cite",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "bookmark", "http://www.w3.org/1999/xhtml/vocab#bookmark",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "contents", "http://www.w3.org/1999/xhtml/vocab#contents",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "chapter", "http://www.w3.org/1999/xhtml/vocab#chapter",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "copyright", "http://www.w3.org/1999/xhtml/vocab#copyright",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "first", "http://www.w3.org/1999/xhtml/vocab#first",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "glossary", "http://www.w3.org/1999/xhtml/vocab#glossary",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "help", "http://www.w3.org/1999/xhtml/vocab#help",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "icon", "http://www.w3.org/1999/xhtml/vocab#icon",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "index", "http://www.w3.org/1999/xhtml/vocab#index",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "last", "http://www.w3.org/1999/xhtml/vocab#last",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "license", "http://www.w3.org/1999/xhtml/vocab#license",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "meta", "http://www.w3.org/1999/xhtml/vocab#meta",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "next", "http://www.w3.org/1999/xhtml/vocab#next",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "prev", "http://www.w3.org/1999/xhtml/vocab#prev",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "previous", "http://www.w3.org/1999/xhtml/vocab#previous",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "section", "http://www.w3.org/1999/xhtml/vocab#section",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "start", "http://www.w3.org/1999/xhtml/vocab#start",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "stylesheet", "http://www.w3.org/1999/xhtml/vocab#stylesheet",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "subsection", "http://www.w3.org/1999/xhtml/vocab#subsection",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "top", "http://www.w3.org/1999/xhtml/vocab#top",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "up", "http://www.w3.org/1999/xhtml/vocab#up",
          rdfa_update_mapping_string);
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "p3pv1", "http://www.w3.org/1999/xhtml/vocab#p3pv1",
          rdfa_update_mapping_string);
 
       /* From the role attribute module */
-      rdfa_update_mapping(context->term_mappings,
+      rdfa_update_mapping(context, context->term_mappings,
          "role", "http://www.w3.org/1999/xhtml/vocab#role",
          rdfa_update_mapping_string);
    }
@@ -385,16 +400,28 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
 {
    rdfacontext* parent_context = (rdfacontext*)
       context_stack->items[context_stack->num_items - 1]->data;
-   rdfacontext* rval = rdfa_create_context(parent_context->base);
+   rdfacontext* rval = NULL;
+
+   /* the base is missing only when an earlier allocation failed */
+   if(parent_context->base != NULL)
+   {
+      rval = rdfa_create_context(parent_context->base);
+   }
 
    if(!rval)
+   {
+      rdfa_set_failed(parent_context);
       return NULL;
+   }
+
+   /* record failed allocations where the whole parse can see them */
+   rval->root = parent_context->root ? parent_context->root : parent_context;
 
    /* * Otherwise, the values are: */
 
    /* * the [ base ] is set to the [ base ] value of the current
     *   [ evaluation context ]; */
-   rval->base = rdfa_replace_string(rval->base, parent_context->base);
+   rval->base = rdfa_replace_string(rval, rval->base, parent_context->base);
    rdfa_init_context(rval);
 
    /* Set the processing depth as parent + 1 */
@@ -410,17 +437,17 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
 #else
    rdfa_free_mapping(rval->uri_mappings, rdfa_free_mapping_string);
    rval->uri_mappings =
-      rdfa_copy_mapping((void**)parent_context->uri_mappings,
+      rdfa_copy_mapping(rval, (void**)parent_context->uri_mappings,
          rdfa_copy_mapping_string);
 #endif
    rval->term_mappings =
-      rdfa_copy_mapping((void**)parent_context->term_mappings,
+      rdfa_copy_mapping(rval, (void**)parent_context->term_mappings,
          rdfa_copy_mapping_string);
    rval->list_mappings =
-      rdfa_copy_mapping((void**)parent_context->local_list_mappings,
+      rdfa_copy_mapping(rval, (void**)parent_context->local_list_mappings,
          rdfa_copy_mapping_list);
    rval->local_list_mappings =
-      rdfa_copy_mapping((void**)parent_context->local_list_mappings,
+      rdfa_copy_mapping(rval, (void**)parent_context->local_list_mappings,
          rdfa_copy_mapping_list);
 
    /* inherit the parent context's host language and RDFa processor mode */
@@ -432,14 +459,14 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
    if(parent_context->language != NULL)
    {
       rval->language =
-         rdfa_replace_string(rval->language, parent_context->language);
+         rdfa_replace_string(rval, rval->language, parent_context->language);
    }
 
    /* inherit the parent context's default vocabulary */
    if(parent_context->default_vocabulary != NULL)
    {
       rval->default_vocabulary = rdfa_replace_string(
-         rval->default_vocabulary, parent_context->default_vocabulary);
+         rval, rval->default_vocabulary, parent_context->default_vocabulary);
    }
 
    /* set the callbacks callback */
@@ -453,7 +480,7 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
     * of the xml_literal_namespace_insertion */
    rval->bnode_count = parent_context->bnode_count;
    rval->underscore_colon_bnode_name =
-      rdfa_replace_string(rval->underscore_colon_bnode_name,
+      rdfa_replace_string(rval, rval->underscore_colon_bnode_name,
                           parent_context->underscore_colon_bnode_name);
    rval->recurse = parent_context->recurse;
    rval->skip_element = 0;
@@ -469,7 +496,7 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
    if(parent_context->new_subject != NULL)
    {
       rval->new_subject = rdfa_replace_string(
-         rval->new_subject, parent_context->new_subject);
+         rval, rval->new_subject, parent_context->new_subject);
    }
 #endif
 
@@ -481,12 +508,12 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
       if(parent_context->new_subject != NULL)
       {
          rval->parent_subject = rdfa_replace_string(
-            rval->parent_subject, parent_context->new_subject);
+            rval, rval->parent_subject, parent_context->new_subject);
       }
       else
       {
          rval->parent_subject = rdfa_replace_string(
-            rval->parent_subject, parent_context->parent_subject);
+            rval, rval->parent_subject, parent_context->parent_subject);
       }
 
       /* o the [ parent object ] is set to value of [ current object
@@ -497,40 +524,42 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
       {
          rval->parent_object =
             rdfa_replace_string(
-               rval->parent_object, parent_context->current_object_resource);
+               rval, rval->parent_object,
+               parent_context->current_object_resource);
       }
       else if(parent_context->new_subject != NULL)
       {
          rval->parent_object =
             rdfa_replace_string(
-               rval->parent_object, parent_context->new_subject);
+               rval, rval->parent_object, parent_context->new_subject);
       }
       else
       {
          rval->parent_object =
             rdfa_replace_string(
-               rval->parent_object, parent_context->parent_subject);
+               rval, rval->parent_object, parent_context->parent_subject);
       }
 
       /* o the [ list of incomplete triples ] is set to the [ local list
        *   of incomplete triples ]; */
       rval->incomplete_triples = rdfa_replace_list(
-         rval->incomplete_triples, parent_context->local_incomplete_triples);
+         rval, rval->incomplete_triples,
+         parent_context->local_incomplete_triples);
    }
    else
    {
       rval->parent_subject = rdfa_replace_string(
-         rval->parent_subject, parent_context->parent_subject);
+         rval, rval->parent_subject, parent_context->parent_subject);
       rval->parent_object = rdfa_replace_string(
-         rval->parent_object, parent_context->parent_object);
+         rval, rval->parent_object, parent_context->parent_object);
 
       /* copy the incomplete triples */
       rval->incomplete_triples = rdfa_replace_list(
-         rval->incomplete_triples, parent_context->incomplete_triples);
+         rval, rval->incomplete_triples, parent_context->incomplete_triples);
 
       /* copy the local list of incomplete triples */
       rval->local_incomplete_triples = rdfa_replace_list(
-         rval->local_incomplete_triples,
+         rval, rval->local_incomplete_triples,
          parent_context->local_incomplete_triples);
    }
 
@@ -540,6 +569,13 @@ rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack)
    rval->namespace_handler = parent_context->namespace_handler;
    rval->namespace_handler_user_data = parent_context->namespace_handler_user_data;
 #endif
+
+   /* an element is never processed with part of its context missing */
+   if(rdfa_has_failed(rval))
+   {
+      rdfa_free_context(rval);
+      return NULL;
+   }
 
    return rval;
 }

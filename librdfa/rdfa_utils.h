@@ -103,15 +103,45 @@ typedef void (*print_mapping_value_fp)(void*);
 typedef void (*free_mapping_value_fp)(void*);
 
 /**
+ * Records that an allocation the parse needs has failed.  This is the
+ * one place that such a failure is recorded: the functions below that
+ * take a context call it themselves, so that a caller cannot mistake a
+ * failed allocation for a value that is not there.  Every context of a
+ * parse shares the record.
+ *
+ * The handlers of the XML parser do nothing once it is set, and
+ * rdfa_parse_chunk() returns RDFA_PARSE_FAILED from then on.
+ *
+ * @param context any context of the parse, or NULL to record nothing.
+ */
+#ifdef LIBRDFA_IN_RAPTOR
+RAPTOR_INTERNAL_API
+#endif
+void rdfa_set_failed(rdfacontext* context);
+
+/**
+ * Checks whether an allocation has failed in the parse.
+ *
+ * @param context any context of the parse.
+ *
+ * @return non-zero once rdfa_set_failed() has been called for the parse.
+ */
+#ifdef LIBRDFA_IN_RAPTOR
+RAPTOR_INTERNAL_API
+#endif
+int rdfa_has_failed(const rdfacontext* context);
+
+/**
  * Initializes a mapping given the number of elements the mapping is
  * expected to hold.
  *
  * @param elements the maximum number of elements the mapping is
  *                 supposed to hold.
  *
- * @return an initialized void**, with all of the elements set to NULL.
+ * @return an initialized void**, with all of the elements set to NULL,
+ *         or NULL if the allocation failed.
  */
-void** rdfa_create_mapping(size_t elements);
+void** rdfa_create_mapping(rdfacontext* context, size_t elements);
 
 /**
  * Adds a list to a mapping given a key to create. The result will be a
@@ -130,19 +160,23 @@ void rdfa_create_list_mapping(
  * Adds an item to the end of the list that is associated with the given
  * key in the mapping.
  *
+ * @param context the current active context.
  * @param mapping the mapping to modify.
  * @param subject the current active subject.
  * @param key the key to use when looking up the list value.
- * @param value the value to append to the end of the list.
+ * @param value the triple to append to the end of the list.  The list
+ *              owns it afterwards.  It is freed if it cannot be added.
  */
 void rdfa_append_to_list_mapping(
-   void** mapping, const char* subject, const char* key, void* value);
+   rdfacontext* context, void** mapping, const char* subject,
+   const char* key, void* value);
 
 /**
  * Gets the value for a given list mapping when presented with a subject
  * and a key. If the subject-key combo doesn't exist in the mapping,
  * NULL is returned.
  *
+ * @param context the current active context.
  * @param mapping the mapping to search.
  * @param subject the current active subject.
  * @param key the key.
@@ -150,32 +184,38 @@ void rdfa_append_to_list_mapping(
  * @return value the value in the mapping for the given key.
  */
 const void* rdfa_get_list_mapping(
-   void** mapping, const char* subject, const char* key);
+   rdfacontext* context, void** mapping, const char* subject,
+   const char* key);
 
 /**
  * Copies the entire contents of a mapping verbatim and returns a
  * pointer to the copied mapping.
  *
+ * @param context the current active context.
  * @param mapping the mapping to copy
  *
  * @return the copied mapping, with all of the memory newly
  *         allocated. You MUST free the returned mapping when you are
- *         done with it.
+ *         done with it.  If an allocation fails the result is NULL or
+ *         holds the entries copied so far, and the failure is recorded.
  */
 void** rdfa_copy_mapping(
-   void** mapping, copy_mapping_value_fp copy_mapping_value);
+   rdfacontext* context, void** mapping,
+   copy_mapping_value_fp copy_mapping_value);
 
 /**
  * Updates the given mapping when presented with a key and a value. If
  * the key doesn't exist in the mapping, it is created.
  *
+ * @param context the current active context.
  * @param mapping the mapping to update.
  * @param key the key.
  * @param value the value.
  * @param replace_mapping_value a pointer to a function that will replace the
  *    old
  */
-void rdfa_update_mapping(void** mapping, const char* key, const void* value,
+void rdfa_update_mapping(rdfacontext* context, void** mapping,
+   const char* key, const void* value,
    update_mapping_value_fp update_mapping_value);
 
 /**
@@ -220,24 +260,32 @@ void rdfa_free_mapping(void** mapping, free_mapping_value_fp free_value);
 /**
  * Creates a list and initializes it to the given size.
  *
+ * @param context the current active context.
  * @param size the starting size of the list.
+ *
+ * @return the list, or NULL if the allocation failed.
  */
-rdfalist* rdfa_create_list(size_t size);
+rdfalist* rdfa_create_list(rdfacontext* context, size_t size);
 
 /**
  * Copies the given list.
  *
+ * @param context the current active context, or NULL to leave a
+ *                failure for the caller to record.
  * @param list the list to copy.
  *
  * @return the copied list. You MUST free the memory associated with
- *         the returned list once you are done with it.
+ *         the returned list once you are done with it.  NULL is
+ *         returned if there is no list or if an allocation failed.
  */
-rdfalist* rdfa_copy_list(rdfalist* list);
+rdfalist* rdfa_copy_list(rdfacontext* context, rdfalist* list);
 
 /**
  * Replaced the old_list by free'ing the memory associated with it. A
  * copy is made of the new list and then returned.
  *
+ * @param context the current active context, or NULL to leave a
+ *                failure for the caller to record.
  * @param old_list the list to replace. The memory associated with this list
  *                 is freed.
  * @param new_list the new list to copy in replacement of the old list. A
@@ -246,26 +294,36 @@ rdfalist* rdfa_copy_list(rdfalist* list);
  * @return the copied list. You MUST free the memory associated with
  *         the returned list once you are done with it.
  */
-rdfalist* rdfa_replace_list(rdfalist* old_list, rdfalist* new_list);
+rdfalist* rdfa_replace_list(
+   rdfacontext* context, rdfalist* old_list, rdfalist* new_list);
 
 /**
  * Adds an item to the end of the list.
  *
+ * @param context the current active context.
  * @param list the list to add the item to.
  * @param data the data to add to the list.
  * @param flags the flags to attach to the item.
+ *
+ * @return zero if the item was added.  Otherwise the list is unchanged
+ *         and the caller still owns the data.
  */
-void rdfa_add_item(rdfalist* list, void* data, liflag_t flags);
+int rdfa_add_item(
+   rdfacontext* context, rdfalist* list, void* data, liflag_t flags);
 
 /**
  * Pushes an item onto the top of a stack. This function uses a list
  * for the underlying implementation.
  *
+ * @param context the current active context.
  * @param stack the stack to add the item to.
  * @param data the data to add to the stack.
  * @param flags the flags to attach to the item.
+ *
+ * @return zero if the item was pushed, as for rdfa_add_item().
  */
-void rdfa_push_item(rdfalist* stack, void* data, liflag_t flags);
+int rdfa_push_item(
+   rdfacontext* context, rdfalist* stack, void* data, liflag_t flags);
 
 /**
  * Pops an item off of the top of a stack. This function uses a list
@@ -297,41 +355,50 @@ void rdfa_free_list(rdfalist* list);
  * Replaces an old string with a new string, freeing the old memory
  * and allocating new memory for the new string.
  *
+ * @param context the current active context, or NULL to leave a
+ *                failure for the caller to record.
  * @param old_string the old string to free and replace.
  * @param new_string the new string to copy to the old_string's
  *                   location.
  *
- * @return a pointer to the newly allocated string.
+ * @return a pointer to the newly allocated string.  NULL is returned
+ *         if there is no new string or if the allocation failed.
  */
-char* rdfa_replace_string(char* old_string, const char* new_string);
+char* rdfa_replace_string(
+   rdfacontext* context, char* old_string, const char* new_string);
 
 /**
  * Appends a new string to the old string, expanding the old string's
  * memory area if needed. The old string's size must be provided and
  * will be updated to the new length.
  * 
+ * @param context the current active context.
  * @param old_string the old string to reallocate if needed.
  * @param string_size the old string's length, to be updated.
  * @param suffix the string to append to the old_string.
  * @param suffix_size the size of the suffix string.
  *
- * @return a pointer to the newly re-allocated string.
+ * @return a pointer to the newly re-allocated string.  If the
+ *         allocation failed the old string is freed, its length is set
+ *         to zero and NULL is returned.
  */
 char* rdfa_n_append_string(
-   char* old_string, size_t* string_size,
+   rdfacontext* context, char* old_string, size_t* string_size,
    const char* suffix, size_t suffix_size);
 
 /**
  * Joins two strings together and returns a newly allocated string
  * with both strings joined.
  *
+ * @param context the current active context.
  * @param prefix the beginning part of the string.
  * @param suffix the ending part of the string.
  *
  * @return a pointer to the newly allocated string that has both
- *         prefix and suffix in it.
+ *         prefix and suffix in it, or NULL if the allocation failed.
  */
-char* rdfa_join_string(const char* prefix, const char* suffix);
+char* rdfa_join_string(
+   rdfacontext* context, const char* prefix, const char* suffix);
 
 /**
  * Prints a string to stdout. This function is used by the rdfa_print_mapping
@@ -348,7 +415,7 @@ void rdfa_print_string(const char* str);
  * @param str the string to canonicalize.
  *
  * @return a pointer to a newly allocated string that contains the
- *         canonicalized text.
+ *         canonicalized text, or NULL if the allocation failed.
  */
 char* rdfa_canonicalize_string(const char* str);
 
@@ -365,7 +432,9 @@ char* rdfa_canonicalize_string(const char* str);
  *
  * @return a newly allocated triple with all of the given
  *         information. This triple MUST be free()'d when you are done
- *         with it.
+ *         with it.  NULL is returned only if an allocation failed: a
+ *         triple that lacks a subject, predicate or object is returned
+ *         with none of its parts set.
  */
 rdftriple* rdfa_create_triple(const char* subject, const char* predicate,
    const char* object, rdfresource_t object_type, const char* datatype,
@@ -477,7 +546,31 @@ void rdfa_establish_new_inlist_triples(
 void rdfa_complete_list_triples(rdfacontext* context);
 rdfacontext* rdfa_create_new_element_context(rdfalist* context_stack);
 void rdfa_free_context_stack(rdfacontext* context);
-char* rdfa_strdup(const char* s);
+
+/**
+ * Copies a string.
+ *
+ * @param context the current active context, or NULL to leave a failure
+ *                for the caller to record.
+ * @param s the string to copy, which can be NULL.
+ *
+ * @return the copy, or NULL if there is no string or if the allocation
+ *         failed.
+ */
+char* rdfa_strdup(rdfacontext* context, const char* s);
+
+/**
+ * Passes a triple of the default graph to the application, which then
+ * owns it.  A triple that could not be allocated is recorded as a
+ * failure instead, and no triple is passed on once the parse has failed.
+ *
+ * @param context the current active context.
+ * @param triple the triple from rdfa_create_triple(), which can be NULL.
+ */
+#ifdef LIBRDFA_IN_RAPTOR
+RAPTOR_INTERNAL_API
+#endif
+void rdfa_emit_triple(rdfacontext* context, rdftriple* triple);
 
 #ifdef __cplusplus
 }

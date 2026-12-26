@@ -64,6 +64,7 @@ raptor_faults_test_SOURCES+=json.c
 raptor_faults_test_SOURCES+=turtle.c
 raptor_faults_test_SOURCES+=turtle_lexer.c
 raptor_faults_test_SOURCES+=turtle_serializer.c
+raptor_faults_test_SOURCES+=rdfa.c
 raptor_faults_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_faults_test_LDFLAGS=$(AM_LDFLAGS) \
 	-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=xmlStrdup \

@@ -287,6 +287,12 @@ typedef struct rdfacontext
    size_t wb_preread;
    int preread;
    int depth;
+
+   /* The context that a parse starts with records a failed allocation
+    * for the whole parse in @failed.  It is its own @root, and each
+    * element context points at it.  See rdfa_set_failed(). */
+   struct rdfacontext* root;
+   unsigned char failed;
 } rdfacontext;
 
 /**

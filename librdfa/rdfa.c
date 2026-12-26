@@ -85,12 +85,23 @@ static size_t rdfa_init_base(
    if(needed_size > 0)
    {
       size_t temp_buffer_size = sizeof(char) * READ_BUFFER_SIZE;
+      size_t new_buffer_size;
+      char* new_buffer;
+
       if((size_t)needed_size > temp_buffer_size)
          temp_buffer_size += needed_size;
 
-      *working_buffer_size += temp_buffer_size;
+      new_buffer_size = *working_buffer_size + temp_buffer_size;
       /* +1 for NUL at end, to allow strstr() etc. to work */
-      *working_buffer = (char*)realloc(*working_buffer, *working_buffer_size + 1);
+      new_buffer = (char*)realloc(*working_buffer, new_buffer_size + 1);
+      if(new_buffer == NULL)
+      {
+         /* the buffer is as it was, without the new data */
+         rdfa_set_failed(context);
+         return 0;
+      }
+      *working_buffer = new_buffer;
+      *working_buffer_size = new_buffer_size;
    }
 
    /* append to the working buffer */
@@ -161,6 +172,11 @@ static size_t rdfa_init_base(
                size_t uri_size = uri_end - uri_start;
                char* temp_uri = (char*)malloc(sizeof(char) * uri_size + 1);
 	       char* cleaned_base;
+               if(temp_uri == NULL)
+               {
+                  rdfa_set_failed(context);
+                  return bytes_read;
+               }
                strncpy(temp_uri, uri_start, uri_size);
                temp_uri[uri_size] = '\0';
 
@@ -169,13 +185,20 @@ static size_t rdfa_init_base(
                 *       sure that the BASE element is inherited by all
                 *       subcontexts. */
 	       cleaned_base = rdfa_iri_get_base(temp_uri);
+               if(cleaned_base == NULL)
+               {
+                  /* keep the base that the context has, which it frees */
+                  free(temp_uri);
+                  rdfa_set_failed(context);
+                  return bytes_read;
+               }
                context->current_object_resource =
                   rdfa_replace_string(
-                     context->current_object_resource, cleaned_base);
+                     context, context->current_object_resource, cleaned_base);
 
 	       /* clean up the base context */
                context->base =
-                  rdfa_replace_string(context->base, cleaned_base);
+                  rdfa_replace_string(context, context->base, cleaned_base);
                free(cleaned_base);
                free(temp_uri);
             }
@@ -229,16 +252,16 @@ static void append_xml_value(rdfacontext* context, const char* value,
 
       if(i > start)
          context->xml_literal = rdfa_n_append_string(
-            context->xml_literal, &context->xml_literal_size,
+            context, context->xml_literal, &context->xml_literal_size,
             value + start, i - start);
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size,
+         context, context->xml_literal, &context->xml_literal_size,
          entity, entity_length);
       start = i + 1;
    }
    if(length > start)
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size,
+         context, context->xml_literal, &context->xml_literal_size,
          value + start, length - start);
 }
 
@@ -246,14 +269,15 @@ static void append_xml_attribute(rdfacontext* context, const char* name,
                                  const char* value)
 {
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size, " ", 1);
+      context, context->xml_literal, &context->xml_literal_size, " ", 1);
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size, name, strlen(name));
+      context, context->xml_literal, &context->xml_literal_size, name,
+      strlen(name));
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size, "=\"", 2);
+      context, context->xml_literal, &context->xml_literal_size, "=\"", 2);
    append_xml_value(context, value, strlen(value), 1);
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size, "\"", 1);
+      context, context->xml_literal, &context->xml_literal_size, "\"", 1);
 }
 
 /* Escape counted SAX strings according to HTML fragment serialization.
@@ -414,6 +438,10 @@ static void html_start(rdfacontext* context, const char* name,
       {
          context->html_buffer = out = xmlBufferCreate();
          context->html_buffer_owner = out != NULL;
+         if(out == NULL)
+         {
+            rdfa_set_failed(context);
+         }
       }
       if(out)
       {
@@ -425,6 +453,18 @@ static void html_start(rdfacontext* context, const char* name,
       context->html_raw_text = html_name_in(colon ? colon + 1 : name, raw);
 }
 
+#ifdef LIBRDFA_IN_RAPTOR
+/* Stops the XML parser after an allocation has failed, so that it calls
+ * no more handlers and does not report the input that it leaves unread
+ * as an error.  Each handler does this as it returns, and not before:
+ * stopping the XML parser can free what it passed to the handler. */
+static void raptor_rdfa_stop_if_failed(rdfacontext* root)
+{
+   if(rdfa_has_failed(root) && root->sax2)
+      raptor_sax2_parse_abort(root->sax2);
+}
+#endif
+
 static void html_comment(void* user_data,
 #ifdef LIBRDFA_IN_RAPTOR
    raptor_xml_element* element,
@@ -435,6 +475,15 @@ static void html_comment(void* user_data,
    rdfacontext* context = (rdfacontext*)stack->items[stack->num_items - 1]->data;
 #ifdef LIBRDFA_IN_RAPTOR
    rdfacontext* root = (rdfacontext*)user_data;
+#endif
+   if(rdfa_has_failed(context))
+   {
+#ifdef LIBRDFA_IN_RAPTOR
+      raptor_rdfa_stop_if_failed(root);
+#endif
+      return;
+   }
+#ifdef LIBRDFA_IN_RAPTOR
    if(root->embedded && root->embedded->comment_handler)
       root->embedded->comment_handler(root->embedded->user_data, element, text);
 #endif
@@ -444,6 +493,9 @@ static void html_comment(void* user_data,
       xmlBufferCat(context->html_buffer, text);
       xmlBufferCCat(context->html_buffer, "-->");
    }
+#ifdef LIBRDFA_IN_RAPTOR
+   raptor_rdfa_stop_if_failed(root);
+#endif
 }
 
 /* Copy a counted SAX2 attribute or namespace value. Without entity
@@ -491,7 +543,8 @@ static void start_element(void *parser_context, const char* name,
 {
    rdfacontext* root_context = (rdfacontext*)parser_context;
    rdfalist* context_stack = (rdfalist*)root_context->context_stack;
-   rdfacontext* context = rdfa_create_new_element_context(context_stack);
+   rdfacontext* context = rdfa_has_failed(root_context) ? NULL :
+      rdfa_create_new_element_context(context_stack);
    char* xml_lang = NULL;
    const char* about_curie = NULL;
    char* about = NULL;
@@ -516,10 +569,18 @@ static void start_element(void *parser_context, const char* name,
    int encoded_amp = 0;
 
 #ifdef LIBRDFA_IN_RAPTOR
-   int insert_namespaces = !context->xml_literal_namespaces_defined;
+   int insert_namespaces = context && !context->xml_literal_namespaces_defined;
 #else
    encoded_amp = root_context->parser && !root_context->parser->replaceEntities;
 #endif
+
+   /* Nothing is processed once an allocation has failed.  The contexts
+    * of the open elements stay on the stack until it is freed. */
+   if(context == NULL)
+   {
+      rdfa_set_failed(root_context);
+      return;
+   }
 
 #ifdef LIBRDFA_IN_RAPTOR
    if(1) {
@@ -533,7 +594,7 @@ static void start_element(void *parser_context, const char* name,
           while(el && !el->base_uri)
             el = el->parent;
           if(el)
-            context->base = rdfa_replace_string(context->base,
+            context->base = rdfa_replace_string(context, context->base,
               (const char*)raptor_uri_as_string(el->base_uri));
         }
         raptor_sax2_update_document_locator(context->sax2,
@@ -541,7 +602,19 @@ static void start_element(void *parser_context, const char* name,
     }
 #endif
 
-   rdfa_push_item(context_stack, context, RDFALIST_FLAG_CONTEXT);
+   if(rdfa_push_item(
+      root_context, context_stack, context, RDFALIST_FLAG_CONTEXT))
+   {
+      rdfa_free_context(context);
+      return;
+   }
+
+   /* the stack owns the context from here on, and nothing else has been
+    * allocated for the element yet */
+   if(rdfa_has_failed(context))
+   {
+      return;
+   }
 
 #if defined(DEBUG) && DEBUG > 0
    if(1) {
@@ -590,16 +663,17 @@ static void start_element(void *parser_context, const char* name,
    /* start the XML Literal text */
    if(context->xml_literal == NULL)
    {
-      context->xml_literal = rdfa_replace_string(context->xml_literal, "<");
+      context->xml_literal = rdfa_replace_string(
+         context, context->xml_literal, "<");
       context->xml_literal_size = 1;
    }
    else
    {
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size, "<", 1);
+         context, context->xml_literal, &context->xml_literal_size, "<", 1);
    }
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size,
+      context, context->xml_literal, &context->xml_literal_size,
       name, strlen(name));
 
    if(!context->xml_literal_namespaces_defined)
@@ -623,8 +697,21 @@ static void start_element(void *parser_context, const char* name,
 #ifdef LIBRDFA_IN_RAPTOR
       ns_size = 0;
       ns_list = raptor_namespace_stack_to_array(nstack, &ns_size);
-      qsort((void*)ns_list, ns_size, sizeof(raptor_namespace*),
-            raptor_nspace_compare);
+      if(ns_list == NULL)
+      {
+         /* an array of no namespaces can be NULL without having failed */
+         if(nstack->size > 0)
+         {
+            rdfa_set_failed(context);
+            return;
+         }
+         ns_size = 0;
+      }
+      else
+      {
+         qsort((void*)ns_list, ns_size, sizeof(raptor_namespace*),
+               raptor_nspace_compare);
+      }
 
       while(ns_size > 0)
 #else
@@ -675,7 +762,7 @@ static void start_element(void *parser_context, const char* name,
          {
             /* append the namespace attribute to the XML Literal */
             context->xml_literal = rdfa_n_append_string(
-               context->xml_literal, &context->xml_literal_size,
+               context, context->xml_literal, &context->xml_literal_size,
                " xmlns", strlen(" xmlns"));
 
             /* check to see if we're dumping the standard XHTML namespace or
@@ -683,19 +770,22 @@ static void start_element(void *parser_context, const char* name,
             if(strcmp(umap_key, XMLNS_DEFAULT_MAPPING) != 0)
             {
                context->xml_literal = rdfa_n_append_string(
-                  context->xml_literal, &context->xml_literal_size, ":", 1);
+                  context, context->xml_literal, &context->xml_literal_size,
+                  ":", 1);
                context->xml_literal = rdfa_n_append_string(
-                  context->xml_literal, &context->xml_literal_size,
+                  context, context->xml_literal, &context->xml_literal_size,
                   umap_key, strlen(umap_key));
             }
 
             /* append the namespace value */
             context->xml_literal = rdfa_n_append_string(
-               context->xml_literal, &context->xml_literal_size, "=\"", 2);
+               context, context->xml_literal, &context->xml_literal_size, "=\"",
+               2);
             append_xml_value(context, (const char*)umap_value,
                              strlen((const char*)umap_value), 1);
             context->xml_literal = rdfa_n_append_string(
-               context->xml_literal, &context->xml_literal_size, "\"", 1);
+               context, context->xml_literal, &context->xml_literal_size, "\"",
+               1);
          }
 
       } /* end while umap not NULL */
@@ -731,7 +821,7 @@ static void start_element(void *parser_context, const char* name,
          context->xml_literal_xml_lang_defined = 1;
       }
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size, ">", 1);
+         context, context->xml_literal, &context->xml_literal_size, ">", 1);
       html_start(context, name, prefix, URI, nb_namespaces, namespaces,
          nb_attributes, attributes, encoded_amp);
       return;
@@ -759,13 +849,22 @@ static void start_element(void *parser_context, const char* name,
           * resolved against the current base. */
          char* lcns = NULL;
          if(!value)
-            continue;
+         {
+            rdfa_set_failed(context);
+            break;
+         }
          if(ns != NULL)
          {
             /* convert the namespace string to lowercase */
             unsigned int i;
             size_t ns_length = strlen(ns);
             lcns = (char*)malloc(ns_length + 1);
+            if(lcns == NULL)
+            {
+               free(value);
+               rdfa_set_failed(context);
+               break;
+            }
             for(i = 0; i <= ns_length; i++)
             {
                lcns[i] = tolower(ns[i]);
@@ -801,7 +900,10 @@ static void start_element(void *parser_context, const char* name,
             value = copy_sax_value(root_context, attributes[ci + 3],
                attributes[ci + 4] - attributes[ci + 3]);
             if(!value)
-               continue;
+            {
+               rdfa_set_failed(context);
+               break;
+            }
             if(strstr(value, "RDFa 1.0") != NULL)
             {
                context->rdfa_version = RDFA_VERSION_1_0;
@@ -821,9 +923,14 @@ static void start_element(void *parser_context, const char* name,
    {
        /* Raptor handles xml:lang itself but not 'lang' */
        xml_lang = (char*)raptor_sax2_inscope_xml_language(context->sax2);
-       xml_lang = rdfa_replace_string(NULL, xml_lang);
+       xml_lang = rdfa_replace_string(context, NULL, xml_lang);
    }
 #endif
+
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
+   }
 
    /* prepare all of the RDFa-specific attributes we are looking for.
     * scan all of the attributes for the RDFa-specific attributes */
@@ -843,7 +950,10 @@ static void start_element(void *parser_context, const char* name,
             value = copy_sax_value(root_context, attributes[ci + 3],
                attributes[ci + 4] - attributes[ci + 3]);
             if(!value)
-               continue;
+            {
+               rdfa_set_failed(context);
+               goto cleanup;
+            }
 
             /* 2. Next the current element is examined for any change to the
              * default vocabulary via @vocab. */
@@ -867,14 +977,13 @@ static void start_element(void *parser_context, const char* name,
                    * section on CURIE and IRI Processing. */
                   resolved_uri = rdfa_resolve_uri(context, value);
                   context->default_vocabulary = rdfa_replace_string(
-                     context->default_vocabulary, resolved_uri);
+                     context, context->default_vocabulary, resolved_uri);
 
                   /* The value of @vocab is used to generate a triple */
                   triple = rdfa_create_triple(
                      context->base, "http://www.w3.org/ns/rdfa#usesVocabulary",
                      resolved_uri, RDF_TYPE_IRI, NULL, NULL);
-                  context->default_graph_triple_callback(
-                     triple, context->callback_data);
+                  rdfa_emit_triple(context, triple);
 
                   free(resolved_uri);
                }
@@ -887,7 +996,13 @@ static void start_element(void *parser_context, const char* name,
                char* iri = NULL;
                char* saveptr = NULL;
 
-               working_string = rdfa_replace_string(working_string, value);
+               working_string =
+                  rdfa_replace_string(context, working_string, value);
+               if(working_string == NULL)
+               {
+                  free(value);
+                  goto cleanup;
+               }
 
                /* Values in this attribute are evaluated from beginning to
                 * end (e.g., left to right in typical documents). */
@@ -937,7 +1052,10 @@ static void start_element(void *parser_context, const char* name,
          value = copy_sax_value(root_context, attributes[ci + 3],
             attributes[ci + 4] - attributes[ci + 3]);
          if(!value)
-            continue;
+         {
+            rdfa_set_failed(context);
+            goto cleanup;
+         }
 
          /* append the attribute-value pair to the XML literal */
          append_xml_attribute(context, attr, value);
@@ -1011,7 +1129,7 @@ static void start_element(void *parser_context, const char* name,
          }
          else if(attrns == NULL && strcmp(attr, "content") == 0)
          {
-            content = rdfa_replace_string(content, value);
+            content = rdfa_replace_string(context, content, value);
          }
          else if(attrns == NULL && strcmp(attr, "datetime") == 0)
          {
@@ -1025,7 +1143,7 @@ static void start_element(void *parser_context, const char* name,
 
             if(strlen(value) == 0)
             {
-               datatype = rdfa_replace_string(datatype, "");
+               datatype = rdfa_replace_string(context, datatype, "");
             }
             else
             {
@@ -1038,10 +1156,17 @@ static void start_element(void *parser_context, const char* name,
             (attrns != NULL && strcmp(attrns, "xml") == 0 &&
                strcmp(attr, "lang") == 0))
          {
-            xml_lang = rdfa_replace_string(xml_lang, value);
+            xml_lang = rdfa_replace_string(context, xml_lang, value);
          }
 
          free(value);
+
+         /* an attribute that could not be resolved is not one that the
+          * element does not have */
+         if(rdfa_has_failed(context))
+         {
+            goto cleanup;
+         }
       }
    }
 
@@ -1075,11 +1200,11 @@ static void start_element(void *parser_context, const char* name,
       !context->xml_literal_xml_lang_defined)
    {
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size,
+         context, context->xml_literal, &context->xml_literal_size,
          " xml:lang=\"", strlen(" xml:lang=\""));
       append_xml_value(context, context->language, strlen(context->language), 1);
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size, "\"", 1);
+         context, context->xml_literal, &context->xml_literal_size, "\"", 1);
 
       /* ensure that the lang isn't set in a subtree (unless it's overwritten) */
       context->xml_literal_xml_lang_defined = 1;
@@ -1087,13 +1212,18 @@ static void start_element(void *parser_context, const char* name,
 
    /* A '>' inside an attribute is not the end of the start tag. */
    context->xml_literal = rdfa_n_append_string(
-      context->xml_literal, &context->xml_literal_size, ">", 1);
+      context, context->xml_literal, &context->xml_literal_size, ">", 1);
    context->xml_literal_content_start = context->xml_literal_size;
 
    /* 3. The [current element] is also parsed for any language
     *    information, and [language] is set in the [current
     *    evaluation context]; */
    rdfa_update_language(context, xml_lang);
+
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
+   }
 
    /***************** FOR DEBUGGING PURPOSES ONLY ******************/
 #if defined(DEBUG) && DEBUG > 0
@@ -1199,6 +1329,12 @@ static void start_element(void *parser_context, const char* name,
       }
    }
 
+   /* a subject that could not be set is not one that is not there */
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
+   }
+
    if(context->new_subject != NULL)
    {
 #if defined(DEBUG) && DEBUG > 0
@@ -1276,11 +1412,17 @@ static void start_element(void *parser_context, const char* name,
       context->xml_literal_namespaces_defined = 0;
    }
 
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
+   }
+
    /* save these for processing steps #9 and #10 */
-   context->about = rdfa_replace_string(context->about, about);
-   context->resource = rdfa_replace_string(context->resource, resource);
-   context->href = rdfa_replace_string(context->href, href);
-   context->src = rdfa_replace_string(context->src, src);
+   context->about = rdfa_replace_string(context, context->about, about);
+   context->resource = rdfa_replace_string(
+      context, context->resource, resource);
+   context->href = rdfa_replace_string(context, context->href, href);
+   context->src = rdfa_replace_string(context, context->src, src);
    /* HTML+RDFa 1.1 section 3.1, rules 9 and 10 modify only step 11.
     * Keep @content (even empty) ahead of @datetime in either order. */
    if(property && !content && context->rdfa_version == RDFA_VERSION_1_1 &&
@@ -1299,11 +1441,22 @@ static void start_element(void *parser_context, const char* name,
       datetime = NULL;
    }
    free(datetime);
+   datetime = NULL;
    context->content = content;
-   context->datatype = rdfa_replace_string(context->datatype, datatype);
+   content = NULL;
+   context->datatype = rdfa_replace_string(
+      context, context->datatype, datatype);
    context->property = property;
+   property = NULL;
    html_start(context, name, prefix, URI, nb_namespaces, namespaces,
       nb_attributes, attributes, encoded_amp);
+
+cleanup:
+   /* free what the context did not take, which is all of it if an
+    * allocation failed */
+   free(content);
+   free(datetime);
+   rdfa_free_list(property);
 
    /* free the resolved CURIEs */
    free(about);
@@ -1325,11 +1478,12 @@ static void character_data(
    rdfacontext* context = (rdfacontext*)
       context_stack->items[context_stack->num_items - 1]->data;
 
-   if(len <= 0)
+   if(len <= 0 || rdfa_has_failed(context))
       return;
 
    context->plain_literal = rdfa_n_append_string(
-      context->plain_literal, &context->plain_literal_size, (const char*)s, len);
+      context, context->plain_literal, &context->plain_literal_size,
+      (const char*)s, len);
    append_xml_value(context, (const char*)s, len, 0);
    if(context->html_buffer)
    {
@@ -1458,7 +1612,7 @@ static void rdfa_print_mapping_triple_list(void* value)
 
 static void* rdfa_copy_mapping_list(void* old_val, void* new_val)
 {
-   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+   return rdfa_replace_list(NULL, (rdfalist*)old_val, (rdfalist*)new_val);
 }
 
 static void rdfa_free_mapping_list(void* value)
@@ -1470,16 +1624,34 @@ static void end_element(void* parser_context, const char* name,
    const char* prefix,const xmlChar* URI)
 {
    /*xmlParserCtxtPtr parser = (xmlParserCtxtPtr)parser_context;*/
-   rdfalist* context_stack =
-      (rdfalist*)((rdfacontext*)parser_context)->context_stack;
-   rdfacontext* context = (rdfacontext*)rdfa_pop_item(context_stack);
-   rdfacontext* parent_context = (rdfacontext*)
+   rdfacontext* root_context = (rdfacontext*)parser_context;
+   rdfalist* context_stack = (rdfalist*)root_context->context_stack;
+   rdfacontext* context;
+   rdfacontext* parent_context;
+   size_t content_end;
+   size_t name_len;
+   char* buffer;
+
+   /* Nothing is processed once an allocation has failed.  The contexts
+    * of the open elements stay on the stack until it is freed. */
+   if(rdfa_has_failed(root_context))
+   {
+      return;
+   }
+
+   context = (rdfacontext*)rdfa_pop_item(context_stack);
+   parent_context = (rdfacontext*)
       context_stack->items[context_stack->num_items - 1]->data;
 
    /* append the text to the current context's XML literal */
-   size_t content_end = context->xml_literal_size;
-   size_t name_len = strlen(name);
-   char* buffer = (char*)malloc(name_len + 3 + 1);
+   content_end = context->xml_literal_size;
+   name_len = strlen(name);
+   buffer = (char*)malloc(name_len + 3 + 1);
+   if(buffer == NULL)
+   {
+      rdfa_set_failed(context);
+      goto cleanup;
+   }
 
 #if defined(DEBUG) && DEBUG > 0
    printf("DEBUG: </%s>\n", name);
@@ -1496,16 +1668,21 @@ static void end_element(void* parser_context, const char* name,
    if(context->xml_literal == NULL)
    {
       context->xml_literal =
-         rdfa_replace_string(context->xml_literal, buffer);
+         rdfa_replace_string(context, context->xml_literal, buffer);
       context->xml_literal_size = strlen(buffer);
    }
    else
    {
       context->xml_literal = rdfa_n_append_string(
-         context->xml_literal, &context->xml_literal_size,
+         context, context->xml_literal, &context->xml_literal_size,
          buffer, strlen(buffer));
    }
    free(buffer);
+
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
+   }
 
    /* 9. The next step of the iteration is to establish any
     * [current object literal]; */
@@ -1526,7 +1703,7 @@ static void end_element(void* parser_context, const char* name,
       if(context->xml_literal && !*context->xml_literal)
       {
          context->plain_literal =
-            rdfa_replace_string(context->plain_literal, "");
+            rdfa_replace_string(context, context->plain_literal, "");
       }
 
       /* process data between first tag and last tag
@@ -1540,14 +1717,14 @@ static void end_element(void* parser_context, const char* name,
          /* An explicit datatype suppresses inference, but even an unresolved
           * datatype must not let @href override the implicit @datetime. */
          if(context->use_time_text)
-            context->content = rdfa_replace_string(NULL,
+            context->content = rdfa_replace_string(context, NULL,
                context->plain_literal ? context->plain_literal : "");
          if(context->infer_datetime && context->content)
          {
             const char* type = rdfa_datetime_type(context->content);
             if(type)
                context->datatype = rdfa_join_string(
-                  "http://www.w3.org/2001/XMLSchema#", type);
+                  context, "http://www.w3.org/2001/XMLSchema#", type);
          }
          rdfa_complete_current_property_value_triples(context);
       }
@@ -1557,6 +1734,11 @@ static void end_element(void* parser_context, const char* name,
          saved_xml_literal[content_end] = '<';
          context->xml_literal = saved_xml_literal;
       }
+   }
+
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
    }
 
    if(parent_context && parent_context->html_buffer)
@@ -1587,14 +1769,14 @@ static void end_element(void* parser_context, const char* name,
           {
              parent_context->xml_literal =
                 rdfa_replace_string(
-                   parent_context->xml_literal, context->xml_literal);
+                   context, parent_context->xml_literal, context->xml_literal);
              parent_context->xml_literal_size = context->xml_literal_size;
           }
           else
           {
              parent_context->xml_literal =
                 rdfa_n_append_string(
-                   parent_context->xml_literal,
+                   context, parent_context->xml_literal,
                    &parent_context->xml_literal_size,
                    context->xml_literal, context->xml_literal_size);
           }
@@ -1606,7 +1788,8 @@ static void end_element(void* parser_context, const char* name,
              {
                 parent_context->plain_literal =
                    rdfa_replace_string(
-                      parent_context->plain_literal, context->plain_literal);
+                      context, parent_context->plain_literal,
+                      context->plain_literal);
                 parent_context->plain_literal_size =
                    context->plain_literal_size;
              }
@@ -1614,13 +1797,18 @@ static void end_element(void* parser_context, const char* name,
              {
                 parent_context->plain_literal =
                    rdfa_n_append_string(
-                      parent_context->plain_literal,
+                      context, parent_context->plain_literal,
                       &parent_context->plain_literal_size,
                       context->plain_literal,
                       context->plain_literal_size);
              }
           }
        }
+   }
+
+   if(rdfa_has_failed(context))
+   {
+      goto cleanup;
    }
 
    /* 10. If the [ skip element ] flag is 'false', and [ new subject ]
@@ -1637,13 +1825,19 @@ static void end_element(void* parser_context, const char* name,
    {
       rdfa_complete_list_triples(context);
 
+      /* a list that was not completed is not copied to the parent */
+      if(rdfa_has_failed(context))
+      {
+         goto cleanup;
+      }
+
       if(parent_context != NULL)
       {
          /* copy the current mapping to the parent mapping */
          rdfa_free_mapping(parent_context->local_list_mappings,
             rdfa_free_mapping_list);
          parent_context->local_list_mappings = rdfa_copy_mapping(
-            (void**)context->local_list_mappings,
+            context, (void**)context->local_list_mappings,
             rdfa_copy_mapping_list);
 
 #if defined(DEBUG) && DEBUG > 0
@@ -1663,10 +1857,12 @@ static void end_element(void* parser_context, const char* name,
    {
       parent_context->bnode_count = context->bnode_count;
       parent_context->underscore_colon_bnode_name =
-         rdfa_replace_string(parent_context->underscore_colon_bnode_name,
+         rdfa_replace_string(
+            context, parent_context->underscore_colon_bnode_name,
                              context->underscore_colon_bnode_name);
    }
 
+cleanup:
    /* free the context */
    rdfa_free_context(context);
 
@@ -1741,12 +1937,22 @@ static void raptor_rdfa_start_host_element(void *user_data,
   const char* ns_name = NULL;
   const char* ns_uri = NULL;
 
+  if(!localname) {
+    rdfa_set_failed((rdfacontext*)user_data);
+    return;
+  }
+
   if(nb_attributes > 0) {
     /* Everything written into 'attr' is a shared pointer into
      * xml_element or contained objects - qnames, namespaces, uris
      * and values
      */
     attr = (char**)malloc(sizeof(char*) * (1 + (nb_attributes * 5)));
+    if(!attr) {
+      raptor_free_memory(localname);
+      rdfa_set_failed((rdfacontext*)user_data);
+      return;
+    }
     for(i = 0; i < nb_attributes; i++) {
       const raptor_namespace* attr_ns = attrs[i]->nspace;
       char** attri = &attr[5 * i];
@@ -1831,13 +2037,14 @@ static void raptor_rdfa_start_element(void *user_data,
   /* Even after an abort, balance the context popped by the end handler. */
   if(!root->embedded_root || root->capture_embedded)
     raptor_rdfa_start_host_element(user_data, element);
-  if(!root->embedded)
-    return;
-  if(parser->failed) {
-    if(root->end_embedded)
-      root->end_embedded(root->callback_data);
-  } else if(root->embedded->start_element_handler)
-    root->embedded->start_element_handler(root->embedded->user_data, element);
+  if(root->embedded) {
+    if(parser->failed) {
+      if(root->end_embedded)
+        root->end_embedded(root->callback_data);
+    } else if(root->embedded->start_element_handler)
+      root->embedded->start_element_handler(root->embedded->user_data, element);
+  }
+  raptor_rdfa_stop_if_failed(root);
 }
 
 static void raptor_rdfa_end_host_element(void *user_data,
@@ -1846,6 +2053,11 @@ static void raptor_rdfa_end_host_element(void *user_data,
   raptor_qname* qname = raptor_xml_element_get_name(xml_element);
   unsigned char* localname = raptor_qname_to_counted_name(qname, NULL);
   const raptor_namespace* qname_ns = raptor_qname_get_namespace(qname);
+
+  if(!localname) {
+    rdfa_set_failed((rdfacontext*)user_data);
+    return;
+  }
 
   /* the namespace has no URI when declared as xmlns="" */
   if(qname_ns && qname_ns->uri)
@@ -1880,6 +2092,7 @@ static void raptor_rdfa_end_element(void *user_data,
   }
   raptor_namespaces_end_for_depth(root->prefixes,
                                   raptor_sax2_get_depth(root->sax2));
+  raptor_rdfa_stop_if_failed(root);
 }
 
 static void raptor_rdfa_character_data(void *user_data,
@@ -1891,6 +2104,7 @@ static void raptor_rdfa_character_data(void *user_data,
     character_data(user_data, (const xmlChar *)s, len);
   if(root->embedded && root->embedded->characters_handler)
     root->embedded->characters_handler(root->embedded->user_data, xml_element, s, len);
+  raptor_rdfa_stop_if_failed(root);
 }
 
 static void raptor_rdfa_cdata(void *user_data, raptor_xml_element* element,
@@ -1901,6 +2115,7 @@ static void raptor_rdfa_cdata(void *user_data, raptor_xml_element* element,
     character_data(user_data, (const xmlChar *)s, len);
   if(root->embedded && root->embedded->cdata_handler)
     root->embedded->cdata_handler(root->embedded->user_data, element, s, len);
+  raptor_rdfa_stop_if_failed(root);
 }
 
 static void raptor_rdfa_namespace_handler(void *user_data,
@@ -1912,13 +2127,12 @@ static void raptor_rdfa_namespace_handler(void *user_data,
    * A later @prefix overrides it only for CURIE expansion. */
   if(nspace->prefix &&
      raptor_namespace_stack_start_namespace(context->prefixes, nspace,
-                                            nspace->depth)) {
-    raptor_parser_parse_abort((raptor_parser*)context->callback_data);
-    return;
-  }
-  if(context->namespace_handler)
+                                            nspace->depth))
+    rdfa_set_failed(context);
+  else if(context->namespace_handler)
     (*context->namespace_handler)(context->namespace_handler_user_data,
                                   nspace);
+  raptor_rdfa_stop_if_failed(context);
 }
 
 #endif
@@ -1932,12 +2146,22 @@ int rdfa_parse_start(rdfacontext* context)
    /* +1 for NUL at end, to allow strstr() etc. to work
     * malloc - only the first char needs to be NUL */
    context->working_buffer = (char*)malloc(context->wb_allocated + 1);
+   if(context->working_buffer == NULL)
+   {
+      rdfa_set_failed(context);
+      return RDFA_PARSE_FAILED;
+   }
    *context->working_buffer = '\0';
    context->done = 0;
-   context->context_stack = rdfa_create_list(32);
+   context->context_stack = rdfa_create_list(context, 32);
 
    /* initialize the context stack */
-   rdfa_push_item(context->context_stack, context, RDFALIST_FLAG_CONTEXT);
+   if(context->context_stack == NULL ||
+      rdfa_push_item(context, context->context_stack, context,
+         RDFALIST_FLAG_CONTEXT))
+   {
+      return RDFA_PARSE_FAILED;
+   }
 
 #ifdef LIBRDFA_IN_RAPTOR
    context->sax2 = raptor_new_sax2(context->world, context->locator,
@@ -1966,11 +2190,25 @@ int rdfa_parse_start(rdfacontext* context)
 #endif
 
    rdfa_init_context(context);
+   if(rdfa_has_failed(context))
+   {
+      return RDFA_PARSE_FAILED;
+   }
 
 #ifdef LIBRDFA_IN_RAPTOR
    context->base_uri = raptor_new_uri(context->sax2->world,
                                       (const unsigned char*)context->base);
+   if(!context->base_uri)
+   {
+      rdfa_set_failed(context);
+      return RDFA_PARSE_FAILED;
+   }
    raptor_sax2_parse_start(context->sax2, context->base_uri);
+   if(context->sax2->failed)
+   {
+      rdfa_set_failed(context);
+      return RDFA_PARSE_FAILED;
+   }
 #endif
 
    return rval;
@@ -1984,8 +2222,9 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
    xmlParserCtxtPtr parser;
 #endif
 
-   /* it is an error to call this before rdfa_parse_start() */
-   if(context->done)
+   /* it is an error to call this before rdfa_parse_start(), and a
+    * parse that an allocation failed in stays failed */
+   if(context->done || rdfa_has_failed(context))
    {
       return RDFA_PARSE_FAILED;
    }
@@ -1996,6 +2235,10 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
        * set the parsing context. */
       context->wb_preread = rdfa_init_base(context,
          &context->working_buffer, &context->wb_allocated, data, wblen);
+      if(rdfa_has_failed(context))
+      {
+         return RDFA_PARSE_FAILED;
+      }
 
       /* continue looking if in first 131072 bytes of data */
       if(!context->base && context->wb_preread < (1<<17))
@@ -2004,10 +2247,15 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
 #ifdef LIBRDFA_IN_RAPTOR
       /* term mappings are needed before SAX2 parsing */
       rdfa_setup_initial_context(context);
+      if(rdfa_has_failed(context))
+      {
+         return RDFA_PARSE_FAILED;
+      }
 
       if(raptor_sax2_parse_chunk(context->sax2,
                                  (const unsigned char*)context->working_buffer,
-                                 context->wb_position, done))
+                                 context->wb_position, done) ||
+         rdfa_has_failed(context))
       {
          return RDFA_PARSE_FAILED;
       }
@@ -2026,6 +2274,11 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
       parser = xmlCreatePushParserCtxt(
          &handler, context, (const char*)context->working_buffer,
          context->wb_position, NULL);
+      if(parser == NULL)
+      {
+         rdfa_set_failed(context);
+         return RDFA_PARSE_FAILED;
+      }
 
       /* ensure that entity substitution is turned on by default */
       xmlSubstituteEntitiesDefault(1);
@@ -2033,6 +2286,10 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
       context->parser = parser;
 
       rdfa_setup_initial_context(context);
+      if(rdfa_has_failed(context))
+      {
+         return RDFA_PARSE_FAILED;
+      }
 #endif
 
       context->preread = 1;
@@ -2043,12 +2300,14 @@ int rdfa_parse_chunk(rdfacontext* context, char* data, size_t wblen, int done)
    /* otherwise just parse the block passed in */
 #ifdef LIBRDFA_IN_RAPTOR
    if(raptor_sax2_parse_chunk(context->sax2,
-                              (const unsigned char*)data, wblen, done))
+                              (const unsigned char*)data, wblen, done) ||
+      rdfa_has_failed(context))
    {
       return RDFA_PARSE_FAILED;
    }
 #else
-   if(xmlParseChunk(context->parser, data, wblen, done))
+   if(xmlParseChunk(context->parser, data, wblen, done) ||
+      rdfa_has_failed(context))
    {
       return RDFA_PARSE_FAILED;
    }

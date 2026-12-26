@@ -56,7 +56,7 @@ void rdfa_establish_new_inlist_triples(rdfacontext* context,
       /* add an incomplete triple for each list mapping */
       triple = rdfa_create_triple(context->new_subject, resolved_predicate,
          object, object_type, context->datatype, context->language);
-      rdfa_append_to_list_mapping(context->local_list_mappings,
+      rdfa_append_to_list_mapping(context, context->local_list_mappings,
          context->new_subject, resolved_predicate, triple);
 
       free(resolved_predicate);
@@ -85,7 +85,7 @@ void rdfa_save_incomplete_list_triples(
 
       /* get the list name */
       rdfa_add_item(
-         context->local_incomplete_triples, resolved_curie,
+         context, context->local_incomplete_triples, resolved_curie,
          (liflag_t)(RDFALIST_FLAG_DIR_NONE | RDFALIST_FLAG_TEXT));
 
       free(resolved_curie);
@@ -122,8 +122,21 @@ void rdfa_complete_list_triples(rdfacontext* context)
       kptr = mptr;
       rdfa_next_mapping(mptr++, &key, &value);
       list = (rdfalist*)value;
-      list_depth = list->user_data;
       mptr++;
+
+      if(rdfa_has_failed(context))
+      {
+         break;
+      }
+
+      /* A list that has been completed is empty, and its key says so.
+       * An allocation that failed can also leave a key without its list,
+       * or a list without the triple that names its blank node. */
+      if(list == NULL || list->num_items == 0)
+      {
+         continue;
+      }
+      list_depth = list->user_data;
 #if defined(DEBUG) && DEBUG > 0
       printf("LIST TRIPLES for key (%u/%u): KEY(%s)\n",
              context->depth, list_depth, key);
@@ -131,9 +144,12 @@ void rdfa_complete_list_triples(rdfacontext* context)
 
       if((context->depth < (int)list_depth) &&
          (rdfa_get_list_mapping(
-            context->list_mappings, context->new_subject, key) == NULL) &&
+            context, context->list_mappings, context->new_subject,
+            key) == NULL) &&
+         !rdfa_has_failed(context) &&
          (strcmp(key, RDFA_MAPPING_DELETED_KEY) != 0))
       {
+         char* deleted_key;
          char* predicate = strstr(key, " ") + 1;
          triple = (rdftriple*)list->items[0]->data;
          if(list->num_items == 1)
@@ -145,18 +161,23 @@ void rdfa_complete_list_triples(rdfacontext* context)
             triple = rdfa_create_triple(context->new_subject, predicate,
                "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil",
                RDF_TYPE_IRI, NULL, NULL);
-            context->default_graph_triple_callback(
-               triple, context->callback_data);
+            rdfa_emit_triple(context, triple);
          }
          else
          {
             char* bnode = NULL;
             char* subject;
             char* tmp = NULL;
-            bnode = rdfa_replace_string(bnode, triple->subject);
+            bnode = rdfa_replace_string(context, bnode, triple->subject);
             for(i = 1; i < (int)list->num_items; i++)
             {
                char* next = NULL;
+
+               /* leave the rest of the list to be freed with its mapping */
+               if(rdfa_has_failed(context))
+               {
+                  break;
+               }
                triple = (rdftriple*)list->items[i]->data;
                /* Create a new 'bnode' array containing newly created bnodes,
                 * one for each item in the list
@@ -170,12 +191,11 @@ void rdfa_complete_list_triples(rdfacontext* context)
                 * object
                 *   full IRI or literal */
                triple->subject =
-                  rdfa_replace_string(triple->subject, bnode);
+                  rdfa_replace_string(context, triple->subject, bnode);
                triple->predicate =
-                  rdfa_replace_string(triple->predicate,
+                  rdfa_replace_string(context, triple->predicate,
                      "http://www.w3.org/1999/02/22-rdf-syntax-ns#first");
-               context->default_graph_triple_callback(
-                  triple, context->callback_data);
+               rdfa_emit_triple(context, triple);
 
                /* Free the list item */
                free(list->items[i]);
@@ -197,14 +217,14 @@ void rdfa_complete_list_triples(rdfacontext* context)
                }
                else
                {
-                  next = rdfa_strdup((char*)"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil");
+                  next = rdfa_strdup(context,
+                     "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil");
                }
 
                triple = rdfa_create_triple(bnode,
                   "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
                   next, RDF_TYPE_IRI, NULL, NULL);
-               context->default_graph_triple_callback(
-                  triple, context->callback_data);
+               rdfa_emit_triple(context, triple);
 
                /* Free the bnode, setting 'next' appropriately */
                free(bnode);
@@ -218,19 +238,25 @@ void rdfa_complete_list_triples(rdfacontext* context)
              *   full IRI of the local list mapping associated with this list
              * object
              *   first item of the 'bnode' array */
-            subject = rdfa_strdup(key);
+            if(rdfa_has_failed(context))
+            {
+               free(bnode);
+               break;
+            }
+
+            subject = rdfa_strdup(context, key);
             if(subject)
               tmp = strstr(subject, " ");
-
+            else
+              rdfa_free_triple((rdftriple*)list->items[0]->data);
             if(tmp) {
               tmp[0] = '\0';
               triple = (rdftriple*)list->items[0]->data;
               triple->subject =
-                rdfa_replace_string(triple->subject, subject);
+                rdfa_replace_string(context, triple->subject, subject);
               triple->predicate =
-                rdfa_replace_string(triple->predicate, predicate);
-              context->default_graph_triple_callback(
-                triple, context->callback_data);
+                rdfa_replace_string(context, triple->predicate, predicate);
+              rdfa_emit_triple(context, triple);
             }
             if(subject)
               free(subject);
@@ -243,8 +269,14 @@ void rdfa_complete_list_triples(rdfacontext* context)
          list->items[0] = NULL;
          list->num_items = 0;
 
-         /* clear the entry from the mapping */
-         *kptr = rdfa_replace_string((char*)*kptr, RDFA_MAPPING_DELETED_KEY);
+         /* clear the entry from the mapping, which ends at the first
+          * key that is not set */
+         deleted_key = rdfa_strdup(context, RDFA_MAPPING_DELETED_KEY);
+         if(deleted_key != NULL)
+         {
+            free(*kptr);
+            *kptr = deleted_key;
+         }
       }
    }
 }

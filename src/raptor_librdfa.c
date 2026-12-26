@@ -145,6 +145,22 @@ raptor_librdfa_start_graph(raptor_parser* parser)
 }
 
 
+/* Fail the parse for want of memory.  librdfa keeps the record that
+ * stops its handlers and, once the handler that is running returns, the
+ * XML parser, so that what is left of the input is not read and reported
+ * as an error in the document. */
+static void
+raptor_librdfa_alloc_failed(raptor_parser* parser)
+{
+  raptor_librdfa_parser_context* context =
+    (raptor_librdfa_parser_context*)parser->context;
+
+  parser->failed = 1;
+  if(context->context)
+    rdfa_set_failed(context->context);
+}
+
+
 /* Report failures before RDFa resumes, even when the next host statement
  * is in this chunk. Also run at chunk boundaries for incomplete subtrees. */
 static void
@@ -189,7 +205,7 @@ raptor_librdfa_embedded_statement(void* data, raptor_statement* statement)
   if(s.subject && s.object)
     parser->statement_handler(parser->user_data, &s);
   else
-    parser->failed = 1;
+    raptor_librdfa_alloc_failed(parser);
   if(s.subject != statement->subject)
     raptor_free_term(s.subject);
   if(s.object != statement->object)
@@ -260,10 +276,11 @@ raptor_librdfa_start_embedded(void* data, raptor_xml_element* element,
   if(!context->rdfxml) {
     raptor_parser* child = raptor_new_parser(parser->world, "rdfxml");
     context->rdfxml = child;
+    /* This fails only for want of memory, which is not an error in the
+     * document to report. */
     if(!child || raptor_parser_copy_user_state(child, parser) ||
        raptor_parser_parse_start(child, parser->base_uri)) {
-      raptor_parser_error(parser, "Failed to start embedded RDF/XML parser");
-      parser->failed = 1;
+      raptor_librdfa_alloc_failed(parser);
       return 1;
     }
     child->emit_graph_marks = 0;
@@ -285,6 +302,10 @@ raptor_librdfa_start_embedded(void* data, raptor_xml_element* element,
 }
 
 
+/* A URI or term that cannot be made is an allocation failure, which
+ * fails the parse: skipping the statement would return success with it
+ * missing.  raptor_new_uri() also returns NULL for an empty string, which
+ * is the document's doing and is skipped as before. */
 static void
 raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
 {
@@ -294,6 +315,11 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
   raptor_term *predicate_term = NULL;
   raptor_uri *predicate_uri = NULL;
   raptor_term *object_term = NULL;
+
+  if(!triple) {
+    raptor_librdfa_alloc_failed(parser);
+    return;
+  }
 
   if(!raptor_librdfa_start_graph(parser))
     goto cleanup;
@@ -341,8 +367,11 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
 
   predicate_uri = raptor_new_uri(parser->world,
                                  (const unsigned char*)triple->predicate);
-  if(!predicate_uri)
+  if(!predicate_uri) {
+    if(*triple->predicate)
+      raptor_librdfa_alloc_failed(parser);
     goto cleanup;
+  }
 
   predicate_term = raptor_new_term_from_uri(parser->world, predicate_uri);
   raptor_free_uri(predicate_uri);
@@ -358,8 +387,11 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
       raptor_uri* object_uri;
       object_uri = raptor_new_uri(parser->world,
                                   (const unsigned char*)triple->object);
-      if(!object_uri)
+      if(!object_uri) {
+        if(*triple->object)
+          raptor_librdfa_alloc_failed(parser);
         goto cleanup;
+      }
 
       object_term = raptor_new_term_from_uri(parser->world, object_uri);
       raptor_free_uri(object_uri);
@@ -375,6 +407,10 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
     datatype_uri = raptor_new_uri_from_counted_string(parser->world,
                                                       (const unsigned char*)raptor_xml_literal_datatype_uri_string,
                                                       raptor_xml_literal_datatype_uri_string_len);
+    if(!datatype_uri) {
+      raptor_librdfa_alloc_failed(parser);
+      goto cleanup;
+    }
     object_term = raptor_new_term_from_literal(parser->world,
                                                (const unsigned char*)triple->object,
                                                datatype_uri,
@@ -389,8 +425,11 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
       language = NULL;
       datatype_uri = raptor_new_uri(parser->world,
                                     (const unsigned char*)triple->datatype);
-      if(!datatype_uri)
+      if(!datatype_uri) {
+        if(*triple->datatype)
+          raptor_librdfa_alloc_failed(parser);
         goto cleanup;
+      }
     }
     
     object_term = raptor_new_term_from_literal(parser->world,
@@ -401,11 +440,11 @@ raptor_librdfa_generate_statement(rdftriple* triple, void* callback_data)
   } else {
     raptor_log_error_formatted(parser->world, RAPTOR_LOG_LEVEL_ERROR, NULL,
                                "Triple has unknown object term type %u",
-                               s->object->type);
+                               (unsigned int)triple->object_type);
     goto cleanup;
   }
   if(!subject_term || !predicate_term || !object_term) {
-    parser->failed = 1;
+    raptor_librdfa_alloc_failed(parser);
     goto cleanup;
   }
   s->object = object_term;

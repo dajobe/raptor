@@ -33,12 +33,59 @@
 
 #define RDFA_WHITESPACE_CHARACTERS " \a\b\t\n\v\f\r"
 
-char* rdfa_join_string(const char* prefix, const char* suffix)
+void rdfa_set_failed(rdfacontext* context)
+{
+   rdfacontext* root;
+
+   if(context == NULL)
+   {
+      return;
+   }
+
+   root = context->root ? context->root : context;
+   root->failed = 1;
+
+   /* The XML parser is not stopped here.  The handler that is running
+    * can still be reading names and values that the XML parser owns,
+    * and stopping it can free them. */
+#ifdef LIBRDFA_IN_RAPTOR
+   if(root->callback_data != NULL)
+   {
+      raptor_parser_parse_abort((raptor_parser*)root->callback_data);
+   }
+#endif
+}
+
+int rdfa_has_failed(const rdfacontext* context)
+{
+   if(context == NULL)
+   {
+      return 0;
+   }
+
+   return (context->root ? context->root : context)->failed;
+}
+
+char* rdfa_join_string(
+   rdfacontext* context, const char* prefix, const char* suffix)
 {
    char* rval = NULL;
-   size_t prefix_size = strlen(prefix);
-   size_t suffix_size = strlen(suffix);
-   rval = (char*)malloc(prefix_size + suffix_size + 1);
+   size_t prefix_size = 0;
+   size_t suffix_size = 0;
+
+   /* a part is missing only when an earlier allocation failed */
+   if(prefix != NULL && suffix != NULL)
+   {
+      prefix_size = strlen(prefix);
+      suffix_size = strlen(suffix);
+      rval = (char*)malloc(prefix_size + suffix_size + 1);
+   }
+
+   if(rval == NULL)
+   {
+      rdfa_set_failed(context);
+      return NULL;
+   }
 
    memcpy(rval, prefix, prefix_size);
    memcpy(rval+prefix_size, suffix, suffix_size + 1);
@@ -47,30 +94,32 @@ char* rdfa_join_string(const char* prefix, const char* suffix)
 }
 
 char* rdfa_n_append_string(
-   char* old_string, size_t* string_size,
+   rdfacontext* context, char* old_string, size_t* string_size,
    const char* suffix, size_t suffix_size)
 {
    char* rval = NULL;
    rval = (char*)realloc(old_string, *string_size + suffix_size + 1);
+   if(rval == NULL)
+   {
+      /* the caller replaces its pointer with the result, so leave it
+       * with an empty string and not with one that it cannot reach */
+      free(old_string);
+      *string_size = 0;
+      rdfa_set_failed(context);
+      return NULL;
+   }
    memcpy(rval + *string_size, suffix, suffix_size);
    *string_size = *string_size + suffix_size;
    rval[*string_size] = '\0';
    return rval;
 }
 
-char* rdfa_replace_string(char* old_string, const char* new_string)
+char* rdfa_replace_string(
+   rdfacontext* context, char* old_string, const char* new_string)
 {
-   char* rval = NULL;
-
-   if(new_string != NULL)
-   {
-      /* free the memory associated with the old string */
-      free(old_string);
-
-      /* copy the new string */
-      rval = rdfa_strdup(new_string);
-   }
-
+   /* The caller replaces its pointer even when the new value is NULL. */
+   char* rval = rdfa_strdup(context, new_string);
+   free(old_string);
    return rval;
 }
 
@@ -82,7 +131,13 @@ char* rdfa_canonicalize_string(const char* str)
    char* wptr = NULL;
    char* offset = rval;
 
-   working_string = rdfa_replace_string(working_string, str);
+   working_string = rdfa_replace_string(NULL, working_string, str);
+   if(rval == NULL || working_string == NULL)
+   {
+      free(rval);
+      free(working_string);
+      return NULL;
+   }
 
    /* split on any whitespace character that we may find */
    token = strtok_r(working_string, RDFA_WHITESPACE_CHARACTERS, &wptr);
@@ -108,73 +163,104 @@ char* rdfa_canonicalize_string(const char* str)
    return rval;
 }
 
-rdfalist* rdfa_create_list(size_t size)
+rdfalist* rdfa_create_list(rdfacontext* context, size_t size)
 {
    rdfalist* rval = (rdfalist*)malloc(sizeof(rdfalist));
 
-   rval->max_items = size;
+   if(rval == NULL)
+   {
+      rdfa_set_failed(context);
+      return NULL;
+   }
+
+   /* an empty request can return NULL without having failed */
+   rval->max_items = size ? size : 1;
    rval->num_items = 0;
+   rval->user_data = 0;
    rval->items = (rdfalistitem**)malloc(
       sizeof(rdfalistitem*) * rval->max_items);
-
-   return rval;
-}
-
-rdfalist* rdfa_replace_list(rdfalist* old_list, rdfalist* new_list)
-{
-   rdfalist* rval = NULL;
-
-   if(new_list != NULL)
+   if(rval->items == NULL)
    {
-      /* free the memory associated with the old list */
-      rdfa_free_list(old_list);
-
-      /* copy the new list */
-      rval = rdfa_copy_list(new_list);
+      free(rval);
+      rdfa_set_failed(context);
+      return NULL;
    }
 
    return rval;
 }
 
-rdfalist* rdfa_copy_list(rdfalist* list)
+rdfalist* rdfa_replace_list(
+   rdfacontext* context, rdfalist* old_list, rdfalist* new_list)
+{
+   rdfalist* rval = rdfa_copy_list(context, new_list);
+   rdfa_free_list(old_list);
+   return rval;
+}
+
+rdfalist* rdfa_copy_list(rdfacontext* context, rdfalist* list)
 {
    rdfalist* rval = NULL;
 
    if(list != NULL)
    {
       unsigned int i;
-      rval = rdfa_create_list(list->max_items);
+      rval = rdfa_create_list(context, list->max_items);
+      if(rval == NULL)
+      {
+         return NULL;
+      }
 
       /* copy the base list variables over */
-      rval->num_items = list->num_items;
       rval->user_data = list->user_data;
 
       /* copy the data of every list member along with all of the flags
-       * for each list member. */
+       * for each list member.  The copy counts only the members that it
+       * has, so that it can be freed if a later one cannot be copied. */
       for(i = 0; i < list->max_items; i++)
       {
-         if(i < list->num_items)
+         /* a list that was being emptied when an allocation failed has
+          * already given up its leading items */
+         if(i < list->num_items && list->items[i] != NULL)
          {
-            rval->items[i] = (rdfalistitem*)malloc(sizeof(rdfalistitem));
-            rval->items[i]->data = NULL;
-            rval->items[i]->flags = list->items[i]->flags;
+            rdfalistitem* item = (rdfalistitem*)malloc(sizeof(rdfalistitem));
+            int copied = (item != NULL);
 
-            /* copy specific data type */
-            if(list->items[i]->flags & RDFALIST_FLAG_TEXT)
+            if(copied)
             {
-               rval->items[i]->data = rdfa_strdup((char*)list->items[i]->data);
+               item->data = NULL;
+               item->flags = list->items[i]->flags;
+
+               /* copy specific data type */
+               if(list->items[i]->flags & RDFALIST_FLAG_TEXT)
+               {
+                  item->data = rdfa_strdup(NULL, (char*)list->items[i]->data);
+                  copied = (item->data != NULL ||
+                     list->items[i]->data == NULL);
+               }
+               else if(list->items[i]->flags & RDFALIST_FLAG_TRIPLE)
+               {
+                  rdftriple* t = (rdftriple*)list->items[i]->data;
+                  item->data =
+                     rdfa_create_triple(t->subject, t->predicate, t->object,
+                        t->object_type, t->datatype, t->language);
+                  copied = (item->data != NULL);
+               }
+               else if(list->items[i]->flags & RDFALIST_FLAG_CONTEXT)
+               {
+                  /* TODO: Implement the copy for context, if it is needed. */
+               }
             }
-            else if(list->items[i]->flags & RDFALIST_FLAG_TRIPLE)
+
+            if(!copied)
             {
-               rdftriple* t = (rdftriple*)list->items[i]->data;
-               rval->items[i]->data =
-                  rdfa_create_triple(t->subject, t->predicate, t->object,
-                     t->object_type, t->datatype, t->language);
+               free(item);
+               rdfa_free_list(rval);
+               rdfa_set_failed(context);
+               return NULL;
             }
-            else if(list->items[i]->flags & RDFALIST_FLAG_CONTEXT)
-            {
-               /* TODO: Implement the copy for context, if it is needed. */
-            }
+
+            rval->items[rval->num_items] = item;
+            rval->num_items++;
          }
          else
          {
@@ -238,6 +324,13 @@ void rdfa_free_list(rdfalist* list)
       unsigned int i;
       for(i = 0; i < list->num_items; i++)
       {
+         /* a list that was being emptied when an allocation failed has
+          * already given up its leading items */
+         if(list->items[i] == NULL)
+         {
+            continue;
+         }
+
          if(list->items[i]->flags & RDFALIST_FLAG_TEXT)
          {
             free(list->items[i]->data);
@@ -256,9 +349,10 @@ void rdfa_free_list(rdfalist* list)
    }
 }
 
-void rdfa_push_item(rdfalist* stack, void* data, liflag_t flags)
+int rdfa_push_item(
+   rdfacontext* context, rdfalist* stack, void* data, liflag_t flags)
 {
-   rdfa_add_item(stack, data, flags);
+   return rdfa_add_item(context, stack, data, flags);
 }
 
 void* rdfa_pop_item(rdfalist* stack)
@@ -276,14 +370,20 @@ void* rdfa_pop_item(rdfalist* stack)
    return rval;
 }
 
-void rdfa_add_item(rdfalist* list, void* data, liflag_t flags)
+int rdfa_add_item(
+   rdfacontext* context, rdfalist* list, void* data, liflag_t flags)
 {
    rdfalistitem* item;
 
    if(!list)
-      return;
+      return 1;
 
    item = (rdfalistitem*)malloc(sizeof(rdfalistitem));
+   if(item == NULL)
+   {
+      rdfa_set_failed(context);
+      return 1;
+   }
 
    item->data = NULL;
 
@@ -293,24 +393,44 @@ void rdfa_add_item(rdfalist* list, void* data, liflag_t flags)
    }
    else
    {
-      item->data = (char*)rdfa_replace_string(
-         (char*)item->data, (const char*)data);
+      item->data = rdfa_strdup(context, (const char*)data);
+      if(item->data == NULL && data != NULL)
+      {
+         free(item);
+         return 1;
+      }
    }
 
    item->flags = flags;
 
    if(list->num_items == list->max_items)
    {
-      list->max_items = 1 + (list->max_items * 2);
-      list->items = (rdfalistitem**)realloc(
-         list->items, sizeof(rdfalistitem*) * list->max_items);
+      size_t max_items = 1 + (list->max_items * 2);
+      rdfalistitem** items = (rdfalistitem**)realloc(
+         list->items, sizeof(rdfalistitem*) * max_items);
+      if(items == NULL)
+      {
+         /* the list keeps the items that it has, and the caller keeps
+          * data that was not copied */
+         if(item->data != data)
+         {
+            free(item->data);
+         }
+         free(item);
+         rdfa_set_failed(context);
+         return 1;
+      }
+      list->items = items;
+      list->max_items = max_items;
    }
 
    list->items[list->num_items] = item;
    ++list->num_items;
+
+   return 0;
 }
 
-void** rdfa_create_mapping(size_t elements)
+void** rdfa_create_mapping(rdfacontext* context, size_t elements)
 {
    size_t mapping_size = sizeof(void*) * MAX_URI_MAPPINGS * 2;
    void** mapping = (void**)malloc(mapping_size);
@@ -320,13 +440,42 @@ void** rdfa_create_mapping(size_t elements)
    {
       memset(mapping, 0, mapping_size);
    }
+   else
+   {
+      rdfa_set_failed(context);
+   }
 
    return mapping;
 }
 
 static void* rdfa_update_mapping_list(const void* old_val, const void* new_val)
 {
-   return rdfa_replace_list((rdfalist*)old_val, (rdfalist*)new_val);
+   return rdfa_replace_list(NULL, (rdfalist*)old_val, (rdfalist*)new_val);
+}
+
+/**
+ * Builds the key that a list has in a mapping from its subject and its
+ * predicate.
+ *
+ * @return the newly allocated key, or NULL if the allocation failed.
+ */
+static char* rdfa_create_list_mapping_key(
+   rdfacontext* context, const char* subject, const char* key)
+{
+   size_t str_size = strlen(subject);
+   char* realkey = rdfa_strdup(context, subject);
+
+   if(realkey != NULL)
+   {
+      realkey = rdfa_n_append_string(context, realkey, &str_size, " ", 1);
+   }
+   if(realkey != NULL)
+   {
+      realkey = rdfa_n_append_string(
+         context, realkey, &str_size, key, strlen(key));
+   }
+
+   return realkey;
 }
 
 void rdfa_create_list_mapping(
@@ -334,63 +483,121 @@ void rdfa_create_list_mapping(
    const char* subject, const char* key)
 {
    char* realkey = NULL;
-   size_t str_size;
    rdfalist* value = NULL;
    char* list_bnode;
    rdftriple* triple;
 
-   /* Attempt to find the list mapping */
-   value = (rdfalist*)rdfa_get_list_mapping(mapping, subject, key);
+   /* a part is missing only when an earlier allocation failed */
+   if(mapping == NULL || subject == NULL || key == NULL)
+   {
+      return;
+   }
 
-   if(value == NULL)
+   /* Attempt to find the list mapping */
+   value = (rdfalist*)rdfa_get_list_mapping(context, mapping, subject, key);
+
+   /* a lookup that failed has not shown that the list is missing */
+   if(value == NULL && !rdfa_has_failed(context))
    {
       /* create the mapping */
-      value = rdfa_create_list(MAX_LIST_ITEMS);
+      value = rdfa_create_list(context, MAX_LIST_ITEMS);
+      if(value == NULL)
+      {
+         return;
+      }
       value->user_data = context->depth;
 
       /* build the real key to use when updating the mapping */
-      str_size = strlen(subject);
-      realkey = rdfa_strdup(subject);
-      realkey = rdfa_n_append_string(realkey, &str_size, " ", 1);
-      realkey = rdfa_n_append_string(realkey, &str_size, key, strlen(key));
-      rdfa_update_mapping(mapping, realkey, value,
-         rdfa_update_mapping_list);
+      realkey = rdfa_create_list_mapping_key(context, subject, key);
+      if(realkey != NULL)
+      {
+         rdfa_update_mapping(context, mapping, realkey, value,
+            rdfa_update_mapping_list);
+      }
       free(realkey);
       rdfa_free_list(value);
+      if(rdfa_has_failed(context))
+      {
+         return;
+      }
 
       /* add the first item in the list as the bnode for the list */
       list_bnode = rdfa_create_bnode(context);
-      triple = rdfa_create_triple(
-         list_bnode, list_bnode, list_bnode, RDF_TYPE_IRI, NULL, NULL);
-      rdfa_append_to_list_mapping(mapping, subject, key, (void*)triple);
-      free(list_bnode);
+      if(list_bnode != NULL)
+      {
+         triple = rdfa_create_triple(
+            list_bnode, list_bnode, list_bnode, RDF_TYPE_IRI, NULL, NULL);
+         rdfa_append_to_list_mapping(
+            context, mapping, subject, key, (void*)triple);
+         free(list_bnode);
+      }
    }
 }
 
 void rdfa_append_to_list_mapping(
-   void** mapping, const char* subject, const char* key, void* value)
+   rdfacontext* context, void** mapping, const char* subject,
+   const char* key, void* value)
 {
-   rdfalist* list = (rdfalist*)rdfa_get_list_mapping(mapping, subject, key);
-   rdfa_add_item(list, value, RDFALIST_FLAG_TRIPLE);
+   rdfalist* list;
+
+   /* the triple could not be allocated */
+   if(value == NULL)
+   {
+      rdfa_set_failed(context);
+      return;
+   }
+
+   list = (rdfalist*)rdfa_get_list_mapping(context, mapping, subject, key);
+   if(rdfa_add_item(context, list, value, RDFALIST_FLAG_TRIPLE))
+   {
+      rdfa_free_triple((rdftriple*)value);
+   }
 }
 
 void** rdfa_copy_mapping(
-   void** mapping, copy_mapping_value_fp copy_mapping_value)
+   rdfacontext* context, void** mapping,
+   copy_mapping_value_fp copy_mapping_value)
 {
-   void** rval = (void**)calloc(MAX_URI_MAPPINGS * 2, sizeof(void*));
+   void** rval;
    void** mptr = mapping;
-   void** rptr = rval;
+   void** rptr;
 
-   /* copy each element of the old mapping to the new mapping. */
+   /* there is no mapping only when an earlier allocation failed */
+   if(mapping == NULL)
+   {
+      rdfa_set_failed(context);
+      return NULL;
+   }
+
+   rval = (void**)calloc(MAX_URI_MAPPINGS * 2, sizeof(void*));
+   if(rval == NULL)
+   {
+      rdfa_set_failed(context);
+      return NULL;
+   }
+   rptr = rval;
+
+   /* copy each element of the old mapping to the new mapping.  The copy
+    * ends at the first element that cannot be copied, which leaves a
+    * mapping that can be freed. */
    while(*mptr != NULL)
    {
       /* copy the key */
-      *rptr = rdfa_replace_string((char*)*rptr, (const char*)*mptr);
+      *rptr = rdfa_strdup(context, (const char*)*mptr);
+      if(*rptr == NULL)
+      {
+         break;
+      }
       rptr++;
       mptr++;
 
       /* copy the value */
       *rptr = copy_mapping_value(*rptr, *mptr);
+      if(*rptr == NULL && *mptr != NULL)
+      {
+         rdfa_set_failed(context);
+         break;
+      }
       rptr++;
       mptr++;
    }
@@ -398,11 +605,20 @@ void** rdfa_copy_mapping(
    return rval;
 }
 
-void rdfa_update_mapping(void** mapping, const char* key, const void* value,
+void rdfa_update_mapping(rdfacontext* context, void** mapping,
+   const char* key, const void* value,
    update_mapping_value_fp update_mapping_value)
 {
    int found = 0;
    void** mptr = mapping;
+   void** vptr = NULL;
+
+   /* a part is missing only when an earlier allocation failed */
+   if(mapping == NULL || key == NULL)
+   {
+      rdfa_set_failed(context);
+      return;
+   }
 
    /* search the current mapping to see if the key exists in the mapping */
    while(!found && (*mptr != NULL))
@@ -411,6 +627,7 @@ void rdfa_update_mapping(void** mapping, const char* key, const void* value,
       {
          mptr++;
          *mptr = update_mapping_value(*mptr, value);
+         vptr = mptr;
          found = 1;
       }
       else
@@ -424,9 +641,21 @@ void rdfa_update_mapping(void** mapping, const char* key, const void* value,
     * found, create a new key-value pair. */
    if(!found)
    {
-     *mptr = rdfa_replace_string((char*)*mptr, key);
+      char* new_key = rdfa_strdup(context, key);
+      if(new_key == NULL)
+      {
+         return;
+      }
+      *mptr = new_key;
       mptr++;
       *mptr = update_mapping_value(*mptr, value);
+      vptr = mptr;
+   }
+
+   /* the functions that update a value do not have the context */
+   if(*vptr == NULL && value != NULL)
+   {
+      rdfa_set_failed(context);
    }
 }
 
@@ -434,6 +663,12 @@ const void* rdfa_get_mapping(void** mapping, const char* key)
 {
    const void* rval = NULL;
    char** mptr = (char**)mapping;
+
+   /* a part is missing only when an earlier allocation failed */
+   if(mapping == NULL || key == NULL)
+   {
+      return NULL;
+   }
 
    /* search the current mapping to see if the key exists in the mapping. */
    while(*mptr != NULL)
@@ -454,16 +689,24 @@ const void* rdfa_get_mapping(void** mapping, const char* key)
 }
 
 const void* rdfa_get_list_mapping(
-   void** mapping, const char* subject, const char* key)
+   rdfacontext* context, void** mapping, const char* subject,
+   const char* key)
 {
    void* rval;
    char* realkey = NULL;
-   size_t str_size = strlen(subject);
+
+   /* a part is missing only when an earlier allocation failed */
+   if(mapping == NULL || subject == NULL || key == NULL)
+   {
+      return NULL;
+   }
 
    /* generate the real list mapping key and retrieve it from the mapping */
-   realkey = rdfa_strdup(subject);
-   realkey = rdfa_n_append_string(realkey, &str_size, " ", 1);
-   realkey = rdfa_n_append_string(realkey, &str_size, key, strlen(key));
+   realkey = rdfa_create_list_mapping_key(context, subject, key);
+   if(realkey == NULL)
+   {
+      return NULL;
+   }
    rval = (void*)rdfa_get_mapping(mapping, realkey);
    free(realkey);
 
@@ -533,7 +776,7 @@ void rdfa_free_mapping(void** mapping, free_mapping_value_fp free_value)
 }
 
 char*
-rdfa_strdup(const char* s)
+rdfa_strdup(rdfacontext* context, const char* s)
 {
   size_t len;
   char *buf;
@@ -545,5 +788,7 @@ rdfa_strdup(const char* s)
   buf = (char*)malloc(len);
   if(buf)
     memcpy(buf, s, len);
+  else
+    rdfa_set_failed(context);
   return buf;
 }

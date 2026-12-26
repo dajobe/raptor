@@ -43,7 +43,8 @@ void rdfa_update_language(rdfacontext* context, const char* lang)
       if(strlen(lang) > 0)
       {
          /* if a language was specified, set it */
-         context->language = rdfa_replace_string(context->language, lang);
+         context->language = rdfa_replace_string(
+            context, context->language, lang);
       }
       else
       {

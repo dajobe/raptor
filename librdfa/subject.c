@@ -45,7 +45,7 @@ char* rdfa_create_bnode(rdfacontext* context)
    
    /* print and increment the bnode count */
    snprintf(buffer, BNODE_BUFFER_LEN, "_:bnode%i", (int)context->bnode_count++);
-   rval = rdfa_replace_string(rval, buffer);
+   rval = rdfa_replace_string(context, rval, buffer);
 
    return rval;
 }
@@ -79,14 +79,14 @@ void rdfa_establish_new_1_0_subject(
       /* * by using the URI from @about, if present, obtained according
        *   to the section on CURIE and URI Processing; */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, about);
+         rdfa_replace_string(context, context->new_subject, about);
    }
    else if(src != NULL)
    {   
       /* * otherwise, by using the URI from @src, if present, obtained
        *   according to the section on CURIE and URI Processing. */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, src);
+         rdfa_replace_string(context, context->new_subject, src);
    }
    else if(resource != NULL)
    {   
@@ -94,14 +94,14 @@ void rdfa_establish_new_1_0_subject(
        *   obtained according to the section on CURIE and URI
        *   Processing; */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, resource);
+         rdfa_replace_string(context, context->new_subject, resource);
    }
    else if(href != NULL)
    {
       /* * otherwise, by using the URI from @href, if present, obtained
        *   according to the section on CURIE and URI Processing. */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, href);
+         rdfa_replace_string(context, context->new_subject, href);
    }
    else if((type_of != NULL) && (type_of->num_items > 0))
    {
@@ -109,7 +109,8 @@ void rdfa_establish_new_1_0_subject(
        * section on CURIE and URI Processing, then [new subject] is
        * set to be a newly created [bnode]; */
       char* bnode = rdfa_create_bnode(context);
-      context->new_subject = rdfa_replace_string(context->new_subject, bnode);
+      context->new_subject = rdfa_replace_string(
+         context, context->new_subject, bnode);
       free(bnode);
    }
    else if(context->parent_object != NULL)
@@ -117,7 +118,8 @@ void rdfa_establish_new_1_0_subject(
       /* * otherwise, if [parent object] is present, [new subject] is
        * set to that and the [skip element] flag is set to 'true'; */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, context->parent_object);
+         rdfa_replace_string(
+            context, context->new_subject, context->parent_object);
 
       /* TODO: The skip element flag will be set even if there is a
        * @property value, which is a bug, isn't it? */
@@ -166,7 +168,7 @@ void rdfa_establish_new_1_1_subject(
           * @about, above;
           */
          context->new_subject =
-            rdfa_replace_string(context->new_subject, about);
+            rdfa_replace_string(context, context->new_subject, about);
       }
       else if(context->parent_object != NULL)
       {
@@ -174,7 +176,8 @@ void rdfa_establish_new_1_1_subject(
           * to the value of parent object.
           */
          context->new_subject =
-            rdfa_replace_string(context->new_subject, context->parent_object);
+            rdfa_replace_string(
+               context, context->new_subject, context->parent_object);
       }
 
       /* If @typeof is present then typed resource is set to the resource
@@ -196,7 +199,7 @@ void rdfa_establish_new_1_1_subject(
              * and process it according to the previous rule;
              */
             context->typed_resource =
-               rdfa_replace_string(context->typed_resource, about);
+               rdfa_replace_string(context, context->typed_resource, about);
          }
          else
          {
@@ -206,7 +209,8 @@ void rdfa_establish_new_1_1_subject(
                 * according to the section on CURIE and IRI Processing;
                 */
                context->typed_resource =
-                  rdfa_replace_string(context->typed_resource, resource);
+                  rdfa_replace_string(
+                     context, context->typed_resource, resource);
             }
             else if(href != NULL)
             {
@@ -214,7 +218,7 @@ void rdfa_establish_new_1_1_subject(
                 * according to the section on CURIE and IRI Processing;
                 */
                context->typed_resource =
-                  rdfa_replace_string(context->typed_resource, href);
+                  rdfa_replace_string(context, context->typed_resource, href);
             }
             else if(src != NULL)
             {
@@ -222,7 +226,7 @@ void rdfa_establish_new_1_1_subject(
                 * according to the section on CURIE and IRI Processing;
                 */
                context->typed_resource =
-                  rdfa_replace_string(context->typed_resource, src);
+                  rdfa_replace_string(context, context->typed_resource, src);
             }
             else
             {
@@ -231,7 +235,7 @@ void rdfa_establish_new_1_1_subject(
                 */
                char* bnode = rdfa_create_bnode(context);
                context->typed_resource = rdfa_replace_string(
-                  context->typed_resource, bnode);
+                  context, context->typed_resource, bnode);
                free(bnode);
             }
 
@@ -239,7 +243,8 @@ void rdfa_establish_new_1_1_subject(
              * of typed resource.
              */
             context->current_object_resource = rdfa_replace_string(
-               context->current_object_resource, context->typed_resource);
+               context, context->current_object_resource,
+               context->typed_resource);
          }
       }
    }
@@ -257,7 +262,7 @@ void rdfa_establish_new_1_1_subject(
              * according to the section on CURIE and IRI Processing;
              */
             context->new_subject =
-               rdfa_replace_string(context->new_subject, about);
+               rdfa_replace_string(context, context->new_subject, about);
          }
          else if(resource != NULL)
          {
@@ -265,7 +270,7 @@ void rdfa_establish_new_1_1_subject(
              * obtained according to the section on CURIE and IRI Processing;
              */
             context->new_subject =
-               rdfa_replace_string(context->new_subject, resource);
+               rdfa_replace_string(context, context->new_subject, resource);
          }
          else if(href != NULL)
          {
@@ -273,7 +278,7 @@ void rdfa_establish_new_1_1_subject(
              * according to the section on CURIE and IRI Processing;
              */
             context->new_subject =
-               rdfa_replace_string(context->new_subject, href);
+               rdfa_replace_string(context, context->new_subject, href);
          }
          else if(src != NULL)
          {
@@ -281,7 +286,7 @@ void rdfa_establish_new_1_1_subject(
              * according to the section on CURIE and IRI Processing.
              */
             context->new_subject =
-               rdfa_replace_string(context->new_subject, src);
+               rdfa_replace_string(context, context->new_subject, src);
          }
       }
       else
@@ -303,7 +308,8 @@ void rdfa_establish_new_1_1_subject(
              * to be a newly created bnode;
              */
             char* bnode = rdfa_create_bnode(context);
-            context->new_subject = rdfa_replace_string(context->new_subject,
+            context->new_subject = rdfa_replace_string(
+               context, context->new_subject,
                bnode);
             free(bnode);
          }
@@ -312,7 +318,8 @@ void rdfa_establish_new_1_1_subject(
             /* otherwise, if parent object is present, new subject is set to
              * the value of parent object.
              */
-            context->new_subject = rdfa_replace_string(context->new_subject,
+            context->new_subject = rdfa_replace_string(
+               context, context->new_subject,
                context->parent_object);
 
             /* Additionally, if @property is not present then the skip
@@ -330,7 +337,8 @@ void rdfa_establish_new_1_1_subject(
          /* Finally, if @typeof is present, set the typed resource to the value
           * of new subject.
           */
-         context->typed_resource = rdfa_replace_string(context->typed_resource,
+         context->typed_resource = rdfa_replace_string(
+            context, context->typed_resource,
             context->new_subject);
       }
    }
@@ -366,14 +374,14 @@ void rdfa_establish_new_1_0_subject_with_relrev(
       /* * by using the URI from @about, if present, obtained
        * according to the section on CURIE and URI Processing; */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, about);
+         rdfa_replace_string(context, context->new_subject, about);
    }
    else if(context->rdfa_version == RDFA_VERSION_1_0 &&  src != NULL)
    {
       /* * otherwise, by using the URI from @src, if present, obtained
        * according to the section on CURIE and URI Processing. */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, src);
+         rdfa_replace_string(context, context->new_subject, src);
    }
    else if((type_of != NULL) && (type_of->num_items > 0))
    {
@@ -381,7 +389,8 @@ void rdfa_establish_new_1_0_subject_with_relrev(
        * section on CURIE and URI Processing, then [new subject] is
        * set to be a newly created [bnode]; */
       char* bnode = rdfa_create_bnode(context);
-      context->new_subject = rdfa_replace_string(context->new_subject, bnode);
+      context->new_subject = rdfa_replace_string(
+         context, context->new_subject, bnode);
       free(bnode);
    }
    else if(context->parent_object != NULL)
@@ -389,7 +398,8 @@ void rdfa_establish_new_1_0_subject_with_relrev(
       /* * otherwise, if [parent object] is present, [new subject] is
        * set to that; */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, context->parent_object);
+         rdfa_replace_string(
+            context, context->new_subject, context->parent_object);
    }
 
    /* Then the [current object resource] is set to the URI obtained
@@ -399,14 +409,15 @@ void rdfa_establish_new_1_0_subject_with_relrev(
       /* * by using the URI from @resource, if present, obtained
        *   according to the section on CURIE and URI Processing; */
       context->current_object_resource =
-         rdfa_replace_string(context->current_object_resource, resource);
+         rdfa_replace_string(
+            context, context->current_object_resource, resource);
    }
    else if(href != NULL)
    {
       /* * otherwise, by using the URI from @href, if present,
        *   obtained according to the section on CURIE and URI Processing. */
       context->current_object_resource =
-         rdfa_replace_string(context->current_object_resource, href);
+         rdfa_replace_string(context, context->current_object_resource, href);
    }
    else
    {
@@ -457,7 +468,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * rule for @about, above;
        */
       context->new_subject =
-         rdfa_replace_string(context->new_subject, about);
+         rdfa_replace_string(context, context->new_subject, about);
    }
 
    if(type_of != NULL)
@@ -466,7 +477,8 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * new subject.
        */
       context->typed_resource =
-         rdfa_replace_string(context->typed_resource, context->new_subject);
+         rdfa_replace_string(
+            context, context->typed_resource, context->new_subject);
    }
 
    /* If no resource is provided then the first match from the following rules
@@ -478,7 +490,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
       /* otherwise, if parent object is present, new subject is set to that.
        */
       context->new_subject = rdfa_replace_string(
-         context->new_subject, context->parent_object);
+         context, context->new_subject, context->parent_object);
    }
 
    /* Then the current object resource is set to the resource obtained from
@@ -491,7 +503,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * to the section on CURIE and IRI Processing;
        */
       context->current_object_resource = rdfa_replace_string(
-         context->current_object_resource, resource);
+         context, context->current_object_resource, resource);
    }
    else if(href != NULL)
    {
@@ -499,7 +511,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * according to the section on CURIE and IRI Processing;
        */
       context->current_object_resource = rdfa_replace_string(
-         context->current_object_resource, href);
+         context, context->current_object_resource, href);
    }
    else if(src != NULL)
    {
@@ -507,7 +519,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * according to the section on CURIE and IRI Processing;
        */
       context->current_object_resource = rdfa_replace_string(
-         context->current_object_resource, src);
+         context, context->current_object_resource, src);
    }
    else if(type_of != NULL && about == NULL)
    {
@@ -516,7 +528,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        */
       char* bnode = rdfa_create_bnode(context);
       context->current_object_resource = rdfa_replace_string(
-         context->current_object_resource, bnode);
+         context, context->current_object_resource, bnode);
       free(bnode);
    }
 
@@ -526,7 +538,7 @@ void rdfa_establish_new_1_1_subject_with_relrev(
        * object resource.
        */
       context->typed_resource = rdfa_replace_string(
-         context->typed_resource, context->current_object_resource);
+         context, context->typed_resource, context->current_object_resource);
    }
 
    /* Note that final value of the current object resource will either be

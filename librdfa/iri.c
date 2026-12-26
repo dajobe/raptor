@@ -37,6 +37,8 @@
  *
  * @param iri the IRI that should be stripped of anything after the iquery
  *            and fragment, if they exist.
+ *
+ * @return the new string, or NULL if the allocation failed.
  */
 char* rdfa_iri_get_base(const char* iri)
 {
@@ -58,15 +60,18 @@ char* rdfa_iri_get_base(const char* iri)
    {
       /* there was no iquery or ifragment in the input string, so there is
        * no need to reformat the string */
-      rval = rdfa_strdup(iri);
+      rval = rdfa_strdup(NULL, iri);
    }
    else
    {
       /* the output string should be concatenated */
       unsigned int length = (unsigned int)(eindex - iri);
       rval = (char*)malloc(length + 1);
-      rval = strncpy(rval, iri, length);
-      rval[length] = '\0';
+      if(rval != NULL)
+      {
+         rval = strncpy(rval, iri, length);
+         rval[length] = '\0';
+      }
    }
 
    return rval;

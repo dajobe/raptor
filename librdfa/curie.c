@@ -84,23 +84,31 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
 {
    char* rval = NULL;
    char* path_start = NULL;
-   size_t base_length = strlen(context->base);
+   size_t base_length;
+
+   /* the base is missing only when an earlier allocation failed */
+   if(context->base == NULL)
+   {
+      rdfa_set_failed(context);
+      return NULL;
+   }
+   base_length = strlen(context->base);
    
    if(strlen(uri) < 1)
    {
       /* if a blank URI is given, use the base context */
-      rval = rdfa_replace_string(rval, context->base);
+      rval = rdfa_replace_string(context, rval, context->base);
    }
    else if(strstr(uri, ":") != NULL)
    {
       /* if a IRI is given, don't concatenate */
-      rval = rdfa_replace_string(rval, uri);
+      rval = rdfa_replace_string(context, rval, uri);
    }
    else if(uri[0] == '#' || uri[0] == '?')
    {
       /* if a fragment ID or start of a query parameter is given,
        * concatenate it with the base URI */
-      rval = rdfa_join_string(context->base, uri);
+      rval = rdfa_join_string(context, context->base, uri);
    }
    else if(uri[0] == '/')
    {
@@ -110,7 +118,11 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
       char* end_index = NULL;
 
       /* initialize the working-set data */
-      tmp = rdfa_replace_string(tmp, context->base);
+      tmp = rdfa_replace_string(context, tmp, context->base);
+      if(tmp == NULL)
+      {
+         return NULL;
+      }
       end_index = strchr(tmp, '/');
 
 
@@ -137,8 +149,8 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
 	 
 	 /* if the '/' character after the host part was found, copy the host
 	  * part and append the given URI to the URI. */
-	 rval_copy = rdfa_replace_string(rval, tmp);
-	 rval = rdfa_join_string(rval_copy, uri);
+	 rval_copy = rdfa_replace_string(context, rval, tmp);
+	 rval = rdfa_join_string(context, rval_copy, uri);
          free(rval_copy);
       }
       else
@@ -148,13 +160,13 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
  	 size_t tlen = strlen(tmp) - 1;
          char* rval_copy;
 
-	 rval_copy = rdfa_replace_string(rval, tmp);
+	 rval_copy = rdfa_replace_string(context, rval, tmp);
 
-	 if(rval_copy[tlen] == '/')
+	 if(rval_copy != NULL && rval_copy[tlen] == '/')
 	 {
 	    rval_copy[tlen] = '\0';
 	 }
-	 rval = rdfa_join_string(rval_copy, uri);
+	 rval = rdfa_join_string(context, rval_copy, uri);
          free(rval_copy);
       }
 
@@ -165,7 +177,7 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
       if((char)context->base[base_length - 1] == '/')
       {
          /* if the base URI already ends in /, concatenate */
-         rval = rdfa_join_string(context->base, uri);
+         rval = rdfa_join_string(context, context->base, uri);
       }
       else
       {
@@ -178,14 +190,14 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
             char* tmpstr = NULL;
             char* end_index2;
 
-            tmpstr = rdfa_replace_string(tmpstr, context->base);
-            end_index2 = strrchr(tmpstr, '/');
+            tmpstr = rdfa_replace_string(context, tmpstr, context->base);
+            end_index2 = tmpstr ? strrchr(tmpstr, '/') : NULL;
             if(end_index2 != NULL) {
               end_index2++;
               *end_index2 = '\0';
             }
 
-            rval = rdfa_join_string(tmpstr, uri);
+            rval = rdfa_join_string(context, tmpstr, uri);
             free(tmpstr);
          }
       }
@@ -216,14 +228,26 @@ char* rdfa_resolve_uri(rdfacontext* context, const char* uri)
       size_t rlen = strlen(rval) + 1;
       size_t hlen = path_start - rval;
       char* src = (char*)malloc(rlen + 4);
-      char* sptr = src + hlen;
+      char* sptr;
       char* dest = (char*)malloc(rlen + 1);
-      char* dptr = dest + hlen;
-      char* dfence = dptr;
+      char* dptr;
+      char* dfence;
 
+      if(src == NULL || dest == NULL)
+      {
+         free(src);
+         free(dest);
+         free(rval);
+         rdfa_set_failed(context);
+         return NULL;
+      }
+
+      sptr = src + hlen;
+      dptr = dfence = dest + hlen;
       memset(src, 0, rlen + 4);
       memcpy(src, rval, rlen);
-      strncpy(dest, rval, hlen);
+      memcpy(dest, rval, hlen);
+      *dptr = '\0';
 
       /* Process the path portion of the IRI */
       while(sptr[0] != '?' && sptr[0] != '\0')
@@ -378,7 +402,7 @@ char* rdfa_resolve_curie(
       term_iri = (const char*)rdfa_get_mapping(context->term_mappings, uri);
       if(term_iri != NULL)
       {
-         rval = rdfa_strdup(term_iri);
+         rval = rdfa_strdup(context, term_iri);
       }
       else if(context->default_vocabulary == NULL && strstr(uri, ":") == NULL)
       {
@@ -416,6 +440,11 @@ char* rdfa_resolve_curie(
       const char* expanded_prefix = NULL;
       size_t uri_len = strlen(uri);
       working_copy = (char*)malloc(uri_len + 1);
+      if(working_copy == NULL)
+      {
+         rdfa_set_failed(context);
+         return NULL;
+      }
       memcpy(working_copy, uri, uri_len + 1);/*rdfa_replace_string(working_copy, uri);*/
 
       /* if this is a safe CURIE, chop off the beginning and the end */
@@ -511,11 +540,11 @@ char* rdfa_resolve_curie(
           * full IRI. */
          if(strcmp(expanded_prefix, "_") == 0)
          {
-            rval = rdfa_join_string("_:", curie_reference);
+            rval = rdfa_join_string(context, "_:", curie_reference);
          }
          else
          {
-            rval = rdfa_join_string(expanded_prefix, curie_reference);
+            rval = rdfa_join_string(context, expanded_prefix, curie_reference);
          }
       }
       else if((expanded_prefix != NULL) && (expanded_prefix[0] != '_') && 
@@ -524,7 +553,7 @@ char* rdfa_resolve_curie(
          /* if the expanded prefix exists, but the reference is null,
           * generate the CURIE because a reference-less CURIE is still
           * valid */
- 	 rval = rdfa_join_string(expanded_prefix, "");
+         rval = rdfa_join_string(context, expanded_prefix, "");
       }
 
       free(working_copy);
@@ -540,7 +569,8 @@ char* rdfa_resolve_curie(
          {
             context->underscore_colon_bnode_name = rdfa_create_bnode(context);
          }
-         rval = rdfa_replace_string(rval, context->underscore_colon_bnode_name);
+         rval = rdfa_replace_string(
+            context, rval, context->underscore_colon_bnode_name);
       }
       /* if we're NULL at this point and the IRI isn't [], then this might be
        * an IRI */
@@ -552,7 +582,7 @@ char* rdfa_resolve_curie(
                (mode == CURIE_PARSE_INSTANCEOF_DATATYPE)) &&
             (strstr(uri, ":") == NULL))
          {
-            rval = rdfa_join_string(context->default_vocabulary, uri);
+            rval = rdfa_join_string(context, context->default_vocabulary, uri);
          }
          else if(((mode == CURIE_PARSE_PROPERTY) ||
             (mode == CURIE_PARSE_ABOUT_RESOURCE) ||
@@ -605,8 +635,13 @@ char* rdfa_resolve_relrev_curie(rdfacontext* context, const char* uri)
    {
       /* search all of the XHTML @rel/@rev reserved words for a
        * case-insensitive match against the given URI */
-      char* term = rdfa_strdup(resource);
+      char* term = rdfa_strdup(context, resource);
       char* ptr = NULL;
+
+      if(term == NULL)
+      {
+         return NULL;
+      }
 
       for(ptr = term; *ptr; ptr++)
       {
@@ -616,7 +651,7 @@ char* rdfa_resolve_relrev_curie(rdfacontext* context, const char* uri)
       rval = (char*)rdfa_get_mapping(context->term_mappings, term);
       if(rval != NULL)
       {
-         rval = rdfa_strdup(rval);
+         rval = rdfa_strdup(context, rval);
       }
       free(term);
    }
@@ -626,7 +661,7 @@ char* rdfa_resolve_relrev_curie(rdfacontext* context, const char* uri)
       rval = (char*)rdfa_get_mapping(context->term_mappings, resource);
       if(rval != NULL)
       {
-         rval = rdfa_strdup(rval);
+         rval = rdfa_strdup(context, rval);
       }
    }
 
@@ -649,11 +684,17 @@ char* rdfa_resolve_relrev_curie(rdfacontext* context, const char* uri)
 rdfalist* rdfa_resolve_curie_list(
    rdfacontext* rdfa_context, const char* uris, curieparse_t mode)
 {
-   rdfalist* rval = rdfa_create_list(3);
+   rdfalist* rval = rdfa_create_list(rdfa_context, 3);
    char* working_uris = NULL;
    char* uptr = NULL;
    char* ctoken = NULL;
-   working_uris = rdfa_replace_string(working_uris, uris);
+   working_uris = rdfa_replace_string(rdfa_context, working_uris, uris);
+   if(rval == NULL || working_uris == NULL)
+   {
+      rdfa_free_list(rval);
+      free(working_uris);
+      return NULL;
+   }
 
    /* go through each item in the list of CURIEs and resolve each */
    ctoken = strtok_r(working_uris, RDFA_WHITESPACE, &uptr);
@@ -678,7 +719,7 @@ rdfalist* rdfa_resolve_curie_list(
       /* add the CURIE if it was a valid one */
       if(resolved_curie != NULL)
       {
-         rdfa_add_item(rval, resolved_curie, RDFALIST_FLAG_TEXT);
+         rdfa_add_item(rdfa_context, rval, resolved_curie, RDFALIST_FLAG_TEXT);
          free(resolved_curie);
       }
       

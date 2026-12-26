@@ -33,7 +33,7 @@
 #ifndef LIBRDFA_IN_RAPTOR
 static void* rdfa_update_mapping_string(const void* old_val, const void* new_val)
 {
-   return rdfa_replace_string((char*)old_val, (const char*)new_val);
+   return rdfa_replace_string(NULL, (char*)old_val, (const char*)new_val);
 }
 
 static void rdfa_print_mapping_string(void* value)
@@ -75,7 +75,7 @@ void rdfa_update_uri_mappings(
       /* Default XML namespaces do not define a CURIE prefix. */
 #else
       rdfa_update_mapping(
-         context->uri_mappings, XMLNS_DEFAULT_MAPPING, value,
+         context, context->uri_mappings, XMLNS_DEFAULT_MAPPING, value,
          rdfa_update_mapping_string);
 #endif
    }
@@ -103,10 +103,10 @@ void rdfa_update_uri_mappings(
      if(raptor_namespaces_start_namespace_full(nstack,
            (const unsigned char*)attr, (const unsigned char*)value,
            raptor_sax2_get_depth(context->sax2)))
-       raptor_parser_parse_abort((raptor_parser*)context->callback_data);
+       rdfa_set_failed(context);
 #else
       rdfa_generate_namespace_triple(context, attr, value);
-      rdfa_update_mapping(context->uri_mappings, attr, value,
+      rdfa_update_mapping(context, context->uri_mappings, attr, value,
          rdfa_update_mapping_string);
 #endif
    }

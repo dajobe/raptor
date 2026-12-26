@@ -188,5 +188,6 @@ extern const fault_test tests_json[];
 extern const fault_test tests_turtle[];
 extern const fault_test tests_turtle_lexer[];
 extern const fault_test tests_turtle_serializer[];
+extern const fault_test tests_rdfa[];
 
 #endif

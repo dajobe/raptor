@@ -107,6 +107,7 @@ static const struct {
   { "json", tests_json, 0 },
   { "term", tests_term, 0 },
   { "www", tests_www, 0 },
+  { "rdfa", tests_rdfa, 0 },
   { NULL, NULL, 0 }
 };
 

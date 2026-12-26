@@ -38,6 +38,11 @@ rdftriple* rdfa_create_triple(const char* subject, const char* predicate,
 {
    rdftriple* rval = (rdftriple*)malloc(sizeof(rdftriple));
 
+   if(rval == NULL)
+   {
+      return NULL;
+   }
+
    /* clear the memory */
    rval->subject = NULL;
    rval->predicate = NULL;
@@ -58,24 +63,51 @@ rdftriple* rdfa_create_triple(const char* subject, const char* predicate,
     * considered a triple. */
    if((subject != NULL) && (predicate != NULL) && (object != NULL))
    {
-      rval->subject = rdfa_replace_string(rval->subject, subject);
-      rval->predicate = rdfa_replace_string(rval->predicate, predicate);
-      rval->object = rdfa_replace_string(rval->object, object);
+      rval->subject = rdfa_replace_string(NULL, rval->subject, subject);
+      rval->predicate = rdfa_replace_string(NULL, rval->predicate, predicate);
+      rval->object = rdfa_replace_string(NULL, rval->object, object);
 
       /* if the datatype is present, set it */
       if(datatype != NULL)
       {
-         rval->datatype = rdfa_replace_string(rval->datatype, datatype);
+         rval->datatype = rdfa_replace_string(NULL, rval->datatype, datatype);
       }
 
       /* if the language was specified, set it */
       if(language != NULL)
       {
-         rval->language = rdfa_replace_string(rval->language, language);
+         rval->language = rdfa_replace_string(NULL, rval->language, language);
+      }
+
+      /* a part that could not be copied must not be taken for one that
+       * the triple does not have */
+      if(rval->subject == NULL || rval->predicate == NULL ||
+         rval->object == NULL ||
+         (datatype != NULL && rval->datatype == NULL) ||
+         (language != NULL && rval->language == NULL))
+      {
+         rdfa_free_triple(rval);
+         rval = NULL;
       }
    }
 
    return rval;
+}
+
+void rdfa_emit_triple(rdfacontext* context, rdftriple* triple)
+{
+   if(triple == NULL)
+   {
+      rdfa_set_failed(context);
+   }
+   else if(rdfa_has_failed(context))
+   {
+      rdfa_free_triple(triple);
+   }
+   else
+   {
+      context->default_graph_triple_callback(triple, context->callback_data);
+   }
 }
 
 void rdfa_print_triple(rdftriple* triple)
@@ -165,6 +197,11 @@ void rdfa_print_triple(rdftriple* triple)
 
 void rdfa_free_triple(rdftriple* triple)
 {
+   if(triple == NULL)
+   {
+      return;
+   }
+
    free(triple->subject);
    free(triple->predicate);
    free(triple->object);
@@ -174,6 +211,29 @@ void rdfa_free_triple(rdftriple* triple)
 }
 
 #ifndef LIBRDFA_IN_RAPTOR
+/**
+ * Passes a triple of the processor graph to the application, as
+ * rdfa_emit_triple() does for the default graph.
+ *
+ * @param context the RDFa context.
+ * @param triple the triple, which can be NULL.
+ */
+static void rdfa_emit_processor_triple(rdfacontext* context, rdftriple* triple)
+{
+   if(triple == NULL)
+   {
+      rdfa_set_failed(context);
+   }
+   else if(rdfa_has_failed(context))
+   {
+      rdfa_free_triple(triple);
+   }
+   else
+   {
+      context->processor_graph_triple_callback(triple, context->callback_data);
+   }
+}
+
 /**
  * Generates a namespace prefix triple for any application that is
  * interested in processing namespace changes.
@@ -189,7 +249,7 @@ void rdfa_generate_namespace_triple(
    {
       rdftriple* triple = rdfa_create_triple(
          "@prefix", prefix, iri, RDF_TYPE_NAMESPACE_PREFIX, NULL, NULL);
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
    }
 }
 
@@ -230,26 +290,26 @@ void rdfa_processor_triples(
       rdftriple* triple = rdfa_create_triple(
          subject, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
          type, RDF_TYPE_IRI, NULL, NULL);
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
 
       /* generate the description */
       triple = rdfa_create_triple(
          subject, "http://purl.org/dc/terms/description", msg,
          RDF_TYPE_PLAIN_LITERAL, NULL, "en");
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
 
       /* generate the context triple for the error */
       triple = rdfa_create_triple(
          subject, "http://www.w3.org/ns/rdfa#context",
          context_subject, RDF_TYPE_IRI, NULL, NULL);
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
 
       /* generate the type for the context triple */
       triple = rdfa_create_triple(
          context_subject, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
          "http://www.w3.org/2009/pointers#LineCharPointer",
          RDF_TYPE_IRI, NULL, NULL);
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
 
       /* generate the line number */
       snprintf(buffer, sizeof(buffer) - 1, "%d",
@@ -258,7 +318,7 @@ void rdfa_processor_triples(
          context_subject, "http://www.w3.org/2009/pointers#lineNumber",
          buffer, RDF_TYPE_TYPED_LITERAL,
          "http://www.w3.org/2001/XMLSchema#positiveInteger", NULL);
-      context->processor_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_processor_triple(context, triple);
 
       free(context_subject);
       free(subject);
@@ -309,7 +369,7 @@ void rdfa_complete_incomplete_triples(rdfacontext* context)
             context->parent_subject, predicate);
 
          /* add the predicate to the list mapping */
-         rdfa_append_to_list_mapping(context->local_list_mappings,
+         rdfa_append_to_list_mapping(context, context->local_list_mappings,
             context->parent_subject, predicate, (void*)triple);
       }
       else if(incomplete_triple->flags & RDFALIST_FLAG_DIR_FORWARD)
@@ -326,7 +386,7 @@ void rdfa_complete_incomplete_triples(rdfacontext* context)
             rdfa_create_triple(context->parent_subject,
                (const char*)incomplete_triple->data, context->new_subject,
                RDF_TYPE_IRI, NULL, NULL);
-         context->default_graph_triple_callback(triple, context->callback_data);
+         rdfa_emit_triple(context, triple);
       }
       else
       {
@@ -342,7 +402,7 @@ void rdfa_complete_incomplete_triples(rdfacontext* context)
             rdfa_create_triple(context->new_subject,
                (const char*)incomplete_triple->data, context->parent_subject,
                RDF_TYPE_IRI, NULL, NULL);
-         context->default_graph_triple_callback(triple, context->callback_data);
+         rdfa_emit_triple(context, triple);
       }
       free(incomplete_triple->data);
       free(incomplete_triple);
@@ -401,7 +461,7 @@ void rdfa_complete_type_triples(
          "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", type, RDF_TYPE_IRI,
          NULL, NULL);
 
-      context->default_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_triple(context, triple);
       iptr++;
    }
 }
@@ -437,7 +497,7 @@ void rdfa_complete_relrev_triples(
             (const char*)curie->data, context->current_object_resource,
             RDF_TYPE_IRI, NULL, NULL);
 
-         context->default_graph_triple_callback(triple, context->callback_data);
+         rdfa_emit_triple(context, triple);
          relptr++;
       }
    }
@@ -463,7 +523,7 @@ void rdfa_complete_relrev_triples(
             context->current_object_resource, (const char*)curie->data,
             context->new_subject, RDF_TYPE_IRI, NULL, NULL);
 
-         context->default_graph_triple_callback(triple, context->callback_data);
+         rdfa_emit_triple(context, triple);
          revptr++;
       }
    }
@@ -500,7 +560,7 @@ void rdfa_save_incomplete_triples(
          rdfalistitem* curie = *relptr;
 
          rdfa_add_item(
-            context->local_incomplete_triples, curie->data,
+            context, context->local_incomplete_triples, curie->data,
                (liflag_t)(RDFALIST_FLAG_DIR_FORWARD | RDFALIST_FLAG_TEXT));
 
          relptr++;
@@ -523,7 +583,7 @@ void rdfa_save_incomplete_triples(
          rdfalistitem* curie = *revptr;
 
          rdfa_add_item(
-            context->local_incomplete_triples, curie->data,
+            context, context->local_incomplete_triples, curie->data,
                (liflag_t)(RDFALIST_FLAG_DIR_REVERSE | RDFALIST_FLAG_TEXT));
 
          revptr++;
@@ -640,7 +700,7 @@ void rdfa_complete_object_literal_triples(rdfacontext* context)
          (const char*)curie->data, current_object_literal, type,
          context->datatype, context->language);
 
-      context->default_graph_triple_callback(triple, context->callback_data);
+      rdfa_emit_triple(context, triple);
       pptr++;
    }
 
@@ -829,7 +889,7 @@ void rdfa_complete_current_property_value_triples(rdfacontext* context)
             (const char*)curie->data, current_property_value, type,
             context->datatype, context->language);
 
-         context->default_graph_triple_callback(triple, context->callback_data);
+         rdfa_emit_triple(context, triple);
 
          pptr++;
       }
