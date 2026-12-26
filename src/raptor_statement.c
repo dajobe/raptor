@@ -41,6 +41,20 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-triples
+ * @section_id: raptor2-section-triples
+ * @title: Triples
+ * @short_description: RDF Triples
+ *
+ * Representation of RDF statements inside Raptor.  They are
+ * a 3 or 4-tuple of #raptor_term which cover the RDF terms of
+ * URI (%RAPTOR_TERM_TYPE_URI),
+ * Literal (%RAPTOR_TERM_TYPE_LITERAL) and
+ * Blank Node (%RAPTOR_TERM_TYPE_BLANK).
+ */
+
+
 /* prototypes for helper functions */
 
 

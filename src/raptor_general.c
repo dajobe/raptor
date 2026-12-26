@@ -49,6 +49,18 @@
 #include <git-version.h>
 #endif
 
+/**
+ * SECTION:section-general
+ * @section_id: raptor2-section-general
+ * @title: General
+ * @short_description: General library constants and utility functions
+ *
+ * How to get access to version numbers, set message and error handlers,
+ * list the parsed and serialized syntaxes provided in the library
+ * and various other utility functions.
+ */
+
+
 /* statics */
 
 const char * const raptor_short_copyright_string = "Copyright 2000-2023 David Beckett. Copyright 2000-2005 University of Bristol";
@@ -101,6 +113,17 @@ const unsigned int raptor_version_release = RAPTOR_VERSION_RELEASE;
  * See also #raptor_version_string.
  */
 const unsigned int raptor_version_decimal = RAPTOR_VERSION_DECIMAL;
+
+
+/**
+ * SECTION:section-world
+ * @section_id: raptor2-section-world
+ * @title: Initialisation
+ * @short_description: Library startup, shutdown and configuration.
+ *
+ * How to initialise and terminate the library, set
+ * library-wide configuration flags and options.
+ */
 
 
 /**
@@ -652,6 +675,18 @@ raptor_world_internal_set_ignore_errors(raptor_world* world, int flag)
 {
   world->internal_ignore_errors = flag;
 }
+
+
+/**
+ * SECTION:section-memory
+ * @section_id: raptor2-section-memory
+ * @title: Memory
+ * @short_description: Memory handling functions
+ *
+ * Wrappers around the free, malloc and calloc functions but
+ * called from inside the library.  Required by some systems
+ * to handle multiple-HEAPs and pass memory to and from the library.
+ */
 
 
 /**

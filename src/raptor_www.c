@@ -42,6 +42,20 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-www
+ * @section_id: raptor2-section-www
+ * @title: WWW
+ * @short_description: Retrieval of URI content from the web.
+ *
+ * Provides a wrapper to the resolution of URIs to give content
+ * using an underlying WWW-retrieval library.  The content is
+ * delivered by callbacks and includes returning content type
+ * for handling content negotiation by the caller as well as
+ * chunks of byte content.
+ */
+
+
 static int raptor_www_file_fetch(raptor_www* www);
 
 

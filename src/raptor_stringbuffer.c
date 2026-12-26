@@ -42,6 +42,19 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-stringbuffer
+ * @section_id: raptor2-section-stringbuffer
+ * @title: String buffer
+ * @short_description: Append-only strings.
+ *
+ * A utility class that allows easy construction of strings that
+ * grow at the end by appending new strings.  Primarily used for
+ * constructing/serializing syntaxes into strings by the #raptor_iostream
+ * and #raptor_serializer classes.
+ */
+
+
 #ifndef STANDALONE
 
 struct raptor_stringbuffer_node_s

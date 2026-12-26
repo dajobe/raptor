@@ -43,6 +43,17 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-sax2
+ * @section_id: raptor2-section-sax2
+ * @title: SAX2
+ * @short_description: SAX2 XML Parsing API with namespaces and base URI support.
+ *
+ * A class providing a SAX2 XML parsing API with XML namespaces
+ * and XML base support.
+ */
+
+
 /* Define this for far too much output */
 #undef RAPTOR_DEBUG_CDATA
 

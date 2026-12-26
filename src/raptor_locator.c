@@ -44,6 +44,18 @@
 
 
 /**
+ * SECTION:section-locator
+ * @section_id: raptor2-section-locator
+ * @title: Locator
+ * @short_description: Location information for errors, warnings and messages.
+ *
+ * A small structure that can be optionally filled in when
+ * errors, warnings or other messages are generated and returned
+ * to user code.
+ */
+
+
+/**
  * raptor_locator_print:
  * @locator: #raptor_locator to print
  * @stream: stream to print to

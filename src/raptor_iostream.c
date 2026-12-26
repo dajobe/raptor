@@ -36,6 +36,19 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-iostream
+ * @section_id: raptor2-section-iostream
+ * @title: I/O Stream
+ * @short_description: Providing streaming I/O writing to files, strings or user code.
+ *
+ * A class providing an I/O writer abstraction that allows generating
+ * output that can be stored or passed on to system files, strings
+ * allocated in memory (usually via #raptor_stringbuffer), system
+ * file handles (<literal>FILE*</literal>) or to a user function.
+ */
+
+
 #ifndef STANDALONE
 
 #define RAPTOR_IOSTREAM_MODE_READ  1

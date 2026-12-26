@@ -43,6 +43,22 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-xml
+ * @section_id: raptor2-section-xml
+ * @title: XML
+ * @short_description: XML and XML Writer
+ *
+ * XML elements with optional attributes and an XML Writer class that
+ * can format #raptor_xml_element into output forms, with optional
+ * "pretty printing" features such as indenting and collapsing empty
+ * elements.
+ *
+ * Also includes a utility function #raptor_xml_name_check for checking
+ * a name is legal in some XML version.
+ */
+
+
 #ifndef STANDALONE
 
 /**

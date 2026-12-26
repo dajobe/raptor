@@ -37,6 +37,18 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-option
+ * @section_id: raptor2-section-option
+ * @title: Options
+ * @short_description: Class options
+ *
+ * Get and set options for #raptor_parser, #raptor_serializer,
+ * #raptor_sax2 and #raptor_xml_writer.  Utility functions enumerate
+ * the options, their descriptions and their parameter types.
+ */
+
+
 static const struct
 {
   raptor_option option;

@@ -46,6 +46,19 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-sequence
+ * @section_id: raptor2-section-sequence
+ * @title: Sequence
+ * @short_description: Ordered sequence of items.
+ *
+ * A utility class that provides access to small sequences of items
+ * that grow at the end and require quick ordered and indexed access.
+ * Can be used as a queue/FIFO but less efficiently than a stack
+ * where the items are added and removed from the end.
+ */
+
+
 /* POLICY - minimum size */
 #define RAPTOR_SEQUENCE_MIN_CAPACITY 8
 

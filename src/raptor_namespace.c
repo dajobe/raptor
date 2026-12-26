@@ -43,6 +43,20 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-xml-namespace
+ * @section_id: raptor2-section-xml-namespace
+ * @title: XML Namespaces
+ * @short_description: Namespaces in XML include stacks of Namespaces
+ *
+ * Two classes that provide an XML namespace - short prefix (or none) and
+ * absolute URI (or none) to match the form <literal>xmlns...="..."</literal>
+ * seen in XML.  A stack of namespaces #raptor_namespace_stack is also
+ * provided to handle in-scope namespace calculations that happen inside
+ * XML documents where inner namespaces can override outer ones.
+ */
+
+
 /* Define these for far too much output */
 #undef RAPTOR_DEBUG_VERBOSE
 
@@ -83,6 +97,16 @@
  * We *can* also define others, but let's not.
  *
  */
+
+/**
+ * SECTION:section-constants
+ * @section_id: raptor2-section-constants
+ * @title: Constants
+ * @short_description: Constant values and strings
+ *
+ * Version numbers and often-used namespace URI strings.
+ */
+
 
 #ifndef STANDALONE
 const unsigned char * const raptor_xml_namespace_uri = (const unsigned char *)"http://www.w3.org/XML/1998/namespace";

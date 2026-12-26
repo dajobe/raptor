@@ -47,6 +47,16 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-avltree
+ * @section_id: raptor2-section-avltree
+ * @title: AVL Trees
+ * @short_description: AVL Trees
+ *
+ * AVL Trees
+ */
+
+
 #if defined(RAPTOR_DEBUG) && RAPTOR_DEBUG > 1
 #define RAPTOR_AVLTREE_DEBUG1(msg) RAPTOR_DEBUG1(msg)
 #else

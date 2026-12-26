@@ -66,6 +66,19 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-uri
+ * @section_id: raptor2-section-uri
+ * @title: URI
+ * @short_description: URI class and relative URI computation
+ *
+ * A class for absolute URIs used inside raptor and relative URI
+ * computation utility functions used inside the main Redland
+ * <literal>librdf_uri</literal> class.  Only absolute URIs are provided, with no
+ * current access to internals of URIs such as URI scheme, path, authority.
+ */
+
+
 /* Symbian OS uses similar path mappings as Windows but does not necessarily have the WIN32 flag defined */
 #if defined(__SYMBIAN32__) && !defined(WIN32)
 #define WIN32

@@ -44,6 +44,18 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-xml-qname
+ * @section_id: raptor2-section-xml-qname
+ * @title: XML QName
+ * @short_description: XML Namespace-qualified names.
+ *
+ * Wraps an XML name inside an associated XML namespace in some XML document
+ * context (typically).  Mostly used inside parsing XML to manage qnames
+ * for XML element and attribute names.
+ */
+
+
 /*
  * Namespaces in XML
  * http://www.w3.org/TR/1999/REC-xml-names-19990114/#defaulting

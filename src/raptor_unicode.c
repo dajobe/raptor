@@ -39,6 +39,19 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-unicode
+ * @section_id: raptor2-section-unicode
+ * @title: Unicode
+ * @short_description: Unicode and UTF-8 utility functions.
+ *
+ * Functions to support converting to and from Unicode written in UTF-8
+ * which is the native internal string format of all the redland libraries.
+ * Includes checking for Unicode names using either the XML 1.0 or XML 1.1
+ * rules.
+ */
+
+
 /* Unicode defines only the range U+0000 to U+10FFFF */
 const raptor_unichar raptor_unicode_max_codepoint = 0x10FFFF;
 

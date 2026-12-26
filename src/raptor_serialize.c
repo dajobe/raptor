@@ -42,6 +42,22 @@
 #include "raptor_internal.h"
 
 
+/**
+ * SECTION:section-serializer
+ * @section_id: raptor2-section-serializer
+ * @title: Serializer
+ * @short_description: RDF serializers - from RDF triples to a syntax
+ *
+ * The serializing class that allows creating a serializer for
+ * writing a particular syntax to an output string, file, file
+ * handle or user function (via #raptor_iostream).
+ *
+ * There are also methods to deal with handling errors, warnings and
+ * returned triples as well as setting options (features)
+ * that can adjust how serializing is performed.
+ */
+
+
 /* prototypes for helper functions */
 static raptor_serializer_factory* raptor_get_serializer_factory(raptor_world* world, const char *name);
 
