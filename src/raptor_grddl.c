@@ -822,7 +822,8 @@ raptor_grddl_run_grddl_transform_doc(raptor_parser* rdf_parser,
   raptor_libxslt_set_global_state(rdf_parser);
 
   /* This calls xsltGetDefaultSecurityPrefs() */
-  sheet = xsltParseStylesheetDoc(xslt_doc);
+  if(xslt_doc)
+    sheet = xsltParseStylesheetDoc(xslt_doc);
   if(!sheet) {
     raptor_parser_error(rdf_parser, "Failed to parse stylesheet in '%s'",
                         raptor_uri_as_string(xslt_uri));
@@ -1163,11 +1164,18 @@ raptor_grddl_run_grddl_transform_uri(raptor_parser* rdf_parser,
                           raptor_uri_as_string(xslt_uri));
     ret = 0;
   } else {
-    xmlParseChunk(xpbc.xc, NULL, 0, 1);
-  
+    xmlDocPtr xslt_doc = NULL;
+
+    /* There is no parser context if the stylesheet had no content */
+    if(xslt_ctxt) {
+      xmlParseChunk(xslt_ctxt, NULL, 0, 1);
+      xslt_doc = xslt_ctxt->myDoc;
+    }
+
+    /* Reports a stylesheet parsing error if there is no document */
     ret = raptor_grddl_run_grddl_transform_doc(rdf_parser,
                                                xml_context,
-                                               xslt_ctxt->myDoc,
+                                               xslt_doc,
                                                doc);
     locator->uri = old_locator_uri;
   }

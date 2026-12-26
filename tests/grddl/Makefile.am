@@ -21,11 +21,12 @@
 # 
 
 TEST_FILES=test-01.html test-02.html test-03.html
-TEST_BAD_FILES=
+TEST_BAD_FILES=bad-01.html bad-02.html
 TEST_OUT_FILES=test-01.out test-02.out test-03.out
 TEST_DATA_FILES=\
 data-01.rdf data-02.rdf data-01.nt \
-transform-01.xsl transform-02.xsl
+transform-01.xsl transform-02.xsl \
+transform-empty.xsl transform-blank.xsl
 
 ALL_TEST_FILES= \
 	$(TEST_FILES) \
@@ -54,7 +55,7 @@ endif
 endif
 
 if MAINTAINER_MODE
-check_grddl_deps = $(TEST_FILES)
+check_grddl_deps = $(TEST_FILES) $(TEST_BAD_FILES)
 endif
 
 check-grddl: build-rapper $(check_grddl_deps)
@@ -88,6 +89,22 @@ check-grddl: build-rapper $(check_grddl_deps)
 		"\$${RAPPER} -f noNet -q -i grddl -o ntriples \$${CMAKE_CURRENT_SOURCE_DIR}/$$test" \
 		$$base.res \
 		"\$${CMAKE_CURRENT_SOURCE_DIR}/$$name.out" >>CMakeTests.txt; \
+	done; \
+	for test in $(TEST_BAD_FILES); do \
+	  name=`basename $$test .html` ; \
+	  $(RECHO) $(RECHO_N) "Checking $$test $(RECHO_C)"; \
+	  $(RAPPER) -f noNet -q -i grddl -o ntriples $(srcdir)/$$test > $$base.res 2> $$base.err; \
+	  status=$$?; \
+	  if test $$status = 1 ; then \
+	    $(RECHO) "ok"; \
+	  else \
+	    $(RECHO) "FAILED returned status $$status, expected 1"; result=1; \
+	    cat $$base.err; \
+	  fi; \
+	  rm -f $$base.res $$base.err; \
+	  printf '\tRAPPER_EXPECT_FAIL_TEST(%s\n\t\t"%s"\n\t)\n\n' \
+		grddl.$$name \
+		"\$${RAPPER} -f noNet -q -i grddl -o ntriples \$${CMAKE_CURRENT_SOURCE_DIR}/$$test" >>CMakeTests.txt; \
 	done; \
 	printf 'ENDIF()\n\n' >>CMakeTests.txt; \
 	exit $$result

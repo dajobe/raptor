@@ -27,6 +27,14 @@ IF(RAPTOR_PARSER_GRDDL AND
 		${CMAKE_CURRENT_SOURCE_DIR}/test-03.out
 	)
 
+	RAPPER_EXPECT_FAIL_TEST(grddl.bad-01
+		"${RAPPER} -f noNet -q -i grddl -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/bad-01.html"
+	)
+
+	RAPPER_EXPECT_FAIL_TEST(grddl.bad-02
+		"${RAPPER} -f noNet -q -i grddl -o ntriples ${CMAKE_CURRENT_SOURCE_DIR}/bad-02.html"
+	)
+
 ENDIF()
 
 # end raptor/tests/grddl/CMakeLists.txt
