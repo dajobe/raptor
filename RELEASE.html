@@ -271,22 +271,23 @@ literals and writes lists with additional properties without losing
 the identity of their nodes.  Turtle uses long strings for literals
 containing carriage returns.</p>
 
-<p>The <code>rdfxml-xmp</code> serializer uses absolute resource URIs
-and omits <code>xml:base</code>.
+<p>The <code>rdfxml-xmp</code> serializer writes one resource per
+packet, uses absolute resource URIs and omits <code>xml:base</code>.
 It preserves repeated Dublin Core values using bags, sequences and
 language alternatives.  Supply an explicit <code>rdf:Seq</code> for
-multiple creators or dates.  Shared or cyclic blank nodes cause
-serialization to fail.  Check the return value of
+multiple creators or dates.  If the graph cannot be represented in
+XMP, serialization fails.  Check the return value of
 <code>raptor_serializer_serialize_end()</code> and discard any partial
 output on error
 (<a href="https://github.com/dajobe/raptor/issues/117">#117</a>
 [<a href="https://librdf.org/2026/mantis/index.html#issue-63">Mantis #63</a>]).</p>
 
-<p>For valid XMP, supply one top-level subject per packet.  With
-multiple subjects, <code>rdfxml-xmp</code> warns and writes separate
-RDF/XML descriptions inside the packet.  This preserves each subject's
-identity for existing callers, but the result falls outside the
-single-resource XMP profile
+<p>Raptor 2.0.16 could merge distinct subjects in XMP output.
+With multiple top-level subjects, <code>rdfxml-xmp</code> now fails
+before writing the packet.  Write one packet per resource or use
+<code>rdfxml-abbrev</code> for a single RDF/XML document.  Redland
+1.0.17's <code>rdfproc</code> can exit successfully with empty output
+when serialization fails
 (<a href="https://github.com/dajobe/raptor/issues/185">#185</a>).</p>
 
 <p>Reusing a Turtle, mKR, RDF/XML, RSS 1.0, Atom, Graphviz DOT or

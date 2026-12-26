@@ -137,16 +137,13 @@ resource URIs because the packet omits <literal>xml:base</literal>.
 The top-level element inside <literal>rdf:RDF</literal> is an
 <literal>rdf:Description</literal>.
 </para>
-<para>For conforming XMP, supply a single top-level subject per packet.
-For compatibility with existing callers, multiple top-level subjects
-produce a warning and separate RDF/XML descriptions inside the packet.
-Named subjects keep their absolute <literal>rdf:about</literal> URIs
-so their properties do not merge. This output falls outside the
-single-resource XMP profile. Use <literal>rdfxml-abbrev</literal> for
-general RDF graphs.</para>
-<para>The serializer rejects blank nodes that require an
-<literal>rdf:nodeID</literal>, including shared, cyclic and object-only
-blank nodes. It checks these graph constraints before writing the packet header.
+<para>An XMP packet describes a single resource. The serializer rejects
+multiple top-level subjects, including unreferenced blank nodes.
+Write one packet per resource or use <literal>rdfxml-abbrev</literal>
+to keep multiple subjects in a single RDF/XML document.
+It also rejects blank nodes that require an <literal>rdf:nodeID</literal>,
+including shared, cyclic and object-only blank nodes. The serializer
+checks these graph constraints before writing the packet header.
 </para>
 <para>The serializer collects Dublin Core <literal>dc:contributor</literal>,
 <literal>dc:language</literal>, <literal>dc:publisher</literal>,
