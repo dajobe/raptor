@@ -126,9 +126,6 @@ check_case_insensitive_language(raptor_world* world)
 
   if(!z_upper || !x_upper || !x_lower || !a_lower || !a_fr)
     goto cleanup;
-  /* Constructors normalize tags; force mixed case as a caller could. */
-  memcpy(z_upper->value.literal.language, "EN", 3);
-  memcpy(x_upper->value.literal.language, "EN", 3);
   if(!raptor_term_equals(x_upper, x_lower) ||
      raptor_term_compare(x_upper, x_lower) ||
      raptor_term_compare(x_lower, x_upper)) {

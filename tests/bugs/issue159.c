@@ -213,8 +213,7 @@ static const test_case test_cases[] = {
       "q: " EG "q\\\"#\\n" DOCUMENT_END
     }
   },
-  /* A language tag is kept in lower case, so these are one literal with
-   * one node */
+  /* Language tags compare case-insensitively. Keep the first spelling. */
   { "literals with one language spelled twice", NULL,
     {
       { NULL, "_:b", EX_NS "p", "'chat", NULL, "fr", 0 },

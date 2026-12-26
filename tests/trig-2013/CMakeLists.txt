@@ -352,6 +352,8 @@ SET(EXPECTED_GOOD_FAILURES
 )
 
 SET(RDFDIFF_EVAL_FILES
+  # TriG preserves language tag case while N-Quads lowercases it.
+  langtagged_LONG_with_subtag.trig
   anonymous_blank_node_graph.trig
   labeled_blank_node_graph.trig
   alternating_bnode_graphs.trig

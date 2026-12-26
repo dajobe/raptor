@@ -161,9 +161,9 @@ raptor_new_term_from_uri_string(raptor_world* world,
  * given, NULL is returned.  If @language is the empty string, it is
  * the equivalent to NULL.
  *
- * Language tags are normalized to ASCII lowercase with underscores
- * replaced by hyphens.  In RDF 1.1, a literal with datatype xsd:string
- * is equivalent to a simple literal, so that datatype is stored as NULL.
+ * Language tags retain their case with underscores replaced by hyphens.
+ * An explicit xsd:string datatype is preserved.  Redland uses the stored
+ * language and datatype in persistent keys.
  *
  * Note: The @literal need not be NULL terminated - a NULL will be
  * added to the copied string used.
@@ -192,21 +192,6 @@ raptor_new_term_from_counted_literal(raptor_world* world,
 
   if(language && datatype)
     return NULL;
-
-  if(datatype) {
-    const unsigned char* datatype_string;
-    size_t datatype_len;
-    size_t xsd_namespace_len;
-
-    datatype_string = raptor_uri_as_counted_string(datatype, &datatype_len);
-    xsd_namespace_len = strlen(
-        (const char*)raptor_xmlschema_datatypes_namespace_uri);
-    if(datatype_len == xsd_namespace_len + 6 &&
-       !memcmp(datatype_string, raptor_xmlschema_datatypes_namespace_uri,
-               xsd_namespace_len) &&
-       !memcmp(datatype_string + xsd_namespace_len, "string", 6))
-      datatype = NULL;
-  }
 
   if(!literal)
     literal_len = 0;
@@ -242,8 +227,6 @@ raptor_new_term_from_counted_literal(raptor_world* world,
 
     l = new_language;
     for(i = 0; i < language_len && (c = language[i]); i++) {
-      if(c >= 'A' && c <= 'Z')
-        c = RAPTOR_GOOD_CAST(unsigned char, c + ('a' - 'A'));
       if(c == '_')
         c = '-';
       *l++ = c;
@@ -1262,7 +1245,7 @@ main(int argc, char *argv[])
       world, (const unsigned char*)"x", 1, NULL, counted_language, 2);
   if(!counted_language_term ||
      counted_language_term->value.literal.language_len != 2 ||
-     memcmp(counted_language_term->value.literal.language, "en", 3)) {
+     memcmp(counted_language_term->value.literal.language, "EN", 3)) {
     fprintf(stderr,
             "%s: counted non-NUL-terminated language tag was not copied exactly\n",
             program);
@@ -1293,7 +1276,7 @@ main(int argc, char *argv[])
   raptor_free_term(term2);
   term2 = NULL;
 
-  /* Language tags normalize to lowercase and compare case-insensitively. */
+  /* Language tags retain their case and compare case-insensitively. */
   uppercase_language_term = raptor_new_term_from_counted_literal(
       world, (const unsigned char*)"x", 1, NULL,
       (const unsigned char*)"EN", 2);
@@ -1315,25 +1298,11 @@ main(int argc, char *argv[])
     goto tidy;
   }
 
-  /* Simulate a term supplied by a caller without constructor normalization. */
-  uppercase_language_term->value.literal.language[0] = 'E';
-  uppercase_language_term->value.literal.language[1] = 'N';
-  if(!raptor_term_equals(uppercase_language_term, lowercase_language_term) ||
-     raptor_term_compare(uppercase_language_term, lowercase_language_term) ||
-     raptor_term_compare(lowercase_language_term, uppercase_language_term)) {
-    fprintf(stderr,
-            "%s: non-normalized language tags EN and en did not compare equal\n",
-            program);
-    rc = 1;
-    goto tidy;
-  }
-
-  en_gb_term = raptor_new_term_from_counted_literal(
-      world, (const unsigned char*)"x", 1, NULL,
-      (const unsigned char*)"EN-GB", 5);
-  if(!en_gb_term ||
-     strcmp((const char*)en_gb_term->value.literal.language, "en-gb")) {
-    fprintf(stderr, "%s: language tag EN-GB was not normalized to en-gb\n",
+  en_gb_term = raptor_new_term_from_literal(
+      world, (const unsigned char*)"x", NULL, (const unsigned char*)"en_GB");
+  if(!en_gb_term || !en_gb_term->value.literal.language ||
+     strcmp((const char*)en_gb_term->value.literal.language, "en-GB")) {
+    fprintf(stderr, "%s: language tag en_GB was not normalized to en-GB\n",
             program);
     rc = 1;
     goto tidy;
@@ -1357,15 +1326,17 @@ main(int argc, char *argv[])
     rc = 1;
     goto tidy;
   }
-  if(xsd_string_term->value.literal.datatype) {
-    fprintf(stderr, "%s: xsd:string literal retained its datatype\n", program);
+  if(!xsd_string_term->value.literal.datatype ||
+     !raptor_uri_equals(xsd_string_term->value.literal.datatype, xsd_string_uri) ||
+     plain_string_term->value.literal.datatype) {
+    fprintf(stderr, "%s: literal datatype changed\n", program);
     rc = 1;
     goto tidy;
   }
-  if(!raptor_term_equals(xsd_string_term, plain_string_term) ||
-     raptor_term_compare(xsd_string_term, plain_string_term) ||
-     raptor_term_compare(plain_string_term, xsd_string_term)) {
-    fprintf(stderr, "%s: xsd:string and plain literals did not compare equal\n",
+  if(raptor_term_equals(xsd_string_term, plain_string_term) ||
+     raptor_term_compare(xsd_string_term, plain_string_term) <= 0 ||
+     raptor_term_compare(plain_string_term, xsd_string_term) >= 0) {
+    fprintf(stderr, "%s: xsd:string and plain literals were not distinct\n",
             program);
     rc = 1;
     goto tidy;

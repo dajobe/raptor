@@ -67,17 +67,18 @@ only while the parser is reading that file
 strings directly. Code that stores the function in a function pointer
 should update the corresponding parameter type.</p>
 
-<p>Literal constructors now convert language tags to lower case and
-replace underscores with hyphens.  A literal with datatype
-<code>xsd:string</code> and no language tag is stored as a plain
-literal with a NULL datatype.  The two forms compare equal.</p>
+<p>Literal constructors preserve the case of language tags and retain
+an explicit <code>xsd:string</code> datatype.  This keeps existing
+Redland stores readable after a library upgrade.  N-Triples and N-Quads
+continue to lowercase language tags
+(<a href="https://github.com/dajobe/raptor/issues/184">#184</a>).</p>
 
 <p><code>raptor_term_compare()</code> now sorts literals by language
 tag first, then by lexical form and finally by datatype URI.  Literals
 without a language tag come first.  Tag comparison ignores ASCII case.
 In sorted output such as Turtle and mKR, editing a translation no
-longer moves it past values in other languages.  Term equality is
-unchanged
+longer moves it past values in other languages.  Term equality also
+ignores ASCII case in language tags
 (<a href="https://github.com/dajobe/raptor/issues/61">#61</a>).</p>
 
 <p>Applications that share libxml2 with other libraries can set

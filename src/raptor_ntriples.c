@@ -224,7 +224,10 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
         }
       }
 
-      /* otherwise store and move on */
+      /* N-Triples and N-Quads historically lowercase language tags here.
+       * Other parsers and the shared literal constructor preserve case. */
+      if(term_class == RAPTOR_TERM_CLASS_LANGUAGE && c >= 'A' && c <= 'Z')
+        c = RAPTOR_GOOD_CAST(unsigned char, c + ('a' - 'A'));
       *dest++ = c;
       if(term_class == RAPTOR_TERM_CLASS_BNODEID)
         bnode_trailing_dots = (c == '.') ? bnode_trailing_dots + 1 : 0;
