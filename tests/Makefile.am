@@ -21,15 +21,17 @@
 # 
 # 
 
-TESTS=raptor_empty_test$(EXEEXT)
+TESTS=raptor_empty_test$(EXEEXT) autogen-args.sh
 
 AM_CPPFLAGS=-I$(top_srcdir)/src
 AM_CFLAGS= -I$(top_builddir)/src @CFLAGS@ $(MEM)
 AM_LDFLAGS=$(top_builddir)/src/libraptor2.la $(MEM_LIBS)
 
-EXTRA_PROGRAMS=$(TESTS)
+EXTRA_PROGRAMS=raptor_empty_test
 
-CLEANFILES=$(TESTS)
+CLEANFILES=raptor_empty_test$(EXEEXT)
+
+EXTRA_DIST=autogen-args.sh
 
 raptor_empty_test_SOURCES=empty.c
 

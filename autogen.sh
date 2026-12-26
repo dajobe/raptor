@@ -178,6 +178,27 @@ get_prog_version() {
 }
 
 
+# Print the arguments as one line of shell words separated by spaces,
+# quoting any that the shell would otherwise split or expand, so that
+# the output can be pasted back into a shell.
+#
+# USAGE: quote_args [ARG...]
+#   e.g. quote_args --enable-parsers="rdfxml turtle"
+quote_args() {
+  qa_sep=
+  for qa_arg in "$@"; do
+    case $qa_arg in
+      '' | *[!A-Za-z0-9_./:=,@%+-]*)
+        qa_arg=$(printf '%s\n' "$qa_arg" | \
+          LC_ALL=C sed -e "s/'/'\\\\''/g" -e "1s/^/'/" -e "\$s/\$/'/")
+        ;;
+    esac
+    printf '%s%s' "$qa_sep" "$qa_arg"
+    qa_sep=' '
+  done
+}
+
+
 update_prog_version() {
   dir=$1
   prog=$2
@@ -451,18 +472,27 @@ export AUTOMAKE AUTOCONF ACLOCAL
 
 if test -z "$NOCONFIGURE"; then
   echo " "
-  if test -z "$*"; then
+  if test "$#" -eq 0; then
     echo "$program: WARNING: Running 'configure' with no arguments."
     echo "If you wish to pass any to it, please specify them on the"
     echo "'$program' command line."
   fi
 
-  echo "$program: Running ./configure $configure_args $*"
+  # Put the default arguments first so the user's can override them.
+  # Only $configure_args is parsed by the shell; the user's arguments
+  # must be passed on unchanged since they may contain spaces.
+  eval "set -- $configure_args \"\$@\""
+  configure_command="./configure $(quote_args "$@")"
+
+  printf '%s\n' "$program: Running $configure_command"
   if test -z "$DRYRUN"; then
-    eval "$DRYRUN ./configure $configure_args $*" \
-    && echo "$program: Now type 'make' to compile this package" || exit 1
+    if ./configure "$@"; then
+      echo "$program: Now type 'make' to compile this package"
+    else
+      exit 1
+    fi
   else
-    $DRYRUN ./configure "$configure_args" "$*"
+    printf '%s\n' "$configure_command"
   fi
 fi
 

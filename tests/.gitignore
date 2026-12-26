@@ -5,3 +5,5 @@ TAGS
 raptor_empty_test
 raptor_empty_test.exe
 raptor_empty_test.trs
+autogen-args.sh.trs
+autogen-args-????????/
