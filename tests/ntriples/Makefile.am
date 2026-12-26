@@ -21,7 +21,7 @@
 # 
 # 
 
-NT_TEST_FILES = test.nt \
+NT_TURTLE_TEST_FILES = test.nt \
 nt2013-ex1.nt \
 nt2013-ex2.nt \
 nt2013-ex3.nt \
@@ -32,8 +32,10 @@ bug-577.nt \
 issue77.nt \
 issue92.nt \
 issue133.nt \
-issue137.nt \
-issue186.nt
+issue137.nt
+
+# Only the N-Triples and N-Quads readers accept the old IRI escape.
+NT_TEST_FILES = $(NT_TURTLE_TEST_FILES) issue186.nt
 
 NT_OUT_FILES = test.out \
 nt2013-ex1.out \
@@ -284,4 +286,4 @@ check-nq: build-rapper $(check_nq_deps)
 	set -e; exit $$result
 
 print-nt-test-files:
-	@echo $(NT_TEST_FILES) | tr ' ' '\012'
+	@echo $(NT_TURTLE_TEST_FILES) | tr ' ' '\012'
