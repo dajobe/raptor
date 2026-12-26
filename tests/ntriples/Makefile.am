@@ -32,7 +32,8 @@ bug-577.nt \
 issue77.nt \
 issue92.nt \
 issue133.nt \
-issue137.nt
+issue137.nt \
+issue186.nt
 
 NT_OUT_FILES = test.out \
 nt2013-ex1.out \
@@ -45,17 +46,18 @@ bug-577.out \
 issue77.out \
 issue92.out \
 issue133.out \
-issue137.out
+issue137.out \
+issue186.out
 
 NT_BAD_TEST_FILES=bad-00.nt bad-02.nt bad-03.nt bad-04.nt \
 bad-05.nt bad-07.nt bad-08.nt bad-09.nt bad-10.nt \
-bad-11.nt
+bad-11.nt bad-12.nt
 
 NQ_TEST_FILES=testnq-1.nq testnq-optional-context.nq bug-481.nq \
-issue133-quads.nq
+issue133-quads.nq issue186-quads.nq
 
 NQ_OUT_FILES=testnq-1.out testnq-optional-context.out bug-481.out \
-issue133-quads.out
+issue133-quads.out issue186-quads.out
 
 # Used to make N-triples output consistent
 BASE_URI=http://librdf.org/raptor/tests/

@@ -254,7 +254,10 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
       locator->byte++;
     }
 
-    if(term_class == RAPTOR_TERM_CLASS_URI && c != 'u' && c != 'U') {
+    /* Raptor 2.0.16 wrote a backslash in an IRI as two backslashes.
+     * Accept those dumps as well as the standard Unicode escapes. */
+    if(term_class == RAPTOR_TERM_CLASS_URI &&
+       c != 'u' && c != 'U' && c != '\\') {
       raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
                                  "URI error - illegal escape '\\%c'.", c);
       return 1;
