@@ -58,11 +58,14 @@ typedef struct {
   raptor_abbrev_node *rdf_type;         /* rdf:type uri */
 
   /* Syntax features selected at initialization. */
-  int embedded_packet;   /* packet wrappers, empty about and absolute URIs */
+  int embedded_packet;   /* packet wrappers and absolute URIs */
   /* XMP graph checks and property grouping both count distinct triples.
    * Keep duplicate suppression tied to those rules. */
   int xmp_properties;
   int fail_on_bad_qname; /* otherwise skip the affected property or subject */
+
+  /* Set for each packet before emitting its subjects. */
+  int multiple_roots;
 
   /* non zero if rdf:RDF has been written (and thus no new namespaces
    * can be declared).
@@ -678,10 +681,11 @@ raptor_rdfxmla_emit_subject(raptor_serializer *serializer,
   /* emit the subject node */
   if(subject_term->type == RAPTOR_TERM_TYPE_URI) {
     attr_name = raptor_rdfxmla_rdf_name(RDF_NS_about);
-    if(context->embedded_packet) {
-      /* XML rdf:about value is always "" */
+    if(context->embedded_packet && !context->multiple_roots) {
+      /* Only a single resource can be identified by the packet itself. */
       attr_value = RAPTOR_CALLOC(unsigned char*, 1, sizeof(unsigned char));
-    } else if(RAPTOR_OPTIONS_GET_NUMERIC(serializer,
+    } else if(!context->embedded_packet &&
+              RAPTOR_OPTIONS_GET_NUMERIC(serializer,
                                          RAPTOR_OPTION_RELATIVE_URIS))
       attr_value = raptor_uri_to_relative_uri_string(serializer->base_uri,
                                                      subject_term->value.uri);
@@ -1400,7 +1404,7 @@ raptor_rdfxmla_serialize_end(raptor_serializer* serializer)
         rv = 1;
       else
         rv = raptor_xmp_check_graph(serializer->world, context->subjects,
-                                    context->nodes);
+                                    context->nodes, &context->multiple_roots);
     }
     if(!rv)
       rv = raptor_rdfxmla_ensure_writen_header(serializer, context);

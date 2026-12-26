@@ -31,13 +31,13 @@
 #include "raptor_internal.h"
 
 
-/* Check the graph is a tree with one root.  XMP has no rdf:nodeID so a
- * blank node must be written inside the single property that refers to
- * it.
+/* Check the graph and tell the writer when it must preserve distinct
+ * roots. XMP has no rdf:nodeID so a referenced blank node must be
+ * written inside the single property that refers to it.
  */
 int
 raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects,
-                       raptor_avltree* nodes)
+                       raptor_avltree* nodes, int* multiple_roots)
 {
   int roots = raptor_avltree_size(subjects);
   raptor_avltree_iterator* iter;
@@ -67,11 +67,11 @@ raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects,
   }
   raptor_free_avltree_iterator(iter);
 
-  if(roots > 1) {
-    raptor_log_error(world, RAPTOR_LOG_LEVEL_ERROR, NULL,
-                     "XMP cannot merge multiple top-level subjects");
-    return 1;
-  }
+  *multiple_roots = (roots > 1);
+  if(*multiple_roots)
+    raptor_log_error(world, RAPTOR_LOG_LEVEL_WARN, NULL,
+                     "Writing multiple top-level subjects as RDF/XML "
+                     "outside the single-resource XMP profile");
 
   return 0;
 }

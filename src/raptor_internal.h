@@ -1430,7 +1430,7 @@ typedef struct {
   const unsigned char* default_language;
 } raptor_xmp_array;
 
-int raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects, raptor_avltree* nodes);
+int raptor_xmp_check_graph(raptor_world* world, raptor_avltree* subjects, raptor_avltree* nodes, int* multiple_roots);
 int raptor_xmp_prepare_subject(raptor_world* world, raptor_avltree* nodes, raptor_abbrev_subject* subject, raptor_uri* property);
 int raptor_xmp_collect_property(raptor_world* world, raptor_abbrev_node* predicate, raptor_abbrev_node* object, raptor_avltree_iterator* iter, raptor_xmp_array* array);
 

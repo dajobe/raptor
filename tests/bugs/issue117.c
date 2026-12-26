@@ -18,12 +18,15 @@
 typedef struct {
   int count;
   char message[256];
+  int warnings;
 } error_log;
 
 static void
 count_errors(void* data, raptor_log_message* message)
 {
   error_log* errors = (error_log*)data;
+  if(message->level == RAPTOR_LOG_LEVEL_WARN)
+    errors->warnings++;
   if(message->level >= RAPTOR_LOG_LEVEL_ERROR) {
     errors->count++;
     raptor_snprintf(errors->message, sizeof(errors->message), "%s", message->text);
@@ -124,6 +127,7 @@ check_packet(raptor_world* world, raptor_serializer* serializer,
   def = strstr(xml, "<rdf:li xml:lang=\"x-default\">Untitled</rdf:li>");
   en = strstr(xml, "<rdf:li xml:lang=\"en\">Title</rdf:li>");
   if(rc || strstr(xml, "xml:base=") || !strstr(xml, "<rdf:Description") ||
+     !once(xml, "rdf:about=\"\"") ||
      !once(xml, "<rdf:type") ||
      !strstr(xml, "rdf:resource=\"" EX "Article\"") ||
      !strstr(xml, "rdf:resource=\"" EX "Work\"") ||
@@ -150,7 +154,7 @@ typedef struct {
   const char* language;
 } triple;
 
-typedef enum { PACKET, GRAPH_ERROR, PROPERTY_ERROR } graph_result;
+typedef enum { PACKET, MULTIPLE_ROOTS, GRAPH_ERROR, PROPERTY_ERROR } graph_result;
 
 typedef struct {
   const char* name;
@@ -336,15 +340,16 @@ static const graph_test graphs[] = {
   { "two URI subjects",
     { { EX "doc", EX "p", "one", NULL },
       { EX "other", EX "q", "two", NULL } },
-    GRAPH_ERROR, { "multiple top-level subjects" } },
+    MULTIPLE_ROOTS, { "rdf:about=\"" EX "doc\"", ">one<",
+                      "rdf:about=\"" EX "other\"", ">two<" } },
   { "URI and blank roots",
     { { EX "doc", EX "p", "one", NULL },
       { "_:b", EX "q", "two", NULL } },
-    GRAPH_ERROR, { "multiple top-level subjects" } },
+    MULTIPLE_ROOTS, { "rdf:about=\"" EX "doc\"", ">one<", ">two<" } },
   { "two blank roots",
     { { "_:a", EX "p", "one", NULL },
       { "_:b", EX "q", "two", NULL } },
-    GRAPH_ERROR, { "multiple top-level subjects" } },
+    MULTIPLE_ROOTS, { ">one<", ">two<" } },
   { "shared blank",
     { { EX "doc", EX "p", "_:b", NULL },
       { EX "doc", EX "q", "_:b", NULL },
@@ -370,6 +375,7 @@ check_graph(raptor_world* world, raptor_serializer* s, const graph_test* test,
   int status;
 
   errors->count = 0;
+  errors->warnings = 0;
   errors->message[0] = '\0';
   if(raptor_serializer_start_to_string(s, NULL, &buffer, NULL))
     return 1;
@@ -379,7 +385,7 @@ check_graph(raptor_world* world, raptor_serializer* s, const graph_test* test,
   }
   status = raptor_serializer_serialize_end(s);
   xml = buffer ? (const char*)buffer : "";
-  if(test->result != PACKET) {
+  if(test->result == GRAPH_ERROR || test->result == PROPERTY_ERROR) {
     rc |= !status || errors->count != 1 ||
           !strstr(errors->message, test->expected[0]);
     if(test->result == GRAPH_ERROR && *xml)
@@ -388,6 +394,11 @@ check_graph(raptor_world* world, raptor_serializer* s, const graph_test* test,
     const char* pos = xml;
     rc |= status || errors->count || !buffer || strstr(xml, "rdf:nodeID") ||
           strstr(xml, "xml:base=");
+    if(test->result == MULTIPLE_ROOTS)
+      rc |= errors->warnings != 1 || strstr(xml, "rdf:about=\"\"") ||
+            !once(xml, "<x:xmpmeta") || !once(xml, "</x:xmpmeta>");
+    else
+      rc |= errors->warnings != 0;
     for(i = 0; i < COUNT(test->expected) && test->expected[i]; i++) {
       const char* part = test->expected[i];
       pos = strstr(pos, part);
@@ -413,7 +424,7 @@ main(void)
   raptor_serializer* serializer;
   raptor_uri* base;
   raptor_uri* dc;
-  error_log errors = { 0, "" };
+  error_log errors = { 0, "", 0 };
   int rc = 1;
 
   if(!world || raptor_world_open(world))
@@ -430,8 +441,9 @@ main(void)
     for(i = 0; i < COUNT(graphs); i++)
       rc |= check_graph(world, serializer, &graphs[i], &errors);
     errors.count = 0;
+    errors.warnings = 0;
     rc |= check_packet(world, serializer, base);
-    rc |= errors.count;
+    rc |= errors.count || errors.warnings;
   }
   if(dc)
     raptor_free_uri(dc);
