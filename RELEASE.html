@@ -378,9 +378,15 @@ Failed string streams discard incomplete output.</p>
 <h3>Utilities</h3>
 
 <p><code>rapper -i ntriples</code> and <code>rapper -i nquads</code>
-now stop at the first syntax error.  To skip bad lines and continue
-reading, use <code>-e</code> (<code>--ignore-errors</code>).
-This also suppresses the error messages.</p>
+now stop at the first syntax error.  The same applies when
+<code>rapper -g</code> selects either syntax.  The new
+<code>-k</code> (<code>--keep-going</code>) option reports errors
+to standard error and continues when the parser can recover.
+For example, it skips bad N-Triples and N-Quads lines and exits
+with status 1 if any errors occurred.  A Turtle syntax error can
+still stop the parse.  Use <code>-e</code> (<code>--ignore-errors</code>)
+to suppress errors and ignore them when determining the exit status
+(<a href="https://github.com/dajobe/raptor/issues/187">#187</a>).</p>
 
 <p><code>rdfdiff</code> now tests RDF graph isomorphism by finding one
 consistent mapping of blank nodes across all triples.  This handles

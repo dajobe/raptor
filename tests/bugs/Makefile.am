@@ -115,7 +115,7 @@ check-rapper:
 	@$(MAKE) -C $(top_builddir)/utils rapper$(EXEEXT)
 
 check-rapper-issue117: check-rapper
-	@for flags in "-q" "-q -e"; do \
+	@for flags in "-q" "-q -e" "-q -k"; do \
 	  status=0; \
 	  $(top_builddir)/utils/rapper$(EXEEXT) $$flags -i ntriples -o rdfxml-xmp \
 	    "$(srcdir)/issue117.nt" >/dev/null 2>&1 || status=$$?; \
@@ -124,19 +124,20 @@ check-rapper-issue117: check-rapper
 	  fi; \
 	done
 
-# rapper stops at the first error, also when it guesses the syntax, unless
-# it is given -e.  Each case is the flags, exit status and triples.
+# Check exit status, triples and diagnostics for a recoverable error.
 check-rapper-issue151: check-rapper
-	@for case in "-i ntriples:1:1" "-g:1:1" \
-	             "-e -i ntriples:0:2" "-e -g:0:2"; do \
+	@for case in "-i ntriples:1:1:1" "-g:1:1:1" \
+	             "-e -i ntriples:0:2:0" "-e -g:0:2:0" \
+	             "-k -i ntriples:1:2:1" "-k -g:1:2:1" \
+	             "-e -k -g:1:2:1" "-k -e -g:0:2:0"; do \
 	  flags=`echo "$$case" | sed "s/:.*//"`; \
 	  expected=`echo "$$case" | sed "s/^[^:]*://"`; \
 	  status=0; \
 	  $(top_builddir)/utils/rapper$(EXEEXT) -q $$flags -o ntriples \
 	    "$(srcdir)/issue151.nt" http://example.org/issue151.nt \
-	    >issue151.res 2>/dev/null || status=$$?; \
-	  got="$$status:"`grep -c example issue151.res`; \
-	  rm -f issue151.res; \
+	    >issue151.res 2>issue151.err || status=$$?; \
+	  got="$$status:`grep -c example issue151.res`:`grep -c 'Error -' issue151.err`"; \
+	  rm -f issue151.res issue151.err; \
 	  if test "$$got" != "$$expected"; then \
 	    echo "Expected rapper $$flags to give $$expected, got $$got"; \
 	    exit 1; \

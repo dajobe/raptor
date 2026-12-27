@@ -188,7 +188,7 @@ relay_namespaces(void* user_data, raptor_namespace *nspace)
 #endif
 
 
-#define GETOPT_STRING "cef:ghi:I:o:O:qrtvw"
+#define GETOPT_STRING "cef:ghi:I:ko:O:qrtvw"
 
 #ifdef HAVE_GETOPT_LONG
 #define SHOW_NAMESPACES_FLAG 0x100
@@ -204,6 +204,7 @@ static const struct option long_options[] =
   {"help", 0, 0, 'h'},
   {"input", 1, 0, 'i'},
   {"input-uri", 1, 0, 'I'},
+  {"keep-going", 0, 0, 'k'},
   {"output", 1, 0, 'o'},
   {"output-uri", 1, 0, 'O'},
   {"quiet", 0, 0, 'q'},
@@ -222,7 +223,11 @@ static int error_count = 0;
 static int warning_count = 0;
 
 static int ignore_warnings = 0;
-static int ignore_errors = 0;
+static enum {
+  STOP_ON_ERROR,
+  IGNORE_ERRORS,
+  KEEP_GOING
+} error_mode = STOP_ON_ERROR;
 
 static const char * const title_string =
   "Raptor RDF syntax parsing and serializing utility";
@@ -236,12 +241,13 @@ rapper_log_handler(void *data, raptor_log_message *message)
   switch(message->level) {
     case RAPTOR_LOG_LEVEL_FATAL:
     case RAPTOR_LOG_LEVEL_ERROR:
-      if(!ignore_errors) {
+      if(error_mode != IGNORE_ERRORS) {
         fprintf(stderr, "%s: Error - ", program);
         raptor_locator_print(message->locator, stderr);
         fprintf(stderr, " - %s\n", message->text);
         
-        if(parser)
+        if(parser && (error_mode == STOP_ON_ERROR ||
+                      message->level == RAPTOR_LOG_LEVEL_FATAL))
           raptor_parser_parse_abort(parser);
       }
       
@@ -618,7 +624,11 @@ main(int argc, char *argv[])
         break;
         
       case 'e':
-        ignore_errors = 1;
+        error_mode = IGNORE_ERRORS;
+        break;
+
+      case 'k':
+        error_mode = KEEP_GOING;
         break;
 
       case 'v':
@@ -723,6 +733,7 @@ main(int argc, char *argv[])
     puts(HELP_TEXT("f OPTION(=VALUE)", "feature OPTION(=VALUE)", HELP_PAD "Set parser or serializer options" HELP_PAD "Use `-f help' for a list of valid options"));
     puts(HELP_TEXT("g", "guess           ", "Guess the input syntax (same as -i guess)"));
     puts(HELP_TEXT("h", "help            ", "Print this help, then exit"));
+    puts(HELP_TEXT("k", "keep-going      ", "Report errors and continue where possible" HELP_PAD "Exit 1 if errors occurred"));
     puts(HELP_TEXT("q", "quiet           ", "No extra information messages"));
     puts(HELP_TEXT("r", "replace-newlines", "Replace newlines with spaces in literals"));
 #ifdef SHOW_GRAPHS_FLAG
@@ -951,7 +962,7 @@ main(int argc, char *argv[])
     if(statement_failed)
       rc = 1;
     if(raptor_serializer_serialize_end(serializer)) {
-      if(!ignore_errors && error_count == before)
+      if(error_mode != IGNORE_ERRORS && error_count == before)
         fprintf(stderr, "%s: Failed to finish serialization\n", program);
       rc = 1;
     }
@@ -986,7 +997,7 @@ main(int argc, char *argv[])
 
   raptor_free_world(world);
 
-  if(error_count && !ignore_errors)
+  if(error_count && error_mode != IGNORE_ERRORS)
     return 1;
 
   if(warning_count && !ignore_warnings)

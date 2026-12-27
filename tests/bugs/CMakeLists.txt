@@ -314,23 +314,33 @@ TARGET_LINK_LIBRARIES(raptor_issue151_test raptor2)
 ADD_TEST(bugs.issue151 raptor_issue151_test)
 
 IF(RAPTOR_PARSER_GUESS AND RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
-	# rapper stops at the first error, also when it guesses the syntax,
-	# unless it is given -e
-	MACRO(ISSUE151_RAPPER_TEST NAME FLAGS STATUS TRIPLES)
+	# Check exit status, triples and diagnostics for a recoverable error.
+	MACRO(ISSUE151_RAPPER_TEST NAME FLAGS STATUS TRIPLES ERRORS)
 		ADD_TEST(NAME ${NAME}
 			COMMAND ${CMAKE_COMMAND}
 				-DRAPPER=$<TARGET_FILE:rapper>
 				"-DFLAGS=${FLAGS}"
 				-DEXPECTED_STATUS=${STATUS}
 				-DEXPECTED_TRIPLES=${TRIPLES}
+				-DEXPECTED_ERRORS=${ERRORS}
 				-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/issue151.nt
 				-P ${CMAKE_CURRENT_SOURCE_DIR}/issue151.cmake
 		)
 	ENDMACRO()
-	ISSUE151_RAPPER_TEST(bugs.issue151-rapper "-i ntriples" 1 1)
-	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-guess "-g" 1 1)
-	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore "-e -i ntriples" 0 2)
-	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore-guess "-e -g" 0 2)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper "-i ntriples" 1 1 1)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-guess "-g" 1 1 1)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore "-e -i ntriples" 0 2 0)
+	ISSUE151_RAPPER_TEST(bugs.issue151-rapper-ignore-guess "-e -g" 0 2 0)
+	ISSUE151_RAPPER_TEST(bugs.issue187-keep "-k -i ntriples" 1 2 1)
+	ISSUE151_RAPPER_TEST(bugs.issue187-guess "-k -g" 1 2 1)
+	ISSUE151_RAPPER_TEST(bugs.issue187-last-keep "-e -k -g" 1 2 1)
+	ISSUE151_RAPPER_TEST(bugs.issue187-last-ignore "-k -e -g" 0 2 0)
+	IF(HAVE_GETOPT_LONG)
+		ISSUE151_RAPPER_TEST(bugs.issue187-long "--keep-going -g" 1 2 1)
+	ENDIF()
+	IF(RAPTOR_PARSER_NQUADS)
+		ISSUE151_RAPPER_TEST(bugs.issue187-nquads "-k -i nquads" 1 2 1)
+	ENDIF()
 ENDIF()
 
 # Uses the error handlers of libxml

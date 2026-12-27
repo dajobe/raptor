@@ -16,9 +16,10 @@
 Fixes <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57822">CVE-2024-57822</a>,
 <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57823">CVE-2024-57823</a> and
 <a href="https://nvd.nist.gov/vuln/detail/CVE-2025-71436">CVE-2025-71436</a>.<br />
-<code>rapper -i ntriples</code> and <code>rapper -i nquads</code>
-now stop at the first syntax error.  Use <code>-e</code> to skip bad
-lines and continue reading.<br />
+<code>rapper</code> now stops at the first syntax error in N-Triples
+and N-Quads, even with <code>-g</code>.  Use <code>-k</code> to skip
+bad lines, report errors and exit with status 1 if any occurred.
+Use <code>-e</code> to skip bad lines silently.<br />
 Turtle and TriG handle tokens and lists split across input chunks
 and reject further chunks after a syntax error.
 TriG accepts <code>GRAPH</code> and blank node graph names.<br />
