@@ -137,6 +137,13 @@ IF(RAPTOR_PARSER_RDFXML)
 	)
 	TARGET_LINK_LIBRARIES(raptor_issue182_test raptor2)
 	ADD_TEST(bugs.issue182 raptor_issue182_test)
+	ADD_EXECUTABLE(raptor_issue189_test issue189.c)
+	TARGET_INCLUDE_DIRECTORIES(raptor_issue189_test PRIVATE
+		${CMAKE_SOURCE_DIR}/src
+		${CMAKE_BINARY_DIR}/src
+	)
+	TARGET_LINK_LIBRARIES(raptor_issue189_test raptor2)
+	ADD_TEST(bugs.issue189 raptor_issue189_test)
 ENDIF(RAPTOR_PARSER_RDFXML)
 
 IF(RAPTOR_PARSER_GRDDL)

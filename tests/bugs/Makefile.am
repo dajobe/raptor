@@ -9,6 +9,7 @@ if RAPTOR_PARSER_RDFXML
 TESTS += raptor_issue143_test$(EXEEXT)
 TESTS += raptor_issue152_test$(EXEEXT)
 TESTS += raptor_issue182_test$(EXEEXT)
+TESTS += raptor_issue189_test$(EXEEXT)
 endif
 
 if RAPTOR_PARSER_TURTLE
@@ -186,6 +187,8 @@ raptor_issue152_test_SOURCES=issue152.c
 raptor_issue152_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue182_test_SOURCES=issue182.c
 raptor_issue182_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue189_test_SOURCES=issue189.c
+raptor_issue189_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue156_test_SOURCES=issue156.c
 raptor_issue156_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue157_test_SOURCES=issue157.c

@@ -980,10 +980,26 @@ raptor_rdfxml_end_element_handler(void *user_data,
        *
        * PARSETYPE_RESOURCE should never be propogated up since it
        * will turn the next child (node) element into a property
+       *
+       * SKIPPING applies to an element and its content only, so the
+       * next sibling carries on in the state this element started from.
        */
       if(element->state != RAPTOR_STATE_MEMBER_PROPERTYELT &&
-         element->state != RAPTOR_STATE_PARSETYPE_RESOURCE)
+         element->state != RAPTOR_STATE_PARSETYPE_RESOURCE &&
+         element->state != RAPTOR_STATE_SKIPPING)
         element->parent->child_state = element->state;
+
+      /* A skipped rdf:li still uses up its ordinal so that the ones
+       * after it keep their position in the document.
+       */
+      if(!rdf_parser->failed && element->state == RAPTOR_STATE_SKIPPING) {
+        raptor_qname* el_name = raptor_xml_element_get_name(xml_element);
+
+        if(el_name->nspace && el_name->nspace->is_rdf_ms &&
+           raptor_uri_equals(el_name->uri,
+                             RAPTOR_RDF_li_URI(rdf_parser->world)))
+          element->parent->last_ordinal++;
+      }
     }
   
     raptor_free_rdfxml_element(element);
@@ -2369,6 +2385,15 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
               break;
             }
 
+          /* rdf:parseType="Resource" ignores the other attribute and
+           * keeps its properties.  Anything else is skipped here, before
+           * it creates a list or an XML writer that would not be ended.
+           */
+          if(state == RAPTOR_STATE_SKIPPING &&
+             strcmp((const char*)parse_type, "Resource")) {
+            finished = 1;
+            break;
+          }
 
           if(!strcmp((char*)parse_type, "Literal"))
             is_parseType_Literal = 1;
@@ -2504,6 +2529,15 @@ raptor_rdfxml_start_element_grammar(raptor_parser *rdf_parser,
     }
 
   } /* end while */
+
+  /* Skip the content of a skipped element.  Without a child content type
+   * the children would not inherit the state and would start again as
+   * new node elements.
+   */
+  if(state == RAPTOR_STATE_SKIPPING) {
+    element->child_state = RAPTOR_STATE_SKIPPING;
+    element->child_content_type = RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_PRESERVED;
+  }
 
 #ifdef RAPTOR_DEBUG_VERBOSE
   RAPTOR_DEBUG2("Ending in state %s\n", raptor_rdfxml_state_as_string(state));
@@ -2660,6 +2694,19 @@ raptor_rdfxml_end_element_grammar(raptor_parser *rdf_parser,
          * The element content is handled in the internal states
          * Empty content is checked here.
          */
+
+        /* A node element sets the object of the property around it.  If
+         * there was one but no object, the node was skipped after an
+         * error and there is no statement to make.
+         */
+        if(!element->object && xml_element->content_element_seen &&
+           (element->content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_PROPERTY_CONTENT ||
+            element->content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_LITERAL)) {
+          state = RAPTOR_STATE_SKIPPING;
+          element->child_state = RAPTOR_STATE_SKIPPING;
+          finished = 1;
+          break;
+        }
 
         if(element->content_type == RAPTOR_RDFXML_ELEMENT_CONTENT_TYPE_PROPERTY_CONTENT) {
           if(xml_element->content_cdata_seen) 
