@@ -56,6 +56,7 @@ EXTRA_HFILES=$(builddir)/raptor-fake.h
 # Headers to ignore: yes raptor2.h is intended to be in this list
 # since it is added as a fixed file raptor-fake.h by EXTRA_HFILES above
 IGNORE_HFILES= \
+	fsp_config.h \
 	n3_common.h \
 	n3_lexer.h \
 	n3_parser.h \
@@ -66,6 +67,8 @@ IGNORE_HFILES= \
 	raptor_internal.h \
 	raptor_nfc.h \
 	raptor_rss.h \
+	sort_r.h \
+	ssort.h \
 	turtle_common.h \
 	turtle_lexer.h \
 	turtle_parser.h \
