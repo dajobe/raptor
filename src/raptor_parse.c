@@ -2030,7 +2030,7 @@ raptor_parse_test_iostream_check(raptor_iostream *iostr, size_t bytes,
                                 int expect_failure)
 {
   raptor_parser_factory factory = { 0 };
-  raptor_parser parser = { 0 };
+  raptor_parser *parser;
   struct raptor_parse_test_iostream_chunks chunks = { 0, 0, final_status };
   int rc;
 
@@ -2039,11 +2039,20 @@ raptor_parse_test_iostream_check(raptor_iostream *iostr, size_t bytes,
     return 1;
   }
 
+  /* The parser has a read buffer in it, which is large for the stack */
+  parser = RAPTOR_CALLOC(raptor_parser*, 1, sizeof(*parser));
+  if(!parser) {
+    fprintf(stderr, "Could not allocate parser for iostream test\n");
+    raptor_free_iostream(iostr);
+    return 1;
+  }
+
   factory.chunk = raptor_parse_test_iostream_chunk;
-  parser.factory = &factory;
-  parser.context = &chunks;
-  rc = raptor_parser_parse_iostream(&parser, iostr, NULL);
+  parser->factory = &factory;
+  parser->context = &chunks;
+  rc = raptor_parser_parse_iostream(parser, iostr, NULL);
   raptor_free_iostream(iostr);
+  RAPTOR_FREE(raptor_parser, parser);
 
   if(chunks.bytes == bytes && chunks.final_calls == final_calls &&
      (rc != 0) == expect_failure)
