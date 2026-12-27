@@ -41,7 +41,6 @@
     <mailing-list rdf:resource="http://lists.usefulinc.com/mailman/listinfo/redland-commits" />
 
     <download-page rdf:resource="http://download.librdf.org/sources/"/>
-    <download-mirror rdf:resource="http://sourceforge.net/projects/librdf/" />
 
     <!-- Freshmeat category: Database Engines/Servers -->
     <category rdf:resource="http://software.freshmeat.net/browse/67/" />
