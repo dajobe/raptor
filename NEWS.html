@@ -20,12 +20,17 @@ Fixes <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57822">CVE-2024-57822</
 and N-Quads, even with <code>-g</code>.  Use <code>-k</code> to skip
 bad lines, report errors and exit with status 1 if any occurred.
 Use <code>-e</code> to skip bad lines silently.<br />
+The N-Triples, N-Quads, RDF/JSON, RSS and Atom parsers now stop
+delivering statements as soon as a handler aborts the parse.<br />
 Turtle and TriG handle tokens and lists split across input chunks
 and reject further chunks after a syntax error.
 TriG accepts <code>GRAPH</code> and blank node graph names.<br />
 Fixed relative URI resolution.  Remote retrieval now requires libcurl
 and uses the final HTTP response's media type after redirects.<br />
-The <code>guess</code> parser selects a syntax for each new document.
+The <code>guess</code> parser selects a syntax for each new document
+and forwards abort requests to the selected parser.<br />
+When a parse continues after an error, the RDF/XML parser skips only
+the invalid element and keeps the statements around it.<br />
 With ICU enabled, the RDF/XML parser checks Unicode normalization (NFC).<br />
 XML parse errors now include the document location and reach the
 log handler of the parser's world.<br />
@@ -34,14 +39,21 @@ parse errors now include the URI and line number.<br />
 RDFa reads embedded RDF/XML in SVG metadata and preserves HTML literals.<br />
 Turtle and mKR now sort literal values of a property by language
 tag first, then by lexical form.<br />
+Literal constructors preserve language tag case and explicit
+<code>xsd:string</code> datatypes for existing Redland stores.
+N-Triples and N-Quads can still read IRIs with doubled backslashes
+written by Raptor 2.0.16.<br />
 Turtle and abbreviated RDF/XML write blank node cycles.
-XMP preserves repeated Dublin Core values.  Graphviz DOT keeps node
-identifiers stable when namespaces are declared late.<br />
+XMP preserves repeated Dublin Core values and rejects multiple
+top-level subjects.  Use <code>rdfxml-abbrev</code> to write several
+subjects in one RDF/XML document.<br />
+Graphviz DOT keeps node identifiers stable when namespaces are
+declared late.<br />
 Added parser error and warning counts and configurable line wrapping
 for Turtle and XML output.<br />
-The N-Triples and N-Quads parsers now return failure if memory runs
-out.  Other parsers and serializers report more allocation failures
-through their return values.<br />
+Fixed lost statements and crashes after allocation failures in
+N-Triples, N-Quads, RDF/JSON, RDFa and GRDDL.  Fetching a document
+to a string now fails if Raptor cannot store the entire response.<br />
 Added <code>raptor_stringbuffer_copy_to_buffer()</code> for copying
 strings with a size limit that includes the terminating NUL.<br />
 The <code>rdfxml</code> serializer marks skipped statements with XML
@@ -53,6 +65,12 @@ discard incomplete string output.<br />
 Autotools and CMake now use matching shared library versions and
 support ICU for static linking.  Fixed builds with selected parsers
 or serializers disabled.<br />
+<code>autogen.sh</code> now preserves spaces in arguments passed to
+<code>configure</code>.<br />
+Restored missing section titles and introductions in the API reference.
+<code>make dist</code> now rejects incomplete HTML manual pages.<br />
+Report bugs to <a href="https://github.com/dajobe/raptor/issues">GitHub
+issues</a>, which replaces the retired Mantis tracker.<br />
 Regenerating the Turtle and TriG lexer requires Flex 2.6.4 or
 Flex 2.7.3 or later.
 </p>

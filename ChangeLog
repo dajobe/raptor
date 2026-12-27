@@ -1,4 +1,151 @@
+2026-12-26  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_rdfxml.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue189.c: Kept valid RDF/XML
+	around an element skipped after an error
+
+	* docs/libraptor2.3: Fixed the compile command in the libraptor2
+	manual page
+
+	* raptor2.rdf.in: Removed the Freshmeat categories from the DOAP
+	file
+
+	* raptor2.rdf.in: Updated DOAP download page URL and removed
+	SourceForge category
+
+	* raptor2.rdf.in: Removed obsolete SourceForge download mirror from
+	DOAP metadata
+
+	* NEWS.html, RELEASE.html, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue151.cmake, utils/rapper.1,
+	utils/rapper.c: Added rapper -k to report errors and continue
+	parsing
+
+	* README.html, README.md, TODO.html, configure.ac, utils/rapper.c:
+	Updated bug report links to GitHub issues
+
+	* librdfa/rdfa_utils.c, src/ntriples_parse.c, src/raptor_parse.c,
+	src/raptor_rdfxml.c, src/raptor_sax2.c, tests/faults/grddl.c:
+	Preserved GRDDL allocation failures after recoverable syntax errors
+
+	* RELEASE.html: Documented allocation failure handling in RDFa,
+	GRDDL and WWW
+
+	* src/raptor_grddl.c, src/raptor_guess.c, src/raptor_internal.h,
+	src/raptor_libxml.c, src/raptor_log.c, src/raptor_parse.c,
+	src/raptor_sax2.c, tests/faults/CMakeLists.txt,
+	tests/faults/Makefile.am, tests/faults/faults.h,
+	tests/faults/grddl.c, tests/faults/main.c: Fixed lost GRDDL
+	statements when an allocation fails
+
+	* librdfa/context.c, librdfa/curie.c, librdfa/iri.c,
+	librdfa/language.c, librdfa/lists.c, librdfa/namespace.c,
+	librdfa/rdfa.c, librdfa/rdfa.h, librdfa/rdfa_utils.c,
+	librdfa/rdfa_utils.h, librdfa/subject.c, librdfa/triple.c,
+	src/raptor_internal.h, src/raptor_librdfa.c,
+	tests/faults/CMakeLists.txt, tests/faults/Makefile.am,
+	tests/faults/faults.h, tests/faults/main.c, tests/faults/rdfa.c:
+	Fixed RDFa parser handling of allocation failures
+
+	* src/raptor_internal.h, src/raptor_parse.c, src/raptor_uri.c,
+	src/raptor_www.c, src/raptor_www_curl.c,
+	tests/faults/CMakeLists.txt, tests/faults/Makefile.am,
+	tests/faults/faults.h, tests/faults/inject.c, tests/faults/main.c,
+	tests/faults/www.c: Propagated allocation failures out of WWW
+	retrieval
+
+	* RELEASE.html, docs/raptor-serializers.xml, src/raptor_internal.h,
+	src/raptor_serialize_rdfxmla.c, src/raptor_xmp.c,
+	tests/bugs/issue117.c: Rejected multiple top-level subjects before
+	writing an XMP packet
+
+	* tests/ntriples/Makefile.am: Kept the legacy N-Triples escape test
+	out of the Turtle suite
+
+	* RELEASE.html, docs/raptor-serializers.xml, src/raptor_internal.h,
+	src/raptor_serialize_rdfxmla.c, src/raptor_xmp.c,
+	tests/bugs/issue117.c: Preserved distinct subjects in multi-resource
+	XMP output
+
+	* RELEASE.html, docs/raptor-parsers.xml: Documented RDF/JSON
+	allocation failures and the YAJL limitation
+
+	* RELEASE.html, src/raptor_ntriples.c,
+	tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/bad-12.nt, tests/ntriples/issue186-quads.nq,
+	tests/ntriples/issue186-quads.out, tests/ntriples/issue186.nt,
+	tests/ntriples/issue186.out: Restored reading of backslashes in
+	older N-Triples and N-Quads dumps
+
+	* RELEASE.html, src/raptor_ntriples.c, src/raptor_term.c,
+	tests/bugs/issue159.c, tests/bugs/issue61.c,
+	tests/ntriples/nt2013-ex3.out, tests/rdfa11/0295.out,
+	tests/rdfxml/ex-57.out, tests/trig-2013/CMakeLists.txt,
+	tests/turtle/test-37.out: Restored the literal representation used
+	by Redland stores
+
+	* src/raptor_json.c, tests/faults/CMakeLists.txt,
+	tests/faults/Makefile.am, tests/faults/faults.h,
+	tests/faults/json.c, tests/faults/main.c: Fixed RDF/JSON allocation
+	failure reporting and datatype loss
+
 2026-12-25  Dave Beckett <dave@dajobe.org>
+
+	* autogen.sh, tests/.gitignore, tests/Makefile.am,
+	tests/autogen-args.sh: Fixed autogen.sh passing arguments with
+	spaces to configure
+
+	* src/raptor_guess.c, src/raptor_internal.h, src/raptor_json.c,
+	src/raptor_parse.c, src/raptor_rss.c, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue151.c,
+	tests/bugs/issue151.cmake, tests/bugs/issue151.nt,
+	tests/bugs/issue168.c: Fixed ignored aborts in the JSON, RSS and
+	guess parsers
+
+	* NEWS.html, RELEASE.html, docs/raptor-serializers.xml,
+	src/raptor_serialize.c, src/raptor_serialize_rdfxml.c,
+	tests/bugs/issue146.c: Restored RDF/XML recovery from
+	unrepresentable statements
+
+	* NEWS.html, RELEASE.html, docs/raptor-changes.tsv,
+	docs/raptor2-sections.txt, src/raptor2.h.in, src/raptor_grddl.c,
+	src/raptor_iostream.c, src/raptor_parse.c,
+	src/raptor_stringbuffer.c, src/raptor_www.c, src/turtle_lexer.l:
+	Restored the string buffer copy contract for existing callers
+
+	* .github/workflows/ci.yml: Paused macOS builds in push and pull
+	request CI
+
+	* docs/Makefile.am, docs/tmpl/.gitignore,
+	docs/tmpl/section-avltree.sgml, docs/tmpl/section-constants.sgml,
+	docs/tmpl/section-general.sgml, docs/tmpl/section-iostream.sgml,
+	docs/tmpl/section-locator.sgml, docs/tmpl/section-memory.sgml,
+	docs/tmpl/section-option.sgml, docs/tmpl/section-parser.sgml,
+	docs/tmpl/section-sax2.sgml, docs/tmpl/section-sequence.sgml,
+	docs/tmpl/section-serializer.sgml,
+	docs/tmpl/section-stringbuffer.sgml, docs/tmpl/section-triples.sgml,
+	docs/tmpl/section-unicode.sgml, docs/tmpl/section-unused.sgml,
+	docs/tmpl/section-uri.sgml, docs/tmpl/section-world.sgml,
+	docs/tmpl/section-www.sgml, docs/tmpl/section-xml-namespace.sgml,
+	docs/tmpl/section-xml-qname.sgml, docs/tmpl/section-xml.sgml,
+	src/raptor_avltree.c, src/raptor_general.c, src/raptor_iostream.c,
+	src/raptor_locator.c, src/raptor_namespace.c, src/raptor_option.c,
+	src/raptor_parse.c, src/raptor_qname.c, src/raptor_sax2.c,
+	src/raptor_sequence.c, src/raptor_serialize.c,
+	src/raptor_statement.c, src/raptor_stringbuffer.c,
+	src/raptor_unicode.c, src/raptor_uri.c, src/raptor_www.c,
+	src/raptor_xml.c: Restored the API section titles and introductions
+	in GTK-Doc
+
+	* .github/workflows/release-ci.yml, Makefile.am: Rejected incomplete
+	HTML man pages in make dist
+
+	* INSTALL.html: Use raptor2.rdf for raptor DOAP
+
+	* README.html: Use raptor2.rdf for DOAP
+
+	* ChangeLog, NEWS.html, RELEASE.html: Updated the Raptor 2.0.17
+	draft for XML and GRDDL fixes
 
 	* src/raptor_grddl.c, tests/grddl/CMakeLists.txt,
 	tests/grddl/Makefile.am, tests/grddl/bad-01.html,
