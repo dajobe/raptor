@@ -65,9 +65,9 @@ IF(RAPTOR_PARSER_RDFXML AND RAPTOR_SERIALIZER_TURTLE AND
 		${CMAKE_CURRENT_SOURCE_DIR}/test03-result.atom
 	)
 
-	SET_TESTS_PROPERTIES(feeds.test01.ttl:run PROPERTIES DEPENDS feeds.test01.rdf:run)
-	SET_TESTS_PROPERTIES(feeds.test02.ttl:run PROPERTIES DEPENDS feeds.test02.rdf:run)
-	SET_TESTS_PROPERTIES(feeds.test03.ttl:run PROPERTIES DEPENDS feeds.test03.rdf:run)
+	SET_TESTS_PROPERTIES(feeds.test01.ttl.run PROPERTIES DEPENDS feeds.test01.rdf.run)
+	SET_TESTS_PROPERTIES(feeds.test02.ttl.run PROPERTIES DEPENDS feeds.test02.rdf.run)
+	SET_TESTS_PROPERTIES(feeds.test03.ttl.run PROPERTIES DEPENDS feeds.test03.rdf.run)
 
 ENDIF()
 
@@ -79,9 +79,9 @@ IF(HAVE_JING)
 		ADD_TEST(feeds.jing-test01.atom ${JING} ${CMAKE_CURRENT_SOURCE_DIR}/atom.rng test01.atom)
 		ADD_TEST(feeds.jing-test02.atom ${JING} ${CMAKE_CURRENT_SOURCE_DIR}/atom.rng test02.atom)
 		ADD_TEST(feeds.jing-test03.atom ${JING} ${CMAKE_CURRENT_SOURCE_DIR}/atom.rng test03.atom)
-		SET_TESTS_PROPERTIES(feeds.jing-test01.atom PROPERTIES DEPENDS feeds.test01.ttl:run)
-		SET_TESTS_PROPERTIES(feeds.jing-test02.atom PROPERTIES DEPENDS feeds.test02.ttl:run)
-		SET_TESTS_PROPERTIES(feeds.jing-test03.atom PROPERTIES DEPENDS feeds.test03.ttl:run)
+		SET_TESTS_PROPERTIES(feeds.jing-test01.atom PROPERTIES DEPENDS feeds.test01.ttl.run)
+		SET_TESTS_PROPERTIES(feeds.jing-test02.atom PROPERTIES DEPENDS feeds.test02.ttl.run)
+		SET_TESTS_PROPERTIES(feeds.jing-test03.atom PROPERTIES DEPENDS feeds.test03.ttl.run)
 	ENDIF(FEEDS_ATOM_TESTS)
 ENDIF(HAVE_JING)
 

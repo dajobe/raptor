@@ -517,12 +517,14 @@ CONFIGURE_FILE(
 	NEWLINE_STYLE UNIX
 )
 ")
-	ADD_TEST("${NAME_PREFIX}:run" ${CMAKE_COMMAND} -P test-${NAME_PREFIX}.cmake)
-	ADD_TEST("${NAME_PREFIX}:cmp" ${CMAKE_COMMAND} -E compare_files ${REFERENCE} ${OUTPUT})
+	# No colon in the names: CMake warns that it cannot make a build target
+	# from one.
+	ADD_TEST("${NAME_PREFIX}.run" ${CMAKE_COMMAND} -P test-${NAME_PREFIX}.cmake)
+	ADD_TEST("${NAME_PREFIX}.cmp" ${CMAKE_COMMAND} -E compare_files ${REFERENCE} ${OUTPUT})
 	# The comparison must run after the generator, otherwise a parallel ctest
 	# (ctest --parallel N) can compare an output file before (or while) it is
 	# produced, causing nondeterministic failures.
-	SET_TESTS_PROPERTIES("${NAME_PREFIX}:cmp" PROPERTIES DEPENDS "${NAME_PREFIX}:run")
+	SET_TESTS_PROPERTIES("${NAME_PREFIX}.cmp" PROPERTIES DEPENDS "${NAME_PREFIX}.run")
 ENDMACRO(RAPPER_TEST NAME_PREFIX COMMAND OUTPUT REFERENCE)
 
 MACRO(RAPPER_PARSE_TEST NAME_PREFIX COMMAND)
