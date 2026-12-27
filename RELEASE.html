@@ -487,6 +487,14 @@ now run the applicable suites even when some parsers or serializers
 are disabled.  They require libxml2 and a linker that supports
 <code>--wrap</code>.</p>
 
+<p>Fixed warnings from compilers, CMake and GTK-Doc, including those
+for deprecated parts of recent libxml2 releases.  CMake builds now set
+libxml2 parser options in the same way as Autotools builds.  The CMake
+tests with names ending in <code>:run</code> and <code>:cmp</code> now
+end in <code>.run</code> and <code>.cmp</code>
+(<a href="https://github.com/dajobe/raptor/issues/171">#171</a> and
+<a href="https://github.com/dajobe/raptor/issues/172">#172</a>).</p>
+
 <p>Thanks to clean99 for the URI and TriG fixes and literal ordering
 (<a href="https://github.com/dajobe/raptor/pull/98">PR #98</a>,
 <a href="https://github.com/dajobe/raptor/pull/99">PR #99</a> and

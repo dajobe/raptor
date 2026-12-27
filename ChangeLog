@@ -1,3 +1,26 @@
+2026-12-27  Dave Beckett <dave@dajobe.org>
+
+	* docs/Makefile.am, docs/raptor2-sections.txt: Fixed the GTK-Doc
+	warnings about internal and external names
+
+	* src/raptor_serialize_rss.c: Removed an unused variable from the
+	RSS 1.0 serializer
+
+	* tests/faults/inject.c: Replaced deprecated libxml2 allocator hooks
+	in the fault tests
+
+	* src/raptor_parse.c: Reduced the stack use of the parser iostream
+	test
+
+	* src/CMakeLists.txt: Fixed a false CMake warning about raptor2.pc
+	dependencies
+
+	* CMakeLists.txt, tests/feeds/CMakeLists.txt: Removed colons from
+	the names of CMake tests
+
+	* CMakeLists.txt, src/raptor_config_cmake.h.in: Used the libxml2
+	option functions in CMake builds
+
 2026-12-26  Dave Beckett <dave@dajobe.org>
 
 	* src/raptor_rdfxml.c, tests/bugs/CMakeLists.txt,
