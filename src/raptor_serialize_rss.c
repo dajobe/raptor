@@ -525,12 +525,12 @@ raptor_rss10_move_anonymous_statements(raptor_rss10_serializer_context *rss_seri
 {
   int t;
   int handled = 1;
-  int round = 0;
 #ifdef RAPTOR_DEBUG
+  int round = 0;
   int moved_count = 0;
 #endif
 
-  for(round = 0; handled; round++) {
+  while(handled) {
     int size = raptor_sequence_size(rss_serializer->triples);
 
     handled = 0;
@@ -568,6 +568,7 @@ raptor_rss10_move_anonymous_statements(raptor_rss10_serializer_context *rss_seri
 #ifdef RAPTOR_DEBUG
     if(moved_count > 0)
       RAPTOR_DEBUG3("Round %d: Moved %d triples\n", round, moved_count);
+    round++;
 #endif
   }
   
