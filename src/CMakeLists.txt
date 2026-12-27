@@ -481,7 +481,8 @@ ENDIF(RAPTOR_PARSER_RDFXML)
 SET(raptor_pc_libs ${raptor_libxslt_libs} ${raptor_libxml_libs}
 	${raptor_yajl_libs} ${raptor_www_libs})
 STRING(REGEX REPLACE "(^|;)debug;[^;]*" "" raptor_pc_libs "${raptor_pc_libs}")
-LIST(REMOVE_ITEM raptor_pc_libs optimized general)
+# Removing a leading debug library leaves an empty item in its place.
+LIST(REMOVE_ITEM raptor_pc_libs optimized general "")
 SET(raptor_pc_dirs)
 SET(raptor_pc_flags)
 FOREACH(raptor_pc_lib IN LISTS raptor_pc_libs)
