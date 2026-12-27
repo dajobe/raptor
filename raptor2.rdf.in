@@ -42,17 +42,6 @@
 
     <download-page rdf:resource="https://download.librdf.org/source/"/>
 
-    <!-- Freshmeat category: Database Engines/Servers -->
-    <category rdf:resource="http://software.freshmeat.net/browse/67/" />
-    <!--   Internet :: WWW/HTTP :: Indexing/Search -->
-    <category rdf:resource="http://software.freshmeat.net/browse/93/" />
-    <!--  Software Development :: Libraries -->
-    <category rdf:resource="http://software.freshmeat.net/browse/809/" />
-    <!--  Software Development :: Libraries ::  Application Frameworks -->
-    <category rdf:resource="http://software.freshmeat.net/browse/810/" />
-    <!--  Text Processing :: Markup :: XML -->
-    <category rdf:resource="http://software.freshmeat.net/browse/868/" />
-
     <!-- Licensing details -->
     <license rdf:resource="http://usefulinc.com/doap/licenses/gpl"/>
     <license rdf:resource="http://usefulinc.com/doap/licenses/lgpl"/>
