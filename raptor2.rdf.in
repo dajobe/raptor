@@ -40,7 +40,7 @@
     <mailing-list rdf:resource="http://lists.usefulinc.com/mailman/listinfo/redland-announce" />
     <mailing-list rdf:resource="http://lists.usefulinc.com/mailman/listinfo/redland-commits" />
 
-    <download-page rdf:resource="http://download.librdf.org/sources/"/>
+    <download-page rdf:resource="https://download.librdf.org/source/"/>
 
     <!-- Freshmeat category: Database Engines/Servers -->
     <category rdf:resource="http://software.freshmeat.net/browse/67/" />
@@ -52,9 +52,6 @@
     <category rdf:resource="http://software.freshmeat.net/browse/810/" />
     <!--  Text Processing :: Markup :: XML -->
     <category rdf:resource="http://software.freshmeat.net/browse/868/" />
-
-    <!-- Sourceforge category: -->
-    <category rdf:resource="http://sourceforge.net/softwaremap/trove_list.php?form_cat=237" />
 
     <!-- Licensing details -->
     <license rdf:resource="http://usefulinc.com/doap/licenses/gpl"/>
