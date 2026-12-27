@@ -317,7 +317,6 @@ fail_xml_allocation(size_t size)
  * freed by the same allocator, whichever that is, hooked or not. */
 static xmlFreeFunc saved_free;
 static xmlMallocFunc saved_malloc;
-static xmlMallocFunc saved_atomic;
 static xmlReallocFunc saved_realloc;
 static xmlStrdupFunc saved_strdup;
 
@@ -325,12 +324,6 @@ static void*
 xml_malloc(size_t size)
 {
   return fail_xml_allocation(size) ? NULL : saved_malloc(size);
-}
-
-static void*
-xml_atomic(size_t size)
-{
-  return fail_xml_allocation(size) ? NULL : saved_atomic(size);
 }
 
 static void*
@@ -359,21 +352,19 @@ hook_xml_allocator(int on)
   if(!on) {
     if(!saved_malloc)
       return 1;
-    rc = xmlGcMemSetup(saved_free, saved_malloc, saved_atomic, saved_realloc,
-                       saved_strdup);
+    rc = xmlMemSetup(saved_free, saved_malloc, saved_realloc, saved_strdup);
     saved_malloc = NULL;
     return rc;
   }
   /* Hooked twice, the hooks would pass each allocation on to themselves */
   if(saved_malloc)
     return 1;
-  if(xmlGcMemGet(&saved_free, &saved_malloc, &saved_atomic, &saved_realloc,
-                 &saved_strdup)) {
+  if(xmlMemGet(&saved_free, &saved_malloc, &saved_realloc, &saved_strdup)) {
     saved_malloc = NULL;
     return 1;
   }
-  rc = xmlGcMemSetup(xml_free, xml_malloc, xml_atomic, xml_realloc,
-                     xml_strdup);
+  /* This makes xml_malloc the allocator of atomic blocks too */
+  rc = xmlMemSetup(xml_free, xml_malloc, xml_realloc, xml_strdup);
   if(rc)
     saved_malloc = NULL;
   return rc;
