@@ -382,6 +382,15 @@ TARGET_INCLUDE_DIRECTORIES(raptor_parser_cleanup_test PRIVATE
 TARGET_LINK_LIBRARIES(raptor_parser_cleanup_test raptor2)
 ADD_TEST(bugs.parser_cleanup raptor_parser_cleanup_test)
 
+# Skips the parsers that are not built
+ADD_EXECUTABLE(raptor_turtle_line_numbers_test turtle_line_numbers.c)
+TARGET_INCLUDE_DIRECTORIES(raptor_turtle_line_numbers_test PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_BINARY_DIR}/src
+)
+TARGET_LINK_LIBRARIES(raptor_turtle_line_numbers_test raptor2)
+ADD_TEST(bugs.turtle_line_numbers raptor_turtle_line_numbers_test)
+
 # Link a program against the static library with the flags from raptor2.pc
 GET_PROPERTY(RAPTOR_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 IF(NOT BUILD_SHARED_LIBS AND NOT WIN32 AND NOT CMAKE_CROSSCOMPILING

@@ -1,5 +1,9 @@
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
+	* tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,
+	tests/bugs/turtle_line_numbers.c: Added a test of the line numbers
+	of Turtle and TriG errors
+
 	* src/ntriples_parse.c, src/raptor_internal.h,
 	src/raptor_ntriples.c, src/raptor_unicode.c, src/turtle_common.c,
 	src/turtle_lexer.l, tests/bugs/CMakeLists.txt,

@@ -4,7 +4,8 @@ TESTS=raptor_issue70a_test$(EXEEXT) \
 	raptor_issue156_test$(EXEEXT) \
 	raptor_issue158_test$(EXEEXT) raptor_issue165_test$(EXEEXT) \
 	raptor_issue190_test$(EXEEXT) \
-	raptor_parser_cleanup_test$(EXEEXT)
+	raptor_parser_cleanup_test$(EXEEXT) \
+	raptor_turtle_line_numbers_test$(EXEEXT)
 
 if RAPTOR_PARSER_RDFXML
 TESTS += raptor_issue143_test$(EXEEXT)
@@ -216,6 +217,8 @@ raptor_libxml_handler_restore_test_SOURCES=libxml_handler_restore.c
 raptor_libxml_handler_restore_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_parser_cleanup_test_SOURCES=parser_cleanup.c
 raptor_parser_cleanup_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_turtle_line_numbers_test_SOURCES=turtle_line_numbers.c
+raptor_turtle_line_numbers_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_turtle_streaming_test_SOURCES=turtle_streaming.c
 raptor_turtle_streaming_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue178_test_SOURCES=issue178.c
