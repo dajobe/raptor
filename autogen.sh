@@ -226,9 +226,8 @@ update_prog_version() {
     return
   fi
 
-  if test -z "$prog_vers"; then
-    prog_vers=0
-  fi
+  # Only a version newer than any found in earlier directories is used
+  eval "prog_vers=\${${prog}_vers:-0}"
 
   nameglob="${prog}*"
   if [ -x /usr/bin/uname ]; then
@@ -266,7 +265,8 @@ check_prog_version() {
   eval "min=\$${prog}_min_vers"
 
   eval "prog_name=\$${prog}_name"
-  eval "prog_vers=\$${prog}_vers"
+  # The version is unset if the program was not found
+  eval "prog_vers=\${${prog}_vers:-0}"
   eval "prog_dir=\$${prog}_dir"
 
   echo "$program: $prog program '$prog_name' V $prog_vers (min $min) in $prog_dir" 1>&2

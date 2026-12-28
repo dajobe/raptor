@@ -1,15 +1,16 @@
 #!/bin/sh
 #
-# autogen-args.sh - Test that autogen.sh passes its arguments to configure
+# autogen-args.sh - Test autogen.sh arguments to configure and program search
 #
 # USAGE:
 #   autogen-args.sh
 #
 # Runs autogen.sh in a scratch directory with stub autotools and a stub
 # configure that records the arguments it was given, one per line in
-# angle brackets.
+# angle brackets.  Then checks which programs it finds in PATH.
 #
 # Regression test for https://github.com/dajobe/raptor/issues/180
+# and https://github.com/dajobe/raptor/issues/191
 #
 # Configuration is affected by environment variables as follows:
 #
@@ -186,6 +187,72 @@ if test "$rc" -ne 1; then
   fail "configure failure: autogen.sh exited with status $rc, expected 1"
 fi
 unset STUB_STATUS
+
+# The rest searches PATH for the programs.  It has relative directories,
+# since the build directory name may contain spaces, and no system ones,
+# since those may have real autotools.
+unset AUTOMAKE ACLOCAL AUTOCONF AUTOHEADER LIBTOOLIZE GTKDOCIZE
+
+mkdir basic newer older ancient
+for tool in awk basename cat expr find grep mktemp rm sed tr wc; do
+  ln -s "$(command -v "$tool")" "basic/$tool"
+done
+
+# USAGE: make_programs DIR VERSION
+make_programs() {
+  # macOS has libtoolize as glibtoolize
+  for tool in automake aclocal autoconf autoheader libtoolize glibtoolize \
+    gtkdocize; do
+    printf '%s\n' '#!/bin/sh' "echo '$tool (stub) $2'" > "$1/$tool"
+    chmod +x "$1/$tool"
+  done
+}
+make_programs newer 99.0.0
+make_programs older 98.0.0
+make_programs ancient 0.1.0
+
+# USAGE: run_search PATH
+# Run autogen.sh with the given PATH but not configure, setting $rc
+run_search() {
+  (PATH=$1
+   NOCONFIGURE=1
+   export PATH NOCONFIGURE
+   "$AUTOGEN_SHELL" "$autogen") > output.txt 2>&1
+  rc=$?
+}
+
+# USAGE: check_output NAME TEXT
+check_output() {
+  if ! grep -F -e "$2" output.txt >/dev/null; then
+    fail "$1: output does not contain: $2"
+    cat output.txt
+  fi
+}
+
+for dirs in ./newer:./older ./older:./newer; do
+  name="newest programs in $dirs"
+  echo "$program: Checking $name"
+  run_search "./basic:$dirs"
+  if test "$rc" -ne 0; then
+    fail "$name: autogen.sh exited with status $rc"
+  fi
+  check_output "$name" 'Running ./newer/automake '
+  check_output "$name" 'Running ./newer/autoconf '
+done
+
+echo "$program: Checking missing programs"
+run_search ./basic
+if test "$rc" -ne 1; then
+  fail "missing programs: autogen.sh exited with status $rc, expected 1"
+fi
+check_output 'missing programs' "You must have 'automake' installed"
+
+echo "$program: Checking programs that are too old"
+run_search ./basic:./ancient
+if test "$rc" -ne 1; then
+  fail "old programs: autogen.sh exited with status $rc, expected 1"
+fi
+check_output 'old programs' "'automake' version 000100 in ./ancient is too old"
 
 if test "$failures" -ne 0; then
   echo "$program: $failures checks FAILED"
