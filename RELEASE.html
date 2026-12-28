@@ -216,6 +216,14 @@ escapes and literals with both a language tag and a datatype.
 After an unterminated string, the N-Triples and N-Quads parsers
 resume at the next line unless the error handler aborts the parse.</p>
 
+<p>Syntax errors from the Turtle, TriG, N-Triples and N-Quads parsers
+now quote the whole of a non-ASCII character such as <code>é</code>.
+Previously they quoted only its first byte, so the message was not
+valid UTF-8 and programs that decode log messages could fail.  If the
+input is not valid UTF-8 at that character, they show its first byte
+escaped, such as <code>\xC3</code>
+(<a href="https://github.com/dajobe/raptor/issues/190">#190</a>).</p>
+
 <p>When a handler calls <code>raptor_parser_parse_abort()</code>,
 the N-Triples, N-Quads, RDF/JSON, RSS and Atom parsers now stop
 delivering statements immediately.  The <code>guess</code> parser

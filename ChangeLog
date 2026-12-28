@@ -1,5 +1,11 @@
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
+	* src/ntriples_parse.c, src/raptor_internal.h,
+	src/raptor_ntriples.c, src/raptor_unicode.c, src/turtle_common.c,
+	src/turtle_lexer.l, tests/bugs/CMakeLists.txt,
+	tests/bugs/Makefile.am, tests/bugs/issue190.c: Quoted whole
+	characters in syntax error messages
+
 	* .github/workflows/release-ci.yml: Added a macOS test of autogen.sh
 	to Release CI
 

@@ -25,6 +25,8 @@ delivering statements as soon as a handler aborts the parse.<br />
 Turtle and TriG handle tokens and lists split across input chunks
 and reject further chunks after a syntax error.
 TriG accepts <code>GRAPH</code> and blank node graph names.<br />
+Turtle, TriG, N-Triples and N-Quads syntax errors quote whole
+non-ASCII characters instead of single bytes.<br />
 Fixed relative URI resolution.  Filenames converted to
 <code>file:</code> URIs now have all unsafe characters escaped.
 Remote retrieval now requires libcurl
