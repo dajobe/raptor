@@ -1,5 +1,7 @@
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
+	* autogen.sh: Initialized the libfsp submodule in autogen.sh
+
 	* autogen.sh, tests/autogen-args.sh: Fixed how autogen.sh finds the
 	newest and missing programs
 

@@ -329,16 +329,8 @@ fi
 # Initialise and/or update GIT submodules
 if test -f "$GITMODULES" ; then
   echo " "
-  modules=$(sed -n -e 's/^.*path = \(.*\)/\1/p' "$GITMODULES")
-  for module in $modules; do
-      count=$(find . -name "$module" -print | wc -l)
-      if test "$count" -eq 0; then
-	  echo "$program: Initializing git submodule in $module"
-	  $DRYRUN git submodule init "$module"
-      fi
-  done
-  echo "$program: Updating git submodules: $modules"
-  $DRYRUN git submodule update
+  echo "$program: Initializing and updating git submodules"
+  $DRYRUN git submodule update --init || exit 1
 fi
 
 here="$PWD"
