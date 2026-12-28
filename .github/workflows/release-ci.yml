@@ -68,6 +68,20 @@ jobs:
           ac_cv_func_curl_easy_init=no ./configure --disable-gtk-doc --with-www=auto --with-yajl=no
           grep -q '^#define RAPTOR_WWW_NONE 1' src/raptor_config.h
 
+  # The macOS build below uses CMake, so it does not run autogen.sh
+  autogen-macos:
+    name: autogen.sh test (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Uses stub programs, so there is nothing to install or build
+      - name: Test
+        run: sh tests/autogen-args.sh
+
   distcheck:
     name: Distribution check (Ubuntu)
     runs-on: ubuntu-latest

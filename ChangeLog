@@ -1,5 +1,8 @@
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
+	* .github/workflows/release-ci.yml: Added a macOS test of autogen.sh
+	to Release CI
+
 	* autogen.sh: Initialized the libfsp submodule in autogen.sh
 
 	* autogen.sh, tests/autogen-args.sh: Fixed how autogen.sh finds the
