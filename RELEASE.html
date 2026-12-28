@@ -216,6 +216,9 @@ escapes and literals with both a language tag and a datatype.
 After an unterminated string, the N-Triples and N-Quads parsers
 resume at the next line unless the error handler aborts the parse.</p>
 
+<p>Turtle and TriG errors now give the line number of the error.
+Raptor 2.0.16 gave the number of the line before it.</p>
+
 <p>Syntax errors from the Turtle, TriG, N-Triples and N-Quads parsers
 now quote the whole of a non-ASCII character such as <code>é</code>.
 Previously they quoted only its first byte, so the message was not
