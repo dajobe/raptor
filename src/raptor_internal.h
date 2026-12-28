@@ -1073,6 +1073,11 @@ int raptor_unicode_is_namestartchar(raptor_unichar c);
 int raptor_unicode_is_namechar(raptor_unichar c);
 int raptor_unicode_check_utf8_nfc_string(const unsigned char *input, size_t length);
 
+/* Size of the buffer that raptor_unicode_quote_char() writes: up to 4
+ * bytes of UTF-8 or an escaped byte such as \xC3, and a NUL */
+#define RAPTOR_UNICODE_QUOTE_SIZE 5
+RAPTOR_INTERNAL_API int raptor_unicode_quote_char(const unsigned char *input, size_t length, char *buffer);
+
 /* raptor_www*.c */
 #ifdef RAPTOR_WWW_LIBCURL
 #include <curl/curl.h>

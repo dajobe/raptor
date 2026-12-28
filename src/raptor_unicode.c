@@ -264,6 +264,66 @@ raptor_unicode_utf8_string_get_char(const unsigned char *input, size_t length,
 }
 
 
+/*
+ * raptor_unicode_quote_char:
+ * @input: input to quote the first character of
+ * @length: length of @input
+ * @buffer: buffer of #RAPTOR_UNICODE_QUOTE_SIZE bytes to write to
+ *
+ * INTERNAL - Format the first character of some input for a message.
+ *
+ * Writes the whole character if @input starts with valid UTF-8.  Any
+ * other byte is written as a backslash, an x and two hex digits, so what
+ * is written is always valid UTF-8.  NUL is written that way too, since
+ * it would end the message.  Other control characters are not changed.
+ *
+ * Reads no more than @length bytes and allocates nothing.
+ *
+ * Return value: length of the character or 0 if there was not a valid one
+ */
+int
+raptor_unicode_quote_char(const unsigned char *input, size_t length,
+                          char *buffer)
+{
+  static const char hex_digits[] = "0123456789ABCDEF";
+  raptor_unichar c = 0;
+  int size;
+  int i;
+
+  if(!length) {
+    buffer[0] = '\0';
+    return 0;
+  }
+
+  size = raptor_unicode_utf8_string_get_char(input, length, &c);
+  /* U+FFFE and U+FFFF are refused as characters but are valid UTF-8 */
+  if(size == -3 && input[0] == 0xef)
+    size = 3;
+
+  /* The decoder does not check for the old 5 and 6 byte forms, for
+   * surrogates or that the bytes after the first are continuations. */
+  if(size > 4 || !c || (c >= 0xD800 && c <= 0xDFFF))
+    size = 0;
+  for(i = 1; i < size; i++) {
+    if((input[i] & 0xc0) != 0x80)
+      size = 0;
+  }
+
+  if(size <= 0) {
+    buffer[0] = '\\';
+    buffer[1] = 'x';
+    buffer[2] = hex_digits[input[0] >> 4];
+    buffer[3] = hex_digits[input[0] & 0x0f];
+    buffer[4] = '\0';
+    return 0;
+  }
+
+  memcpy(buffer, input, RAPTOR_GOOD_CAST(size_t, size));
+  buffer[size] = '\0';
+  return size;
+}
+
+
 static int raptor_unicode_is_letter(long c);
 static int raptor_unicode_is_basechar(long c);
 static int raptor_unicode_is_ideographic(long c);

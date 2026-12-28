@@ -52,6 +52,32 @@
 #include <turtle_lexer.h>
 #include <turtle_common.h>
 
+
+/*
+ * raptor_turtle_valid_length:
+ * @text: NUL-terminated text
+ *
+ * INTERNAL - Get how much of some text can be quoted in a message.
+ *
+ * Return value: length in bytes up to the end or the first invalid UTF-8
+ */
+static int
+raptor_turtle_valid_length(const unsigned char *text)
+{
+  const unsigned char *s = text;
+  size_t len = strlen((const char*)text);
+  char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
+  int size;
+
+  while((size = raptor_unicode_quote_char(s, len, quoted)) > 0) {
+    s += size;
+    len -= RAPTOR_GOOD_CAST(size_t, size);
+  }
+
+  return RAPTOR_BAD_CAST(int, s - text);
+}
+
+
 /**
  * raptor_stringbuffer_append_turtle_string:
  * @stringbuffer: String buffer to add to
@@ -88,6 +114,7 @@ raptor_stringbuffer_append_turtle_string(raptor_stringbuffer* stringbuffer,
   unsigned char *d;
   unsigned char *string = RAPTOR_MALLOC(unsigned char*, len + 1);
   const char* label = (is_uri ? "URI" : "string");
+  char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
 
   if(!string)
     return -1;
@@ -146,9 +173,10 @@ raptor_stringbuffer_append_turtle_string(raptor_stringbuffer* stringbuffer,
         for(ii = 0; ii < ulen; ii++) {
           char cc = s[ii];
           if(!isxdigit(RAPTOR_GOOD_CAST(unsigned char, cc))) {
+            raptor_unicode_quote_char(s + ii, len - i - ii, quoted);
             error_handler(error_data,
-                          "Turtle %s error - illegal hex digit %c in Unicode escape '%c%s...'",
-                          label, cc, c, s);
+                          "Turtle %s error - illegal hex digit %s in Unicode escape '%c%.*s...'",
+                          label, quoted, c, raptor_turtle_valid_length(s), s);
             RAPTOR_FREE(char*, string);
             return 1;
           }
@@ -194,9 +222,10 @@ raptor_stringbuffer_append_turtle_string(raptor_stringbuffer* stringbuffer,
 
       } else {
         /* don't handle \x where x isn't one of: \t \n \r \\ (delim) */
+        raptor_unicode_quote_char(s, len - i, quoted);
         error_handler(error_data,
-                      "Turtle %s error - illegal escape \\%c (#x%02X) in \"%s\"", 
-                      label, c, c, text);
+                      "Turtle %s error - illegal escape \\%s (#x%02X) in \"%.*s\"",
+                      label, quoted, c, raptor_turtle_valid_length(text), text);
         RAPTOR_FREE(char*, string);
         return 1;
       }
@@ -252,6 +281,7 @@ raptor_turtle_expand_qname_escapes(unsigned char *name,
   size_t i;
   const unsigned char *s;
   unsigned char *d;
+  char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
   
   if(!name)
     return 0;
@@ -295,9 +325,10 @@ raptor_turtle_expand_qname_escapes(unsigned char *name,
         for(ii = 0; ii < ulen; ii++) {
           char cc = s[ii];
           if(!isxdigit(RAPTOR_GOOD_CAST(unsigned char, cc))) {
+            raptor_unicode_quote_char(s + ii, len - i - ii, quoted);
             error_handler(error_data,
-                          "Turtle name error - illegal hex digit %c in Unicode escape '%c%s...'",
-                          cc, c, s);
+                          "Turtle name error - illegal hex digit %s in Unicode escape '%c%.*s...'",
+                          quoted, c, raptor_turtle_valid_length(s), s);
             return 0;
           }
         }
@@ -332,9 +363,10 @@ raptor_turtle_expand_qname_escapes(unsigned char *name,
 
       } else {
         /* don't handle \x where x isn't one of: \t \n \r \\ (delim) */
+        raptor_unicode_quote_char(s, len - i, quoted);
         error_handler(error_data,
-                      "Turtle name error - illegal escape \\%c (#x%02X) in \"%s\"", 
-                      c, c, name);
+                      "Turtle name error - illegal escape \\%s (#x%02X) in \"%.*s\"",
+                      quoted, c, raptor_turtle_valid_length(name), name);
       }
     } else
       *d++ = c;

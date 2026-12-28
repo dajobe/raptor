@@ -212,6 +212,10 @@ DECIMAL [-+]?[0-9]*"."[0-9]+
 DOUBLE [-+]?([0-9]+"."[0-9]*{EXPONENT}|"."[0-9]+{EXPONENT}|[0-9]+{EXPONENT})
 EXPONENT [eE][+-]?[0-9]+
 
+/* A non-ASCII character, to quote all of it in a syntax error.  Any token
+ * that starts with these bytes is longer, as it needs a ":" after them. */
+UTF8_CHAR [\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}
+
 
 %x PREF LONG_DLITERAL LONG_SLITERAL
 
@@ -429,11 +433,14 @@ EXPONENT [eE][+-]?[0-9]+
         TURTLE_LEXER_FAIL();
                   return IDENTIFIER; }
 
-<PREF>(.|\n)	{ BEGIN(INITIAL);
+<PREF>({UTF8_CHAR}|.|\n)	{ char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
+
+		  BEGIN(INITIAL);
 		  if(*yytext == YY_END_OF_BUFFER_CHAR)
                     return EOF;
 
-                  turtle_syntax_error(rdf_parser, "syntax error at '%c'", *yytext);
+                  raptor_unicode_quote_char((const unsigned char*)yytext, (size_t)yyleng, quoted);
+                  turtle_syntax_error(rdf_parser, "syntax error at '%s'", quoted);
                   yyterminate();  }
 
   /* Legacy TriG permits '=' before the opening brace of an IRI graph. */
@@ -480,10 +487,13 @@ EXPONENT [eE][+-]?[0-9]+
 \#[^\r\n]*	{ /* # comment on the last line with no terminating newline */
                 }
 
-.         	{ if(*yytext == YY_END_OF_BUFFER_CHAR)
+{UTF8_CHAR}|.	{ char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
+
+                  if(*yytext == YY_END_OF_BUFFER_CHAR)
                     return EOF;
 
-                  turtle_syntax_error(rdf_parser, "syntax error at '%c'", *yytext);
+                  raptor_unicode_quote_char((const unsigned char*)yytext, (size_t)yyleng, quoted);
+                  turtle_syntax_error(rdf_parser, "syntax error at '%s'", quoted);
                   yyterminate();
 		}
 

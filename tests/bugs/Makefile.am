@@ -3,6 +3,7 @@ TESTS=raptor_issue70a_test$(EXEEXT) \
 	raptor_issue146_test$(EXEEXT) raptor_issue151_test$(EXEEXT) \
 	raptor_issue156_test$(EXEEXT) \
 	raptor_issue158_test$(EXEEXT) raptor_issue165_test$(EXEEXT) \
+	raptor_issue190_test$(EXEEXT) \
 	raptor_parser_cleanup_test$(EXEEXT)
 
 if RAPTOR_PARSER_RDFXML
@@ -189,6 +190,8 @@ raptor_issue182_test_SOURCES=issue182.c
 raptor_issue182_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue189_test_SOURCES=issue189.c
 raptor_issue189_test_LDADD=$(RAPTOR_IMPL_LIBS)
+raptor_issue190_test_SOURCES=issue190.c
+raptor_issue190_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue156_test_SOURCES=issue156.c
 raptor_issue156_test_LDADD=$(RAPTOR_IMPL_LIBS)
 raptor_issue157_test_SOURCES=issue157.c

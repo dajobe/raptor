@@ -151,6 +151,7 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
   int language_subtag_start = 0;
   /* raw '.' characters at the end of a blank node label so far */
   unsigned int bnode_trailing_dots = 0;
+  char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
 
   /* find end of string, fixing backslashed characters on the way */
   while(*lenp > 0) {
@@ -210,7 +211,8 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
            (!language_has_subtag && IS_ASCII_DIGIT(c))))) {
         if(end_char) {
           /* end char was expected, so finding an invalid thing is an error */
-          raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Missing terminating '%c' (found '%c')", end_char, c);
+          raptor_unicode_quote_char(p - 1, 1 + *lenp, quoted);
+          raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator, "Missing terminating '%c' (found '%s')", end_char, quoted);
           return 1;
         } else {
           /* it's the end - so rewind 1 to save next char */
@@ -258,8 +260,10 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
      * Accept those dumps as well as the standard Unicode escapes. */
     if(term_class == RAPTOR_TERM_CLASS_URI &&
        c != 'u' && c != 'U' && c != '\\') {
+      raptor_unicode_quote_char(p - 1, 1 + *lenp, quoted);
       raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
-                                 "URI error - illegal escape '\\%c'.", c);
+                                 "URI error - illegal escape '\\%s'.",
+                                 quoted);
       return 1;
     }
 
@@ -267,9 +271,10 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
      * escapes; an escape here could smuggle characters past the
      * language tag grammar */
     if(term_class == RAPTOR_TERM_CLASS_LANGUAGE) {
+      raptor_unicode_quote_char(p - 1, 1 + *lenp, quoted);
       raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
-                                 "Language tag error - illegal escape '\\%c'.",
-                                 c);
+                                 "Language tag error - illegal escape '\\%s'.",
+                                 quoted);
       return 1;
     }
 
@@ -327,9 +332,10 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
           for(ii = 0; ii < ulen; ii++) {
             char cc = p[ii];
             if(!isxdigit(RAPTOR_GOOD_CAST(unsigned char, cc))) {
+              raptor_unicode_quote_char(p + ii, *lenp - ii, quoted);
               raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
-                                         "Illegal hex digit '%c' in Unicode escape '\\%c'.",
-                                         cc, c);
+                                         "Illegal hex digit '%s' in Unicode escape '\\%c'.",
+                                         quoted, c);
               return 1;
             }
           }
@@ -377,8 +383,9 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
         break;
 
       default:
+        raptor_unicode_quote_char(p - 1, 1 + *lenp, quoted);
         raptor_log_error_formatted(world, RAPTOR_LOG_LEVEL_ERROR, locator,
-                                   "Illegal string escape '\\%c'.", c);
+                                   "Illegal string escape '\\%s'.", quoted);
         return 1;
     }
 

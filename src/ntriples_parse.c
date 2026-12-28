@@ -200,6 +200,7 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
   int rc = 0;
   unsigned char *p;
   raptor_term* terms[MAX_NTRIPLES_TERMS+1] = {NULL, NULL, NULL, NULL, NULL};
+  char quoted[RAPTOR_UNICODE_QUOTE_SIZE];
   
   /* ASSERTION:
    * p always points to first char we are considering
@@ -261,25 +262,29 @@ raptor_ntriples_parse_line(raptor_parser* rdf_parser,
     if(i == 3) {
       /* graph term (3): blank node or <URI> */
       if(*p != '<' && *p != '_') {
-        raptor_parser_error(rdf_parser, "Saw '%c', expected Graph term <URIref>, _:bnodeID", *p);
+        raptor_unicode_quote_char(p, len, quoted);
+        raptor_parser_error(rdf_parser, "Saw '%s', expected Graph term <URIref>, _:bnodeID", quoted);
         goto cleanup;
       }
     } else if(i == 2) {
       /* object term (2): expect either <URI> or _:name or literal */
       if(*p != '<' && *p != '_' && *p != '"') {
-        raptor_parser_error(rdf_parser, "Saw '%c', expected object term <URIref>, _:bnodeID or \"literal\"", *p);
+        raptor_unicode_quote_char(p, len, quoted);
+        raptor_parser_error(rdf_parser, "Saw '%s', expected object term <URIref>, _:bnodeID or \"literal\"", quoted);
         goto cleanup;
       }
     } else if(i == 1) {
       /* predicate term (1): expect URI only */
       if(*p != '<') {
-        raptor_parser_error(rdf_parser, "Saw '%c', expected predict term <URIref>", *p);
+        raptor_unicode_quote_char(p, len, quoted);
+        raptor_parser_error(rdf_parser, "Saw '%s', expected predict term <URIref>", quoted);
         goto cleanup;
       }
     } else {
       /* subject (0) or graph (3) terms: expect <URI> or _:name */
       if(*p != '<' && *p != '_') {
-        raptor_parser_error(rdf_parser, "Saw '%c', expected subject term <URIref> or _:bnodeID", *p);
+        raptor_unicode_quote_char(p, len, quoted);
+        raptor_parser_error(rdf_parser, "Saw '%s', expected subject term <URIref> or _:bnodeID", quoted);
         goto cleanup;
       }
     }
