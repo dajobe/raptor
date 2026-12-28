@@ -25,7 +25,9 @@ delivering statements as soon as a handler aborts the parse.<br />
 Turtle and TriG handle tokens and lists split across input chunks
 and reject further chunks after a syntax error.
 TriG accepts <code>GRAPH</code> and blank node graph names.<br />
-Fixed relative URI resolution.  Remote retrieval now requires libcurl
+Fixed relative URI resolution.  Filenames converted to
+<code>file:</code> URIs now have all unsafe characters escaped.
+Remote retrieval now requires libcurl
 and uses the final HTTP response's media type after redirects.<br />
 The <code>guess</code> parser selects a syntax for each new document
 and forwards abort requests to the selected parser.<br />

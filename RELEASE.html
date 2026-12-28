@@ -107,8 +107,16 @@ the RDF/XML parser to return success without delivering statements
 on Debian 13.  The test suite now runs on Debian 13 in CI
 (<a href="https://github.com/dajobe/raptor/issues/182">#182</a>).</p>
 
-<p>Removed the unused <code>RAPTOR_NORETURN</code>
-macro and hid internal functions from the shared library.</p>
+<p>Removed the unused <code>RAPTOR_NORETURN</code> macro.</p>
+
+<p>The shared library no longer exports 39 internal functions that
+2.0.16 exported, such as those with names starting
+<code>raptor_turtle_writer_</code>.  None of them were declared in
+<code>raptor2.h</code>.  All public functions are still exported and
+the soname is unchanged, so programs that use only the public API do
+not need to be rebuilt.  Packages that keep a list of exported
+symbols, such as the Debian <code>symbols</code> file, need to remove
+these functions from it.</p>
 
 <h3>URI resolution and retrieval</h3>
 
@@ -149,6 +157,14 @@ malformed percent escapes and encoded NUL bytes.  On POSIX systems it
 also rejects non-local authorities and normalizes paths after percent
 decoding.  <code>raptor_uri_uri_string_is_file_uri()</code> now
 returns zero for a NULL or empty string.</p>
+
+<p>Conversion of filenames to <code>file:</code> URIs now escapes all
+characters that are not safe in a URI path, including <code>#</code>,
+<code>?</code> and non-ASCII characters.  Earlier releases escaped only
+spaces and <code>%</code>.  For example, <code>/tmp/a#b</code> now
+gives <code>file:///tmp/a%23b</code>, where the <code>#</code> used to
+start a fragment.  <code>file:</code> URIs for such names that were
+stored by an earlier release do not match the new ones.</p>
 
 <h3>Parser changes</h3>
 
@@ -231,6 +247,8 @@ position
 <p>With ICU enabled, the RDF/XML parser now checks property attributes,
 plain literals and XML literals for Unicode Normalization Form C (NFC).
 By default it warns and preserves the original text and statement.
+The warning makes <code>rapper</code> exit with status 2, where it
+previously exited with 0 for the same document.
 Set <code>RAPTOR_OPTION_NON_NFC_FATAL</code> to stop parsing on a
 non-NFC value
 (<a href="https://github.com/dajobe/raptor/issues/143">#143</a>).</p>
