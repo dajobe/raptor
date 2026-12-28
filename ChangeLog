@@ -1,5 +1,8 @@
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
+	* autogen.sh, tests/autogen-args.sh: Fixed how autogen.sh finds the
+	newest and missing programs
+
 	* docs/Makefile.am, docs/raptor2-sections.txt: Fixed the GTK-Doc
 	warnings about internal and external names
 
