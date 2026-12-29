@@ -1,3 +1,14 @@
+2026-12-29  Dave Beckett <dave@dajobe.org>
+
+	* src/raptor_ntriples.c, src/turtle_lexer.l,
+	tests/ntriples/CMakeLists.txt, tests/ntriples/Makefile.am,
+	tests/ntriples/bad-13.nt, tests/ntriples/bad-14.nt,
+	tests/ntriples/issue193-quads.nq, tests/ntriples/issue193-quads.out,
+	tests/ntriples/issue193.nt, tests/ntriples/issue193.out,
+	tests/turtle/CMakeLists.txt, tests/turtle/Makefile.am,
+	tests/turtle/bad-27.ttl, tests/turtle/bad-28.ttl: Accepted RDF 1.2
+	text directions in language tags again
+
 2026-12-27  Dave Beckett <dave@dajobe.org>
 
 	* tests/bugs/CMakeLists.txt, tests/bugs/Makefile.am,

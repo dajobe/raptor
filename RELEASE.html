@@ -216,6 +216,13 @@ escapes and literals with both a language tag and a datatype.
 After an unterminated string, the N-Triples and N-Quads parsers
 resume at the next line unless the error handler aborts the parse.</p>
 
+<p>A language tag can end in an RDF 1.2 initial text direction,
+<code>--ltr</code> or <code>--rtl</code>, as in
+<code>"text"@en--ltr</code>.  The Turtle, TriG, N-Triples and N-Quads
+parsers keep the direction as part of the language, as Raptor 2.0.16
+did.  No other RDF 1.2 syntax is read yet
+(<a href="https://github.com/dajobe/raptor/issues/193">#193</a>).</p>
+
 <p>Turtle and TriG errors now give the line number of the error.
 Raptor 2.0.16 gave the number of the line before it.</p>
 

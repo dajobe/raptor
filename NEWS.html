@@ -29,6 +29,8 @@ Turtle and TriG errors give the right line number, which was one too
 low in 2.0.16.<br />
 Turtle, TriG, N-Triples and N-Quads syntax errors quote whole
 non-ASCII characters instead of single bytes.<br />
+Language tags can end in an RDF 1.2 text direction such as
+<code>@en--ltr</code>, which is kept as part of the language.<br />
 Fixed relative URI resolution.  Filenames converted to
 <code>file:</code> URIs now have all unsafe characters escaped.
 Remote retrieval now requires libcurl
