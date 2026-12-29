@@ -195,7 +195,9 @@ BS_ESCAPES [-_~\.!$&\'()*+,;=/?#@%]
 HEX [0-9A-Fa-f]
 PLX "%"{HEX}{HEX})|("\\"{BS_ESCAPES}
 
-LANGTAG "@"[A-Za-z]+([-_][A-Za-z0-9]+)*
+/* The optional end is an RDF 1.2 initial text direction.  It stays in
+ * the language string since a literal term has no direction of its own. */
+LANGTAG "@"[A-Za-z]+([-_][A-Za-z0-9]+)*("--"("ltr"|"rtl"))?
 
 /* flex: only 1 level of definition expansion so have to expand PLX */
 BN_LABEL  ({PN_CHARS_BASE}|"_"|[0-9])(({PN_CHARS}|".")*({PN_CHARS}))*

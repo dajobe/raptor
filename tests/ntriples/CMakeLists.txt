@@ -168,6 +168,12 @@ RAPPER_EXPECT_FAIL_TEST(ntriples.bad-11
 RAPPER_EXPECT_FAIL_TEST(ntriples.bad-12
 	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-12.nt http://librdf.org/raptor/tests/bad-12.nt"
 )
+RAPPER_EXPECT_FAIL_TEST(ntriples.bad-13
+	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-13.nt http://librdf.org/raptor/tests/bad-13.nt"
+)
+RAPPER_EXPECT_FAIL_TEST(ntriples.bad-14
+	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/bad-14.nt http://librdf.org/raptor/tests/bad-14.nt"
+)
 
 ENDIF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
 
@@ -225,6 +231,12 @@ RAPPER_TEST(ntriples.issue-186
 	${CMAKE_CURRENT_SOURCE_DIR}/issue186.out
 )
 
+RAPPER_TEST(ntriples.issue-193
+	"${RAPPER} -q -i ntriples -o ntriples file:${CMAKE_CURRENT_SOURCE_DIR}/issue193.nt http://librdf.org/raptor/tests/issue193.nt"
+	issue193.res
+	${CMAKE_CURRENT_SOURCE_DIR}/issue193.out
+)
+
 ENDIF(RAPTOR_PARSER_NTRIPLES AND RAPTOR_SERIALIZER_NTRIPLES)
 
 IF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)
@@ -239,6 +251,12 @@ RAPPER_TEST(ntriples.issue-186-quads
 	"${RAPPER} -q -i nquads -o nquads file:${CMAKE_CURRENT_SOURCE_DIR}/issue186-quads.nq http://librdf.org/raptor/tests/issue186-quads.nq"
 	issue186-quads.res
 	${CMAKE_CURRENT_SOURCE_DIR}/issue186-quads.out
+)
+
+RAPPER_TEST(ntriples.issue-193-quads
+	"${RAPPER} -q -i nquads -o nquads file:${CMAKE_CURRENT_SOURCE_DIR}/issue193-quads.nq http://librdf.org/raptor/tests/issue193-quads.nq"
+	issue193-quads.res
+	${CMAKE_CURRENT_SOURCE_DIR}/issue193-quads.out
 )
 
 ENDIF(RAPTOR_PARSER_NQUADS AND RAPTOR_SERIALIZER_NQUADS)

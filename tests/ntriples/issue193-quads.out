@@ -1,0 +1,2 @@
+<http://example.org/s> <http://example.org/p> "left to right"@en--ltr <http://example.org/g> .
+<http://example.org/s> <http://example.org/p> "right to left"@ar--rtl <http://example.org/g> .

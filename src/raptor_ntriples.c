@@ -52,7 +52,7 @@ typedef enum {
   RAPTOR_TERM_CLASS_URI,      /* ends on > */
   RAPTOR_TERM_CLASS_BNODEID,  /* ends on first non [A-Za-z][A-Za-z0-9]* */
   RAPTOR_TERM_CLASS_STRING,   /* ends on non-escaped " */
-  RAPTOR_TERM_CLASS_LANGUAGE  /* ends on first non [a-zA-Z]+ ([-_][a-zA-Z0-9]+)* */
+  RAPTOR_TERM_CLASS_LANGUAGE  /* ends on first non [a-zA-Z]+ ([-_][a-zA-Z0-9]+)* or after --ltr or --rtl */
 } raptor_ntriples_term_class;
 
 
@@ -202,6 +202,28 @@ raptor_ntriples_parse_term_internal(raptor_world* world,
       /* finish at non-backslashed end_char */
       if(end_char && c == end_char) {
         end_char_seen = 1;
+        break;
+      }
+
+      /* An RDF 1.2 initial text direction, "--ltr" or "--rtl", ends a
+       * language tag.  A literal term has no direction of its own, so it
+       * stays in the language string as it was written. */
+      if(term_class == RAPTOR_TERM_CLASS_LANGUAGE && c == '-' &&
+         language_subtag_start && dest[-1] == '-' && *lenp >= 3 &&
+         (!memcmp(p, "ltr", 3) || !memcmp(p, "rtl", 3)) &&
+         (*lenp == 3 ||
+          !raptor_ntriples_term_valid(p[3], 1, RAPTOR_TERM_CLASS_LANGUAGE))) {
+        *dest++ = c;
+        /* dest is behind p in the same buffer */
+        memmove(dest, p, 3);
+        dest += 3;
+        p += 3;
+        (*lenp) -= 3;
+        if(locator) {
+          locator->column += 3;
+          locator->byte += 3;
+        }
+        language_subtag_start = 0;
         break;
       }
 

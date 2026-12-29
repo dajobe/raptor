@@ -1,0 +1,4 @@
+<http://example.org/s> <http://example.org/p> "left to right"@en--ltr .
+<http://example.org/s> <http://example.org/p> "right to left"@ar--rtl .
+<http://example.org/s> <http://example.org/p> "with a subtag"@en-gb--ltr .
+<http://example.org/s> <http://example.org/p> "no space before the dot"@en--ltr.

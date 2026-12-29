@@ -76,6 +76,8 @@ SET(TEST_BAD_FILES
 	bad-24.ttl
 	bad-25.ttl
 	bad-26.ttl
+	bad-27.ttl
+	bad-28.ttl
 )
 
 SET(TEST_SERIALIZE_FILES
@@ -100,6 +102,7 @@ SET(NT_TEST_FILES
 	bug-577.nt
 	issue77.nt
 	issue92.nt
+	issue193.nt
 )
 
 SET(RDF_TEST_FILES
