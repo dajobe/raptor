@@ -1,3 +1,8 @@
+2026-12-31  Dave Beckett <dave@dajobe.org>
+
+	* ChangeLog, NEWS.html, RELEASE.html: Documented that rapper stops
+	at the first Turtle or TriG syntax error
+
 2026-12-29  Dave Beckett <dave@dajobe.org>
 
 	* src/raptor_ntriples.c, src/turtle_lexer.l,

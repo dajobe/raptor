@@ -16,10 +16,11 @@
 Fixes <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57822">CVE-2024-57822</a>,
 <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-57823">CVE-2024-57823</a> and
 <a href="https://nvd.nist.gov/vuln/detail/CVE-2025-71436">CVE-2025-71436</a>.<br />
-<code>rapper</code> now stops at the first syntax error in N-Triples
-and N-Quads, even with <code>-g</code>.  Use <code>-k</code> to skip
-bad lines, report errors and exit with status 1 if any occurred.
-Use <code>-e</code> to skip bad lines silently.<br />
+<code>rapper</code> now stops at the first syntax error in N-Triples,
+N-Quads, Turtle and TriG, even with <code>-g</code>.  Use
+<code>-k</code> to continue where the parser can recover, report
+errors and exit with status 1 if any occurred.  Use <code>-e</code>
+to continue without reporting them.<br />
 The N-Triples, N-Quads, RDF/JSON, RSS and Atom parsers now stop
 delivering statements as soon as a handler aborts the parse.<br />
 Turtle and TriG handle tokens and lists split across input chunks

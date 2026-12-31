@@ -428,16 +428,23 @@ Failed string streams discard incomplete output.</p>
 
 <h3>Utilities</h3>
 
-<p><code>rapper -i ntriples</code> and <code>rapper -i nquads</code>
-now stop at the first syntax error.  The same applies when
-<code>rapper -g</code> selects either syntax.  The new
+<p><code>rapper</code> now stops at the first syntax error in
+N-Triples, N-Quads, Turtle and TriG, including when <code>-g</code>
+selects the syntax.  In 2.0.16 it could report the error and go on to
+output later statements.  The new
 <code>-k</code> (<code>--keep-going</code>) option reports errors
 to standard error and continues when the parser can recover.
 For example, it skips bad N-Triples and N-Quads lines and exits
-with status 1 if any errors occurred.  A Turtle syntax error can
-still stop the parse.  Use <code>-e</code> (<code>--ignore-errors</code>)
-to suppress errors and ignore them when determining the exit status
+with status 1 if any errors occurred.  Use <code>-e</code>
+(<code>--ignore-errors</code>) to suppress errors and ignore them
+when determining the exit status
 (<a href="https://github.com/dajobe/raptor/issues/187">#187</a>).</p>
+
+<p>With <code>-k</code> or <code>-e</code>, <code>rapper</code> can
+resume after some Turtle and TriG syntax errors, as it did in 2.0.16.
+It reads no further than the block of input that contains the error,
+so later statements in a long document can still be lost.  The exit
+status is then 1 even with <code>-e</code>.</p>
 
 <p><code>rdfdiff</code> now tests RDF graph isomorphism by finding one
 consistent mapping of blank nodes across all triples.  This handles
