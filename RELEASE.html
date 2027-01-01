@@ -259,7 +259,10 @@ also lost the nodes or properties after it and could create statements
 that were not in the document.  If the invalid element was the object
 of a property, the parse could end with an internal error.  The property
 is now skipped too, and later <code>rdf:li</code> elements keep their
-position
+position.  An element with <code>rdf:aboutEach</code> or
+<code>rdf:aboutEachPrefix</code> is still skipped with a warning, but
+the nodes after it are no longer lost, so such documents can give more
+statements than before
 (<a href="https://github.com/dajobe/raptor/issues/189">#189</a>).</p>
 
 <p>With ICU enabled, the RDF/XML parser now checks property attributes,

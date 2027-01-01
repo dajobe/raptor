@@ -39,7 +39,9 @@ and uses the final HTTP response's media type after redirects.<br />
 The <code>guess</code> parser selects a syntax for each new document
 and forwards abort requests to the selected parser.<br />
 When a parse continues after an error, the RDF/XML parser skips only
-the invalid element and keeps the statements around it.<br />
+the invalid element and keeps the statements around it.
+It also keeps the nodes after one skipped for <code>rdf:aboutEach</code>
+or <code>rdf:aboutEachPrefix</code>.<br />
 With ICU enabled, the RDF/XML parser checks Unicode normalization (NFC).<br />
 XML parse errors now include the document location and reach the
 log handler of the parser's world.<br />
