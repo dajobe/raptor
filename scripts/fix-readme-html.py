@@ -2,55 +2,65 @@
 #
 # Prepare README.html for conversion to the GitHub README.md
 #
-# Usage: python3 fix-readme-html.py README.html | pandoc --from=html --to=gfm ...
+# Shared by librdf, Raptor and Rasqal. Keep the three copies identical.
+# Usage: fix-readme-html.py --base-url URL [--link FROM TO] ... README.html
 #
 # README.html is written for the website where relative links resolve
 # against the project pages.  The Markdown copy is read on GitHub, so
-# relative links are made absolute, the centered author byline heading
+# relative links are made absolute, the author byline heading
 # becomes a paragraph and line breaks become paragraph breaks.
 #
 # (C) Copyright 2026 Dave Beckett
 #
 
-import os
+import argparse
 import re
 import sys
+from urllib.parse import urljoin
 
-WEBSITE_BASE = "https://librdf.org/raptor/"
 
-
-def absolutize_href(match):
-    """
-    A replacer function for re.sub to make relative hrefs absolute.
-    """
+def github_href(match, base_url, links):
+    """Use an explicit target or resolve a relative link against the website."""
     href = match.group(1)
     if href.startswith("#") or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", href):
         return match.group(0)
-    return f'href="{WEBSITE_BASE}{href}"'
+    target = links.get(href)
+    if target is None:
+        target = urljoin(base_url, href)
+    return f'href="{target}"'
 
 
 def main():
-    """
-    Main function to read README.html and write the fixed HTML to stdout.
-    """
-    progname = os.path.basename(sys.argv[0])
-
-    if len(sys.argv) != 2:
-        print(f"USAGE: {progname} README.html", file=sys.stderr)
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="Prepare README.html for Pandoc")
+    parser.add_argument("--base-url", required=True, help="Website directory URL")
+    parser.add_argument(
+        "--link",
+        action="append",
+        nargs=2,
+        metavar=("FROM", "TO"),
+        default=[],
+        help="Replace an exact relative href with TO (repeatable)",
+    )
+    parser.add_argument("readme", metavar="README.html")
+    args = parser.parse_args()
+    links = dict(args.link)
 
     try:
-        with open(sys.argv[1], encoding="utf-8") as in_f:
+        with open(args.readme, encoding="utf-8") as in_f:
             document = in_f.read()
     except OSError as e:
-        print(f"{progname}: Cannot read {sys.argv[1]} - {e}", file=sys.stderr)
-        sys.exit(1)
+        parser.error(str(e))
 
-    document = re.sub(r'href="([^"]*)"', absolutize_href, document)
     document = re.sub(
-        r'<h2 style="text-align:center">(.*?)</h2>',
+        r'href="([^"]*)"',
+        lambda match: github_href(match, args.base_url, links),
+        document,
+    )
+    document = re.sub(
+        r'<h2(?: style="text-align:center")?>(<a [^>]+>.*?</a>)</h2>',
         r"<p>\1</p>",
         document,
+        count=1,
         flags=re.DOTALL,
     )
     # Pandoc versions write Markdown hard line breaks differently

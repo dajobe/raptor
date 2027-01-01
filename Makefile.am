@@ -78,11 +78,14 @@ $(srcdir)/README: $(srcdir)/README.html
 	$(HTML_TO_TEXT) $< > $@
 
 # README.md is committed for GitHub; do not reformat it by hand
-$(srcdir)/README.md: $(srcdir)/README.html $(top_srcdir)/scripts/fix-readme-html.py
-	$(PYTHON3) $(top_srcdir)/scripts/fix-readme-html.py $< > $@.html
-	$(PANDOC) --from=html --to=gfm --wrap=auto --columns=80 $@.html --output=$@.tmp
-	rm -f $@.html
-	mv $@.tmp $@
+README_BASE_URL = https://librdf.org/raptor/
+$(srcdir)/README.md: $(srcdir)/README.html $(top_srcdir)/scripts/fix-readme-html.py \
+                     $(srcdir)/Makefile.am
+	@set -e; trap 'rm -f "$@.html" "$@.tmp"' 0; \
+	$(PYTHON3) "$(top_srcdir)/scripts/fix-readme-html.py" \
+	  --base-url "$(README_BASE_URL)" "$<" > "$@.html"; \
+	$(PANDOC) --from=html --to=gfm --wrap=auto --columns=80 "$@.html" --output="$@.tmp"; \
+	mv "$@.tmp" "$@"
 
 $(srcdir)/NEWS: $(srcdir)/NEWS.html
 	$(HTML_TO_TEXT) $< > $@

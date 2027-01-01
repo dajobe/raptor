@@ -1,5 +1,8 @@
 2026-12-31  Dave Beckett <dave@dajobe.org>
 
+	* Makefile.am, scripts/fix-readme-html.py: Shared the README.md
+	converter with Rasqal and librdf
+
 	* ChangeLog, NEWS.html, RELEASE.html: Documented that rapper stops
 	at the first Turtle or TriG syntax error
 
